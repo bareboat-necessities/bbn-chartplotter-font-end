@@ -22,15 +22,37 @@ Skippers should be able to prepare the boat for a trip while connected, then use
 
 ## How the projects fit together
 
-This repository brings the Bareboat Necessities projects together into the application the skipper operates. It defines how charts, instruments, route planning, tracks, anchor watch, alarms and man-overboard controls work together.
+The front end is the application the skipper operates. It combines two views of the voyage. The chart engine describes the waters around the boat. Signal K reports what is happening aboard. The front end uses both to guide the skipper through planning, navigation and watchkeeping.
 
-| Project | Role |
-| --- | --- |
-| [bbn-chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter) | Chart engine, rendering and geographic queries |
-| [ui-widgets-depot](https://github.com/bareboat-necessities/ui-widgets-depot) | User interface controls and marine instruments |
-| [bbn-charts-packs](https://github.com/bareboat-necessities/bbn-charts-packs) | Downloadable chart collections for offline use |
-| [osm-chart-tiles](https://github.com/bareboat-necessities/osm-chart-tiles) | OSEA chart format and generation of OpenStreetMap-based charts |
-| [signalk-mini](https://github.com/bareboat-necessities/signalk-mini) | Marine protocol libraries and onboard vessel data server |
+```mermaid
+flowchart TD
+    OSEA["OSM Chart Tiles"] -->|"OSEA charts"| Packs["BBN Charts Packs"]
+    Sources["Other chart sources"] --> Packs
+    Packs -->|"Catalog and prepared packs"| Engine["BBN Chart Engine"]
+    OSEA -->|"On-demand charts"| Engine
+    Devices["Onboard instruments"] --> Server["SignalK Mini"]
+    Server -->|"Vessel data"| App["BBN Chartplotter Front End"]
+    App -->|"Chart actions and vessel state"| Engine
+    Engine -->|"Chart view and query results"| App
+    Widgets["UI Widgets Depot"] -->|"Controls and instruments"| App
+```
+
+### Responsibilities and boundaries
+
+| Project | Owns | Where responsibility passes on |
+| --- | --- | --- |
+| **BBN Chartplotter Front End** | Screens, settings, vessel profiles, saved waypoints and routes, active voyage, tracks and alarm policies. | Requests chart operations through the engine’s public interface. Uses shared controls and receives vessel data through Signal K. |
+| [BBN Chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter) | Chart installation and storage, rendering, overlays, geographic queries and chart-based route calculations. | Returns results and coverage limitations to the application. Receives vessel state from the application without connecting to onboard devices. |
+| [UI Widgets Depot](https://github.com/bareboat-necessities/ui-widgets-depot) | Reusable controls, gauges, icons, themes and input behavior. | Displays supplied values and reports user actions. The application decides what each action means and when to raise an alarm. |
+| [SignalK Mini](https://github.com/bareboat-necessities/signalk-mini) | Marine protocols, device connections and publication of vessel data. | Delivers readings to the application, which selects the sources to use and flags stale or missing values consistently across screens. |
+| [OSM Chart Tiles](https://github.com/bareboat-necessities/osm-chart-tiles) | The OSEA format and generation of nautical charts from OpenStreetMap and supporting datasets. | Supplies charts for direct use by the engine or inclusion in prepared packs. |
+| [BBN Charts Packs](https://github.com/bareboat-necessities/bbn-charts-packs) | Preparation, packaging and publication of portable chart collections and their catalog. | The front end lets the skipper choose coverage. The engine downloads, verifies and installs the selected packs. |
+
+### A route through the harbor
+
+The skipper selects a destination using a control from UI Widgets Depot. The front end sends the destination, current position and vessel constraints to the chart engine. The engine uses available charts to calculate a candidate route and report uncertain clearances.
+
+The front end presents the result for review. The skipper decides whether to activate it. Once underway, the front end uses the same Signal K position for the chart’s ownship symbol, the instrument display and progress along the active leg. If the fix goes stale, all three should reflect that loss of information while the chart remains available.
 
 ## Where it should run
 
