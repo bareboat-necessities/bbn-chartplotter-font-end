@@ -1,6 +1,66 @@
 # BBN Chartplotter Front End
 
-**Project vision · Draft**
+## Build the skeleton
+
+The executable opens an offline 960 × 600 SDL2 window. UI Widgets Depot draws
+the display in software. Press **+** or **−** to change the BBN chart API camera
+scale and **Esc** to exit. This first build uses the camera, navigation and event
+core (`CHART_API_CAMERA_ONLY`). Chart loading and Vulkan rendering are still planned.
+
+Use CMake 3.25 or newer and a C++20 compiler. CMake downloads the pinned sources
+on first configure and verifies their SHA-256 hashes. To use local checkouts,
+add `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter` and
+`-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot` to the configure command.
+
+### Debian 13 (amd64 or arm64)
+
+```sh
+sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev
+cmake -S . -B build -G Ninja
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure
+./build/bbn-chartplotter-front-end
+```
+
+### Native Windows (MSVC)
+
+Install Visual Studio with Desktop development with C++ and a Windows SDK.
+Run in PowerShell with `-A x64` on AMD64 or `-A ARM64` on ARM64.
+CMake builds SDL2 statically on Windows.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release --parallel 4
+ctest --test-dir build -C Release --output-on-failure
+.\build\Release\bbn-chartplotter-front-end.exe
+```
+
+### Troubleshooting and CI
+
+GitHub Actions builds both architectures on Debian and Windows. Download the
+Linux tarball (requires the SDL2 runtime) or Windows executable from the run's
+artifacts. Linux also uploads `captures-trixie-<architecture>` with a log,
+two PNG screenshots and a four-second MP4 of zooming in and out.
+
+To reproduce the capture on Debian, run the application in a private Xvfb
+display. The script targets only its window and checks that the images change.
+
+```sh
+sudo apt-get install ffmpeg xauth xdotool xvfb
+timeout 45s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash tools/capture.sh
+```
+
+Results go to `build/captures/`. Pass an executable path and output directory
+as the first and second script arguments to override the defaults.
+
+CTest runs a single-frame window smoke test with SDL's dummy driver and the
+chart API's worker, camera and navigation tests. The runtime reliability
+workflow runs independent ASan/UBSan (including leaks), TSan and Valgrind
+Memcheck jobs. To instrument a local Linux build, configure a fresh build
+directory with `-DFRONTEND_SANITIZER=address-undefined` or
+`-DFRONTEND_SANITIZER=thread`, then build and run CTest as above.
+
+## Project vision · Draft
 
 **BBN Chartplotter Front End is the full marine chartplotter.** It owns the interface for setting up and operating the boat. [BBN Chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter) provides the chart engine and a lightweight standalone chart viewer.
 
