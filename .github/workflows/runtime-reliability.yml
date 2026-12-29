@@ -1,0 +1,58 @@
+name: Runtime reliability
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: ASan, UBSan and leaks
+            sanitizer: address-undefined
+          - suite: ThreadSanitizer
+            sanitizer: thread
+          - suite: Valgrind Memcheck
+            sanitizer: none
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev \
+            cmake ninja-build libsdl2-dev valgrind libc6-dbg
+      - name: Build application and chart API fixtures
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_COMPILER=clang++-18 -DFRONTEND_SANITIZER=${{ matrix.sanitizer }}
+          cmake --build build --parallel 4
+      - name: Detect memory errors, leaks and undefined behavior
+        if: matrix.sanitizer == 'address-undefined'
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build --output-on-failure --timeout 120
+      - name: Repeat worker, camera, navigation and window tests under TSan
+        if: matrix.sanitizer == 'thread'
+        env:
+          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+        # Restrict the TSan address layout adjustment to this process tree.
+        run: setarch "$(uname -m)" -R ctest --test-dir build --output-on-failure --repeat until-fail:5 --timeout 120
+      - name: Check window and engine lifetime under Memcheck
+        if: matrix.sanitizer == 'none'
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect \
+            build/bbn-chartplotter-front-end --smoke-test

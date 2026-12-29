@@ -1,0 +1,59 @@
+name: Linux
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Trixie ${{ matrix.architecture }}
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build and capture tools
+        run: |
+          test "$(dpkg --print-architecture)" = '${{ matrix.architecture }}'
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git \
+            libsdl2-dev ninja-build ffmpeg xauth xdotool xvfb
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Build and test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure --timeout 60
+          cmake --install build --prefix dist
+          tar -C dist -czf frontend.tar.gz bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bbn-chartplotter-front-end-trixie-${{ matrix.architecture }}
+          path: frontend.tar.gz
+          if-no-files-found: error
+      - name: Record the installed application
+        run: |
+          timeout 45s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' \
+            bash tools/capture.sh dist/bin/bbn-chartplotter-front-end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: captures-trixie-${{ matrix.architecture }}
+          path: build/captures/
+          if-no-files-found: warn
