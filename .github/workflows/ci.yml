@@ -33,7 +33,7 @@ jobs:
         run: |
           test "$(dpkg --print-architecture)" = '${{ matrix.architecture }}'
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git \
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake file git \
             libsdl2-dev ninja-build ffmpeg xauth xdotool xvfb
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -50,6 +50,7 @@ jobs:
           packages=(dist/*.deb)
           test "${#packages[@]}" -eq 1
           package=${packages[0]}
+          [[ $package == *"-1+trixie.${GITHUB_RUN_NUMBER}_${{ matrix.architecture }}.deb" ]]
           test "$(dpkg-deb -f "$package" Package)" = bbn-chartplotter-front-end
           test "$(dpkg-deb -f "$package" Architecture)" = '${{ matrix.architecture }}'
           grep -Fq libsdl2-2.0-0 <<< "$(dpkg-deb -f "$package" Depends)"
