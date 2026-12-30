@@ -42,6 +42,7 @@ async def main(binary, mode):
         if path.startswith("/mount/signalk/v1/stream?"):
             sub = json.loads(await ws.recv())
             assert any(p["path"] == "radars.A.controls.*" for p in sub["subscribe"])
+            assert any(p["path"] == "navigation.gnss.fixValid" for p in sub["subscribe"])
             async def send(key, value):
                 await ws.send(json.dumps({"updates":[{key:[dict(path="radars.A.controls.gain", value=value)]}]}))
             await send("values", dict(value=51))

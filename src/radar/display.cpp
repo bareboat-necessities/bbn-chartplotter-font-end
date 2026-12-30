@@ -143,7 +143,7 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
     if (next.roots != data.roots || next.connection != data.connection || next.definitions != data.definitions ||
         next.radars != data.radars || next.authorized != data.authorized || next.online != data.online ||
         next.values != data.values || next.command != data.command ||
-        next.targetsSupported != data.targetsSupported)
+        next.targetsSupported != data.targetsSupported || next.nav.fixInvalid != data.nav.fixInvalid)
         rebuild = true;
     if (next.alarms != data.alarms || next.targets.size() != data.targets.size() ||
         (sheet == Sheet::targets && next.targets != data.targets))
@@ -203,7 +203,7 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
         heading = (*r.bearing + n - r.angle) % n;
         north = true;
         origin = r.antenna;
-        reason = origin ? "" : "No antenna fix";
+        reason = origin ? "" : data.nav.fixInvalid ? "GNSS fix invalid" : "No antenna fix";
     }
     const auto power = data.power();
     if (power == "Off" || power == "Standby" || power == "Fault" || power == "Warming") {

@@ -1,5 +1,6 @@
 #include "radar/display.hpp"
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
@@ -12,7 +13,8 @@ using namespace helm::radar;
 
 // Drive the same display handoff as the network client, without a window,
 // network connection or sleeping for sensor timeouts.
-int main() {
+int main(int argc, char **argv) {
+    CHECK(argc == 2);
     auto engine = Engine::create().value();
     CHECK(engine->start());
     Display scope;
@@ -30,20 +32,21 @@ int main() {
         delta(state, {{"updates", Json::array({change})}}, "A");
     };
     const auto now = Clock::now();
+    std::int64_t wall = 100000;
     std::uint64_t sequence{};
     auto spoke = [&](unsigned slot, bool registered = false) {
         Observation o;
         auto &r = o.spoke;
         r.angle = slot;
         r.rangeMeters = state.range;
-        r.unixMillis = 100000;
+        r.unixMillis = wall;
         r.sequence = ++sequence;
         r.samples = {0, 0, 1};
         if (registered) {
             r.bearing = slot;
             r.antenna = GeoPosition{0, 0};
         }
-        normalize(o, state, now, 100000);
+        normalize(o, state, now, wall);
         return o;
     };
     auto present = [&](Returns rows, RadarTime t) {
@@ -89,6 +92,49 @@ int main() {
     update("navigation.headingTrue", nullptr);
     present({}, now);
     CHECK(scope.north && scope.origin && scope.rows[4].spoke.bearing == 4);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(status().rows == 1);
+#endif
+    // Actual SignalK Mini stream deltas from synthetic HDT, RMC and
+    // no-fix GSA input. The last update has no position withdrawal.
+    scope.clear(*engine);
+    std::ifstream trace(argv[1]);
+    Json hdt, rmc, gsa;
+    CHECK(trace >> hdt >> rmc >> gsa);
+    delta(state, hdt, "A");
+    delta(state, rmc, "A");
+    CHECK(state.nav.gps && state.nav.course && state.nav.heading);
+    CHECK(std::abs(state.nav.gps->latitude - 48.1173) < 1e-7);
+    CHECK(std::abs(*state.nav.course - 1.47305787) < 1e-7);
+    wall = state.nav.positionMs;
+    CHECK(wall > 0 && state.nav.headingMs == wall);
+    present({spoke(5)}, now + 1s);
+    CHECK(scope.origin && scope.north && scope.rows[5].spoke.bearing == 517);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(status().rows == 1);
+#endif
+    auto pending = spoke(6);
+    delta(state, gsa, "A");
+    CHECK(state.nav.fixInvalid && !state.nav.gps && !state.nav.course);
+    state.values["targetTracking"] = {{"value", 0}};
+    state.authorized = state.targetsSupported = true;
+    Intent acquire{"", {{"bearing", 0.5}, {"distance", 500}}, Intent::acquire};
+    CHECK(!allowed(state, acquire));
+    present({pending}, now + 1s);
+    CHECK(scope.north && scope.relative && !scope.origin);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(!status().active);
+#endif
+    auto stale = rmc;
+    stale["updates"][0]["timestamp"] = "1970-01-01T00:01:40Z";
+    delta(state, stale, "A");
+    CHECK(state.nav.fixInvalid && !state.nav.gps);
+    delta(state, rmc, "A");
+    CHECK(!state.nav.fixInvalid && state.nav.gps && allowed(state, acquire));
+    present({}, now + 1s);
+    CHECK(!scope.origin);
+    present({spoke(7)}, now + 1s);
+    CHECK(scope.origin);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     CHECK(status().rows == 1);
 #endif

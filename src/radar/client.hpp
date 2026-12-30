@@ -22,6 +22,10 @@ struct Navigation {
     std::int64_t headingMs{}, positionMs{}, courseMs{};
     // A loss and recovery may both occur between consecutive display ticks.
     std::uint64_t headingEpoch{}, originEpoch{};
+    // Optional Signal K GNSS quality. Providers without this path still
+    // use position validity and time alignment.
+    std::int64_t fixMs{};
+    bool fixInvalid{};
 };
 struct Observation {
     RadarSpoke spoke;

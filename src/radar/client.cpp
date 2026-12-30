@@ -69,7 +69,8 @@ struct Transport {
         Json paths = Json::array();
         for (auto path : {"radars." + id + ".controls.*", "radars." + id + ".targets.*",
                           "notifications.radar." + id + ".*", std::string("navigation.headingTrue"),
-                          std::string("navigation.position"), std::string("navigation.courseOverGroundTrue")})
+                          std::string("navigation.position"), std::string("navigation.courseOverGroundTrue"),
+                          std::string("navigation.gnss.fixValid")})
             paths.push_back({{"path", path}});
         auto text = Json{{"context", "vessels.self"}, {"subscribe", paths}}.dump();
         size_t sent{};

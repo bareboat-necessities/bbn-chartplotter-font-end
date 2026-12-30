@@ -82,7 +82,20 @@ void targetValue(const Json &t) {
         fields(t.at("danger"), {"cpa", "tcpa"}, Json::value_t::number_float);
     }
 }
+void fixQuality(Navigation &nav, const Json &value, std::int64_t t) {
+    if (t && t < nav.fixMs) return;
+    nav.fixMs = t;
+    nav.fixInvalid = !t || value != true;
+    if (nav.fixInvalid) {
+        nav.gps.reset();
+        nav.course.reset();
+        ++nav.originEpoch;
+    }
+}
 void navigation(Navigation &nav, std::string path, const Json &value, std::int64_t t) {
+    if ((path == "navigation.position" || path == "navigation.courseOverGroundTrue") &&
+        (nav.fixInvalid || (t && t < nav.fixMs)))
+        return;
     if (path == "navigation.position" && (!t || t >= nav.positionMs)) {
         nav.positionMs = t;
         nav.gps.reset();
@@ -184,6 +197,13 @@ void delta(State &state, const Json &msg, const std::string &id) {
         for (auto field : {"meta", "values"}) {
             if (!update.contains(field)) continue;
             bool meta = std::string_view(field) == "meta";
+            const auto time = timestamp(update.value("timestamp", ""));
+            // SignalK Mini puts fixValid after position in the same update
+            // and can later revoke the fix without withdrawing position.
+            if (!meta)
+                for (auto &item : update.at(field))
+                    if (item.at("path") == "navigation.gnss.fixValid")
+                        fixQuality(state.nav, item.at("value"), time);
             for (auto &item : update.at(field)) {
                 auto path = item.at("path").get<std::string>();
                 auto &v = item.at("value");
@@ -219,7 +239,7 @@ void delta(State &state, const Json &msg, const std::string &id) {
                     put(state.alarms, path.substr(notification.size()),
                         v.is_null() || v.value("state", "") == "normal");
                 } else if (!meta && path.starts_with("navigation."))
-                    navigation(state.nav, path, v, timestamp(update.value("timestamp", "")));
+                    navigation(state.nav, path, v, time);
             }
         }
     }
@@ -262,7 +282,7 @@ bool allowed(const State &s, const Intent &intent) {
     const auto &key = intent.key;
     const auto &body = intent.body;
     auto canTrack = [&] {
-        if (!s.targetsSupported || !s.values.contains("targetTracking")) return false;
+        if (s.nav.fixInvalid || !s.targetsSupported || !s.values.contains("targetTracking")) return false;
         const auto &tracking = s.values.at("targetTracking");
         return tracking.contains("value") && (tracking.at("value") == 0 || tracking.at("value") == 1);
     };
