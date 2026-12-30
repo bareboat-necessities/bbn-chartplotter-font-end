@@ -8,11 +8,23 @@ on:
 permissions:
   contents: read
 
+# Supersede only older runs of this workflow on the same PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # On main, cancel stale builds without interrupting an active release upload.
   windows:
+    concurrency:
+      group: windows-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     uses: ./.github/workflows/windows.yml
 
   build:
+    concurrency:
+      group: trixie-${{ matrix.architecture }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     name: Trixie ${{ matrix.architecture }}
     runs-on: ${{ matrix.runner }}
     container: debian:trixie

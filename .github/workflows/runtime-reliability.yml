@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Keep independent manual runs and the latest checks per PR or branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   checks:
     name: ${{ matrix.suite }}
