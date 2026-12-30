@@ -25,9 +25,10 @@ struct Fixture {
         CHECK(app.handle(event));
     }
 
-    void mouse(Uint32 type, int x, int y) {
+    void mouse(Uint32 type, int x, int y, Uint32 ageMs = 0) {
         SDL_Event event{};
         event.type = type;
+        event.common.timestamp = SDL_GetTicks() - ageMs;
         if (type == SDL_MOUSEMOTION) {
             event.motion.state = SDL_BUTTON_LMASK;
             event.motion.x = x;
@@ -45,9 +46,10 @@ struct Fixture {
         mouse(SDL_MOUSEBUTTONUP, x, y);
     }
 
-    void touch(Uint32 type, float x, float y, SDL_FingerID id = 1) {
+    void touch(Uint32 type, float x, float y, SDL_FingerID id = 1, Uint32 ageMs = 0) {
         SDL_Event event{};
         event.type = type;
+        event.tfinger.timestamp = SDL_GetTicks() - ageMs;
         event.tfinger.windowID = SDL_GetWindowID(window);
         event.tfinger.fingerId = id;
         event.tfinger.touchId = 2;
@@ -86,13 +88,21 @@ void navigation(Fixture& f) {
     CHECK(state.page == Page::chart && area.chart == area.body);
     const auto initial = app.view();
     CHECK(initial.metersPerPixel == initialScale);
+    // Age the initial press past Depot's long-press deadline without sleeping.
+    f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200, 600);
+    app.render();
+    CHECK(app.view() == initial && app.timeout() == -1);
+    f.mouse(SDL_MOUSEMOTION, 260, 230);
+    f.mouse(SDL_MOUSEBUTTONUP, 260, 230);
+    CHECK(app.view().center != initial.center);
+    f.key(SDLK_r);
     f.click(764, 355);
     CHECK(app.view().metersPerPixel == initialScale / 2);
     f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200);
     f.mouse(SDL_MOUSEMOTION, 260, 230);
     f.mouse(SDL_MOUSEBUTTONUP, 260, 230);
     CHECK(app.view().center != initial.center);
-    const auto moved = app.view();
+    const auto afterDrag = app.view();
     const auto boat = state.boat;
     f.key(SDLK_ESCAPE);
     CHECK(state.page == Page::home);
@@ -100,10 +110,17 @@ void navigation(Fixture& f) {
     f.touch(SDL_FINGERUP, .5f, .4f);
     CHECK(state.page == Page::gauges && area.chart.width == 480 && area.instruments.width == 320);
     CHECK(app.render());
-    f.touch(SDL_FINGERDOWN, .8f, .4f);
+    f.touch(SDL_FINGERDOWN, .8f, .4f, 1, 600);
+    app.render();
     f.touch(SDL_FINGERMOTION, .3f, .5f);
     f.touch(SDL_FINGERUP, .3f, .5f);
-    CHECK(app.view() == moved);
+    CHECK(app.view() == afterDrag);
+    f.touch(SDL_FINGERDOWN, .3f, .4f, 1, 600);
+    app.render();
+    f.touch(SDL_FINGERMOTION, .4f, .4f);
+    f.touch(SDL_FINGERUP, .4f, .4f);
+    const auto moved = app.view();
+    CHECK(moved.center != afterDrag.center && moved.metersPerPixel == afterDrag.metersPerPixel);
     f.click(620, 22);
     CHECK(state.panel == Panel::modes);
     f.key(SDLK_SPACE);

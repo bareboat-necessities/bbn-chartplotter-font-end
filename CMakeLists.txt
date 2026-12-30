@@ -50,6 +50,7 @@ FetchContent_Declare(uwd
     URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/20f470691e66a61d30bb1aa3c06db4213a76d9da
     URL_HASH SHA256=a631519022a6b2689a561ccf4e2147d693f67fd3e2e4f6fb31547f0e9e9e2aef)
 FetchContent_MakeAvailable(chart_api uwd)
+include(cmake/uwd-hold-drag.cmake)
 
 add_library(helm STATIC src/helm.cpp src/screens.cpp src/chart.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)

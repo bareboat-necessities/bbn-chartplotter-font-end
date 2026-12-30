@@ -49,6 +49,10 @@ on first configure and verifies their SHA-256 hashes. To use local checkouts,
 add `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter` and
 `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot` to the configure command.
 
+For the pinned UI Widgets Depot version, CMake patches a build-directory copy
+of `ui.cpp` so chart drags can start after a stationary hold. The patch applies
+only to the matching source file and leaves local checkouts unchanged.
+
 ### Debian 13 (amd64 or arm64)
 
 ```sh
