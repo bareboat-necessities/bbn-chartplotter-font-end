@@ -24,6 +24,30 @@ At planning time [CMake](../../CMakeLists.txt) pins the engine in `CHART_API_CAM
 4. **Operate.** Keep scanner controls separate from local palette, opacity and display filters. Use large native touch controls, keyboard and mouse. Keep alarms and MOB accessible. Check day, dusk and night at 800 × 480 and 360 × 640. On narrow screens allow fast switching between views when a split would obscure readings.
 5. **Degrade visibly.** Distinguish disconnected, searching, standby, warming, transmitting, stale, missing navigation and incompatible API. Display confirmed provider state. Never present a blank or frozen radar screen as clear water. Preserve the chart on every failure.
 
+## Radar display mockups
+
+These day-mode concepts use simulated data and follow the [BBN helm layout](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/pull/4). They illustrate the controls and screen layout. Use the shared fixtures to check chart registration and range accuracy.
+
+### Radar overlay
+
+![Radar echoes over a day chart with opacity, range, gain, sea clutter and range rings](radar-overlay.png)
+
+Adjust **Opacity** and **Range rings** locally to compare the echoes with charted features. The range stepper changes scanner range independently of chart zoom.
+
+### Standalone radar
+
+![North-up radar scope with range, gain, sea and rain clutter sliders and Doppler](radar-ppi.png)
+
+The PPI fills the working area beside the tuning panel. **Gain**, **Sea** and **Rain** show confirmed settings. Show **Doppler** only for a capable scanner and reflect the modes it actually supports.
+
+### Chart and radar split
+
+![Chart and radar side by side with one shared strip for range, gain, sea clutter and more controls](chart-radar-split.png)
+
+Compare an unobstructed chart with the radar scope. The lower strip keeps range, gain and sea clutter accessible. **Controls** opens the full tuning panel without resetting the chart, changing the selected source or starting a second stream.
+
+Keep Home, display mode and MOB in the same positions across all three views. Switching tabs preserves tuning and selection. **TX** indicates reported transmit status. Place transmit and standby commands behind a separate deliberate action. Disable equipment controls when read-only, disconnected or replaying. Keep local presentation controls available.
+
 ## Protocol and connection lifecycle
 
 Start from Radar API 3.4.0. Read the radar list's API version separately from the Mayara release. Validate compatible versions and capabilities, ignore unknown optional fields and explain unsupported major versions. Preserve configured mount prefixes and secure transports. Allow manual selection even when mDNS is unavailable. Mayara advertises `_mayara-http._tcp` and normally listens on port 6502. Keep server installation and process management optional and outside the initial client work.
@@ -92,6 +116,8 @@ Use this prompt only when implementation is requested.
 Work in bareboat-necessities/bbn-chartplotter-font-end on a new implementation branch based on current main. Read docs/radar/README.md from this planning PR and the paired engine specification. Inspect the current native helm, dependency pins and chart integration. Preserve existing layouts, controls and unrelated changes. Verify the engine revision exposes the agreed radar API before enabling live chart overlay. If it is pending, develop the client and PPI against fixtures and report the integration gap explicitly.
 
 Implement a Signal K Radar API client with Mayara as the reference provider. Deliver the discovery, subscription lifecycle, normalization, native displays, capability-driven controls and target handling specified here. Use only the engine's public facade for charts. Keep scanner protocols out of BBN. Verify the read-only path before testing command handling against a mock or isolated emulator. Never operate real equipment during automated tests.
+
+Use the three mockups in docs/radar/ as native UI references. Preserve touch target sizes and the status and warning requirements in the specification. Do not embed the mockups as application screens.
 
 Exercise the shared fixtures, reconnects, hidden views, stale navigation, malformed frames, layout sizes and palettes. Keep camera-only smoke coverage. Show screenshots, test results, engine revision, performance measurements and remaining hardware gaps. Open a separate implementation PR linked to both plans. Leave it open for review.
 ```
