@@ -65,4 +65,4 @@ jobs:
           SDL_VIDEODRIVER: dummy
         run: |
           valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect \
-            build/bbn-chartplotter-front-end --smoke-test
+            build/chartplotter-front-end --smoke-test
