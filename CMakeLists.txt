@@ -60,6 +60,7 @@ if(MSVC)
 endif()
 
 add_executable(${PROJECT_NAME} src/main.cpp)
+set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME chartplotter-front-end)
 target_link_libraries(${PROJECT_NAME} PRIVATE helm)
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin COMPONENT helm-runtime)
 

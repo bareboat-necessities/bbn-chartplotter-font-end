@@ -37,16 +37,17 @@ jobs:
         shell: pwsh
         run: |
           $app = "bbn-chartplotter-front-end"
+          $exe = "chartplotter-front-end.exe"
           $archive = "$app-windows-${{ matrix.architecture }}-$env:GITHUB_RUN_NUMBER.zip"
           New-Item -ItemType Directory -Path $app
-          Copy-Item "build/Release/$app.exe", LICENSE -Destination $app
+          Copy-Item "build/Release/$exe", LICENSE -Destination $app
           Copy-Item build/_deps/sdl2-src/LICENSE.txt "$app/SDL2-LICENSE.txt"
           Compress-Archive -Path $app -DestinationPath $archive
           $test = Join-Path $env:RUNNER_TEMP "extracted"
           Expand-Archive -LiteralPath $archive -DestinationPath $test
           Set-Location $test
           $env:SDL_VIDEODRIVER = 'dummy'
-          & "./$app/$app.exe" --smoke-test
+          & "./$app/$exe" --smoke-test
           if ($LASTEXITCODE -ne 0) { throw "Packaged demo failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

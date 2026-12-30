@@ -67,7 +67,7 @@ jobs:
           test "$(dpkg-deb -f "$package" Architecture)" = '${{ matrix.architecture }}'
           grep -Fq libsdl2-2.0-0 <<< "$(dpkg-deb -f "$package" Depends)"
           apt-get install -y --no-install-recommends "./$package"
-          SDL_VIDEODRIVER=dummy /usr/bin/bbn-chartplotter-front-end --smoke-test
+          SDL_VIDEODRIVER=dummy /usr/bin/chartplotter-front-end --smoke-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bbn-chartplotter-front-end-trixie-${{ matrix.architecture }}
@@ -76,7 +76,7 @@ jobs:
       - name: Record the installed application
         run: |
           timeout 90s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' \
-            bash tools/capture.sh /usr/bin/bbn-chartplotter-front-end
+            bash tools/capture.sh /usr/bin/chartplotter-front-end
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -127,7 +127,7 @@ jobs:
 
           tag="v$version"
           printf '%s\n' 'Offline helm demo with simulated data. Do not use for navigation or emergencies.' '' \
-            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run bbn-chartplotter-front-end.exe.' '' \
+            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run chartplotter-front-end.exe.' '' \
             "[Source]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) · [Build and tests]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" > notes.md
 
           # A retry can complete an interrupted draft. Keep published assets immutable.

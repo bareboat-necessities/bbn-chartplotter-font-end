@@ -51,8 +51,8 @@ on Arm device. Choose **amd64** for an Intel or AMD 64-bit PC.
 
 - **Debian 13 Trixie** — download the matching `.deb`. From its directory, run
   `sudo apt install ./bbn-chartplotter-front-end_*.deb` with only that package
-  present. Launch `bbn-chartplotter-front-end`.
-- **Windows** — extract the matching ZIP and run `bbn-chartplotter-front-end.exe`.
+  present. Launch `chartplotter-front-end`.
+- **Windows** — extract the matching ZIP and run `chartplotter-front-end.exe`.
 
 Each release includes `SHA256SUMS`. Check your download with
 `sha256sum --ignore-missing -c SHA256SUMS` on Debian or compare the output of
@@ -76,7 +76,7 @@ sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-d
 cmake -S . -B build -G Ninja
 cmake --build build --parallel 4
 ctest --test-dir build --output-on-failure
-./build/bbn-chartplotter-front-end
+./build/chartplotter-front-end
 ```
 
 ### Native Windows (MSVC)
@@ -89,7 +89,7 @@ CMake builds SDL2 statically on Windows.
 cmake -S . -B build -A x64
 cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release --output-on-failure
-.\build\Release\bbn-chartplotter-front-end.exe
+.\build\Release\chartplotter-front-end.exe
 ```
 
 ### Troubleshooting and CI

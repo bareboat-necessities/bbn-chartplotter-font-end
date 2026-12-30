@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run on a private Xvfb display. Record only the installed SDL window.
 set -euo pipefail
-app=${1:-build/bbn-chartplotter-front-end}
+app=${1:-build/chartplotter-front-end}
 out=${2:-build/captures}
 mkdir -p "$out"
 XDG_DATA_HOME=$(mktemp -d)
