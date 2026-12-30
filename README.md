@@ -1,5 +1,7 @@
 # BBN Chartplotter Front End
 
+[Download the latest binaries](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases/latest) · [All releases](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases)
+
 ## Run the helm demo
 
 This offline C++20 application opens on Home in a resizable 800 × 480 SDL2
@@ -42,6 +44,20 @@ the radius in 5 m steps from 5 to 500 m. The watch stays inactive.
 **Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
 to return. The operating system stays on.
 
+## Install a release
+
+Choose **arm64** for a Raspberry Pi running 64-bit Debian Trixie or a Windows
+on Arm device. Choose **amd64** for an Intel or AMD 64-bit PC.
+
+- **Debian 13 Trixie** — download the matching `.deb`. From its directory, run
+  `sudo apt install ./bbn-chartplotter-front-end_*.deb` with only that package
+  present. Launch `bbn-chartplotter-front-end`.
+- **Windows** — extract the matching ZIP and run `bbn-chartplotter-front-end.exe`.
+
+Each release includes `SHA256SUMS`. Check your download with
+`sha256sum --ignore-missing -c SHA256SUMS` on Debian or compare the output of
+`Get-FileHash -Algorithm SHA256 <filename>` with the listed hash in PowerShell.
+
 ## Build
 
 Use CMake 3.25 or newer and a C++20 compiler. CMake downloads the pinned sources
@@ -78,9 +94,9 @@ ctest --test-dir build -C Release --output-on-failure
 
 ### Troubleshooting and CI
 
-GitHub Actions builds both architectures on Debian and Windows. Download the
-Linux tarball (requires the SDL2 runtime) or Windows executable from the run's
-artifacts. Linux also uploads `captures-trixie-<architecture>` with a log,
+GitHub Actions builds and tests both architectures on Debian and Windows.
+Pushes to `main` publish one release after all four packages pass. Pull requests
+and manual builds provide Actions artifacts only. Linux also uploads `captures-trixie-<architecture>` with a log,
 PNG captures of Home, the selector and all three workspaces, portrait and
 larger-window examples, and a nine-second MP4 of layout and mode changes.
 

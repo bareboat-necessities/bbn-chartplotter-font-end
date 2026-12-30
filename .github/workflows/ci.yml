@@ -1,4 +1,4 @@
-name: Linux
+name: Build and release
 on:
   push:
     branches: [main]
@@ -8,8 +8,23 @@ on:
 permissions:
   contents: read
 
+# Supersede only older runs of this workflow on the same PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # On main, cancel stale builds without interrupting an active release upload.
+  windows:
+    concurrency:
+      group: windows-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    uses: ./.github/workflows/windows.yml
+
   build:
+    concurrency:
+      group: trixie-${{ matrix.architecture }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     name: Trixie ${{ matrix.architecture }}
     runs-on: ${{ matrix.runner }}
     container: debian:trixie
@@ -30,7 +45,7 @@ jobs:
         run: |
           test "$(dpkg --print-architecture)" = '${{ matrix.architecture }}'
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git \
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake file git \
             libsdl2-dev ninja-build ffmpeg xauth xdotool xvfb
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -40,20 +55,93 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4
           ctest --test-dir build --output-on-failure --timeout 60
-          cmake --install build --prefix dist
-          tar -C dist -czf frontend.tar.gz bin
+      - name: Build, install and smoke-test the Debian package
+        run: |
+          cpack --config build/CPackConfig.cmake -B dist \
+            -D "CPACK_DEBIAN_PACKAGE_RELEASE=1+trixie.$GITHUB_RUN_NUMBER"
+          packages=(dist/*.deb)
+          test "${#packages[@]}" -eq 1
+          package=${packages[0]}
+          [[ $package == *"-1+trixie.${GITHUB_RUN_NUMBER}_${{ matrix.architecture }}.deb" ]]
+          test "$(dpkg-deb -f "$package" Package)" = bbn-chartplotter-front-end
+          test "$(dpkg-deb -f "$package" Architecture)" = '${{ matrix.architecture }}'
+          grep -Fq libsdl2-2.0-0 <<< "$(dpkg-deb -f "$package" Depends)"
+          apt-get install -y --no-install-recommends "./$package"
+          SDL_VIDEODRIVER=dummy /usr/bin/bbn-chartplotter-front-end --smoke-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bbn-chartplotter-front-end-trixie-${{ matrix.architecture }}
-          path: frontend.tar.gz
+          path: dist/*.deb
           if-no-files-found: error
       - name: Record the installed application
         run: |
           timeout 90s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' \
-            bash tools/capture.sh dist/bin/bbn-chartplotter-front-end
+            bash tools/capture.sh /usr/bin/bbn-chartplotter-front-end
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: captures-trixie-${{ matrix.architecture }}
           path: build/captures/
           if-no-files-found: warn
+
+  publish:
+    name: Publish tested binaries
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: front-end-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bbn-chartplotter-front-end-*
+          path: packages
+          merge-multiple: true
+      - name: Publish Debian and Windows together
+        working-directory: packages
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ $current != "$GITHUB_SHA" ]]; then
+            echo 'A newer main commit will publish its own binaries.'
+            exit 0
+          fi
+
+          app=bbn-chartplotter-front-end
+          shopt -s nullglob
+          amd64=("${app}_"*"_amd64.deb")
+          test "${#amd64[@]}" -eq 1
+          version=${amd64[0]#${app}_}
+          version=${version%_amd64.deb}
+          [[ $version == *"-1+trixie.$GITHUB_RUN_NUMBER" ]]
+          files=("${app}_${version}_"{amd64,arm64}.deb
+                 "$app-windows-"{amd64,arm64}"-$GITHUB_RUN_NUMBER.zip")
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS
+
+          tag="v$version"
+          printf '%s\n' 'Offline helm demo with simulated data. Do not use for navigation or emergencies.' '' \
+            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run bbn-chartplotter-front-end.exe.' '' \
+            "[Source]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) · [Build and tests]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" > notes.md
+
+          # A retry can complete an interrupted draft. Keep published assets immutable.
+          if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "BBN Chartplotter Front End $version" --notes-file notes.md
+            draft=true
+          fi
+          if [[ $draft == true ]]; then
+            gh release upload "$tag" "${files[@]}" SHA256SUMS --clobber
+            gh release edit "$tag" --draft=false --latest
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release download "$tag" --dir verify
+          (cd verify && sha256sum -c SHA256SUMS)
+          diff <(printf '%s\n' "${files[@]}" SHA256SUMS | sort) <(ls -1 verify | sort)
+          gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

@@ -8,11 +8,21 @@ on:
 permissions:
   contents: read
 
+# Keep independent manual runs and the latest checks per PR or branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   checks:
     name: ${{ matrix.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    # SDL's dummy video driver can still open the runner's D-Bus connections.
+    # Keep the headless tests independent of desktop services and their locks.
+    env:
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/dev/null
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/dev/null
     strategy:
       fail-fast: false
       matrix:
