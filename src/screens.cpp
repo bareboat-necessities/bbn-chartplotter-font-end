@@ -151,7 +151,7 @@ void Helm::addHome() {
         const float h = primary ? split - r.y - r.height * (narrow ? .13f : .19f)
                                 : (r.bottom() - split) / (narrow ? 2 : 1);
         const int row = narrow && i >= 6 ? 1 : 0;
-        const float x = center + step * (primary ? i - 1 : !narrow ? i - 5 : row ? i - 6.5f : i - 4);
+        const float x = center + step * (primary ? i - 1 : !narrow ? i - 5 : row ? i - 7 : i - 4);
         const float y = primary ? split - h : split + h * row;
         const float side = std::min(h * (primary ? .59f : .53f), step * (primary ? .74f : .56f));
         auto& button = ui.add<HelmButton>(

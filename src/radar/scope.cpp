@@ -10,10 +10,7 @@ void Display::draw(uwd::Painter &p, uwd::Rect b, const uwd::Theme &t, int mode) 
     p.box(b, 0, uwd::rgb(0x030d17));
     const Point c{b.x + b.width / 2, b.y + b.height / 2};
     const float radius = std::min(b.width, b.height) / 2 - 26;
-    const auto wall =
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
-            .count();
-    const bool course = north && data.nav.course && wall >= data.nav.courseMs && wall - data.nav.courseMs < 2000;
+    const bool course = north && data.nav.course && freshNavigation(data.nav.courseMs, utcMillis());
     const bool head = orientation == Orientation::head || !north;
     const float rotation = (!head && orientation == Orientation::course && course)
                                ? float(*data.nav.course / uwd::radians_per_degree)

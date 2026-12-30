@@ -11,14 +11,20 @@ async def main(binary, mode):
     opened = closed = writes = 0
     changed = asyncio.Event()
     cancelled = asyncio.Event()
+    gains = []
 
-    def http_request(conn, request):
+    async def http_request(conn, request):
         nonlocal writes
         path = request.path
         if "Upgrade" in request.headers:
             return None
+        refresh = mode == "slow-refresh" and opened == 2
+        if refresh and path in (base, base + "/A/capabilities"):
+            await asyncio.sleep(1.6)
         if path == base:
             data = dict(version="3.4.0", radars={"A": {"name": "Loopback", "replay": mode == "replay"}, "B": {"replay": True}})
+            if refresh:
+                data["radars"]["C"] = {"name": "New channel"}
         elif path == base + "/A/capabilities":
             data = dict(spokesPerRevolution=2048, maxSpokeLength=1024, supportedRanges=[1000],
                         controls=dict(gain=dict(dataType="number", minValue=0, maxValue=100, hasAuto=True)),
@@ -46,6 +52,11 @@ async def main(binary, mode):
             async def send(key, value):
                 await ws.send(json.dumps({"updates":[{key:[dict(path="radars.A.controls.gain", value=value)]}]}))
             await send("values", dict(value=51))
+            if opened >= 1 and mode == "revoke":
+                await asyncio.sleep(.3)
+                await send("values", dict(value=52))
+                await changed.wait()
+                await send("values", dict(value=60, auto=False))
             if opened >= 1 and mode == "commands":
                 await changed.wait()
                 await send("values", dict(value=60, auto=False))
@@ -119,7 +130,12 @@ async def main(binary, mode):
                         result = dict(state="COMPLETED", statusCode=201, targetId=7)
                     else:
                         assert header.startswith(f"PUT {base}/A/controls/gain ".encode())
-                        assert body == dict(value=60, auto=False)
+                        if mode == "revoke":
+                            gains.append(body["value"])
+                        if mode == "revoke" and body["value"] == 59:
+                            result = dict(state="FAILED", statusCode=400)
+                        else:
+                            assert body == dict(value=60, auto=False)
                         if mode in ("failure", "http-error"):
                             result = dict(state="FAILED", statusCode=400)
                         if mode == "no-reply":
@@ -129,7 +145,11 @@ async def main(binary, mode):
                 writer.write(b"HTTP/1.1 " + status + b"\r\nConnection: close\r\n\r\n" + json.dumps(result).encode())
                 await writer.drain()
                 writer.close()
-                (changed if writes == 1 else cancelled).set()
+                if mode == "revoke":
+                    if body["value"] == 60:
+                        changed.set()
+                else:
+                    (changed if writes == 1 else cancelled).set()
                 return
             r,w = await asyncio.open_connection("127.0.0.1",server.sockets[0].getsockname()[1])
             w.write(header)
@@ -140,6 +160,9 @@ async def main(binary, mode):
             assert await proc.wait() == 0
             await asyncio.sleep(.15)
             assert opened == closed == {"range": 1, "replay": 1, "reconnect": 3}.get(mode, 2), (opened, closed)
+            if mode == "revoke":
+                assert gains in ([60], [59, 60]), gains
+                return
             assert writes == {"targets": 2, "commands": 1, "failure": 1,
                               "http-error": 1, "no-reply": 1}.get(mode, 0), writes
 

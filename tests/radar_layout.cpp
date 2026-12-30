@@ -94,9 +94,29 @@ int main(int argc, char **argv) {
     resize.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
     send(resize);
     capture("radar-portrait");
+    click(300, 566);
+    capture("radar-controls");
+    click(300, 280);
+    capture("radar-targets");
+    click(300, 520);
     click(50, 566);
     capture("radar-source");
     click(45, 24);
     CHECK(app.state().page == Page::home);
+    if (live) {
+        key(SDLK_1);
+        key(SDLK_r);
+        key(SDLK_m);
+        key(SDLK_ESCAPE);
+        CHECK(app.state().mark && app.state().panel == Panel::none);
+        app.render();
+        app.snapshot(std::filesystem::path(argv[1]) / "chart-mob.png");
+        resize.window.event = SDL_WINDOWEVENT_MINIMIZED;
+        send(resize);
+        CHECK(!app.render() && app.timeout() == -1);
+        resize.window.event = SDL_WINDOWEVENT_RESTORED;
+        send(resize);
+        app.render();
+    }
     std::cout << "Radar layout passed\n";
 }

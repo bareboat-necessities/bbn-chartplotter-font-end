@@ -85,7 +85,7 @@ void Helm::addRadar() {
               if (model.mark) line = "MOB · " + line;
               p.text(line, middle(b), 13, (!s.alarms.empty() || !scope.reason.empty()) ? t.amber : t.text,
                      Align::center, false, b.width - 6);
-          }).set_bounds({0, area.body.y, side.x > 0 ? side.x : area.body.width, 36});
+          }).set_bounds({0, area.body.y, !area.compact && side.x > 0 ? side.x : area.body.width, 36});
     }
     const int count = area.compact ? 2 : 3;
     ui.add<Illustration>([](Painter &p, Rect b, const Theme &t) {
@@ -199,9 +199,6 @@ void Helm::addRadar() {
         }
         return;
     }
-    if (area.compact && side.height >= 432) {
-        text(d.status(), row(8));
-    }
     if (d.sheet == Sheet::confirm && d.confirmation) {
         auto cmd = *d.confirmation;
         text("Confirm equipment command", row(0));
@@ -220,7 +217,7 @@ void Helm::addRadar() {
                 d.confirmation.reset();
                 d.sheet = Sheet::main;
             },
-            false, radar::allowed(s, cmd));
+            false, radar::allowed(s, cmd) && (cmd.action != Intent::acquire || d.north));
         return;
     }
     auto stepper = [&](Rect r, std::string label, std::function<void(int)> change, bool enabled = true,

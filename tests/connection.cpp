@@ -72,6 +72,30 @@ int main(int argc, char **argv) {
     CHECK(!c.take().state.online);
     c.display(source, Client::ppi);
     CHECK(wait(ready).source.generation > s.source.generation);
+    if (mode == "slow-refresh") {
+        auto last = Clock::now();
+        wait([&](auto &u) {
+            CHECK(u.state.online && Clock::now() - last < 1s);
+            if (!u.batches.empty()) last = Clock::now();
+            return u.state.radars.contains("C");
+        });
+    }
+    if (mode == "revoke") {
+        c.authorize(true);
+        CHECK(c.send({"gain", {{"value", 59}, {"auto", false}}}));
+        c.authorize(false);
+        // The worker may already have taken the first command. In that
+        // case the mock refuses it. A queued command must be cancelled.
+        auto result = wait([](auto &u) {
+            return u.state.command == "Cancelled" || u.state.command == "Refused";
+        });
+        CHECK(!result.authorized);
+        wait([](auto &u) { return u.state.values.at("gain").at("value") == 52; });
+        CHECK(c.take().state.command == result.command);
+        c.authorize(true);
+        CHECK(c.send(cmd));
+        wait([](auto &u) { return u.state.command == "Confirmed"; });
+    }
     if (mode == "unsupported" || mode == "disabled" || mode == "targets") {
         c.authorize(true);
         Intent acquire{"", {{"bearing", 0.5}, {"distance", 500}}, Intent::acquire};

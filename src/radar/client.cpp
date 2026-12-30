@@ -16,6 +16,7 @@ struct Disconnected {
 #ifdef HELM_RADAR_NETWORK
 struct Transport {
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle{curl_easy_init(), curl_easy_cleanup};
+    CURLM *multi{};
     curl_slist *headers{};
     std::string data;
     std::function<bool()> cancelled;
@@ -52,7 +53,14 @@ struct Transport {
         }
         curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
     }
-    ~Transport() { curl_slist_free_all(headers); }
+    ~Transport() {
+        if (multi) curl_multi_remove_handle(multi, handle.get());
+        curl_slist_free_all(headers);
+    }
+    void start(CURLM *manager) {
+        if (!manager || curl_multi_add_handle(manager, handle.get()) != CURLM_OK) throw Disconnected{};
+        multi = manager;
+    }
     void connect() {
         if (cancelled() || curl_easy_perform(handle.get()) != CURLE_OK) throw Disconnected{};
     }
@@ -60,6 +68,9 @@ struct Transport {
         if (!body.empty()) curl_easy_setopt(handle.get(), CURLOPT_POSTFIELDS, body.c_str());
         curl_easy_setopt(handle.get(), CURLOPT_CUSTOMREQUEST, method);
         connect();
+        return response();
+    }
+    Json response() const {
         long status{};
         curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status);
         if (status < 200 || status >= 300) throw Disconnected{status};
@@ -67,10 +78,10 @@ struct Transport {
     }
     void subscribe(const std::string &id) {
         Json paths = Json::array();
-        for (auto path : {"radars." + id + ".controls.*", "radars." + id + ".targets.*",
-                          "notifications.radar." + id + ".*", std::string("navigation.headingTrue"),
-                          std::string("navigation.position"), std::string("navigation.courseOverGroundTrue"),
-                          std::string("navigation.gnss.fixValid")})
+        for (auto path :
+             {"radars." + id + ".controls.*", "radars." + id + ".targets.*", "notifications.radar." + id + ".*",
+              std::string("navigation.headingTrue"), std::string("navigation.position"),
+              std::string("navigation.courseOverGroundTrue"), std::string("navigation.gnss.fixValid")})
             paths.push_back({{"path", path}});
         auto text = Json{{"context", "vessels.self"}, {"subscribe", paths}}.dump();
         size_t sent{};
@@ -94,6 +105,26 @@ struct Transport {
             if (!meta->bytesleft && !(meta->flags & CURLWS_CONT)) return std::exchange(data, {});
         }
         return {};
+    }
+};
+
+// Drive both periodic reads without waiting on either server response.
+// Destroying the session removes the handles before freeing the manager.
+struct Refresh {
+    std::unique_ptr<CURLM, decltype(&curl_multi_cleanup)> manager{curl_multi_init(), curl_multi_cleanup};
+    Transport list, capabilities;
+    Refresh(const std::string &root, const std::string &base, const std::string &path,
+            const std::function<bool()> &stop)
+        : list(root, base, stop), capabilities(root, path + "/capabilities", stop) {
+        list.start(manager.get());
+        capabilities.start(manager.get());
+    }
+    bool ready() {
+        int running{}, remaining{};
+        if (curl_multi_perform(manager.get(), &running) != CURLM_OK) throw Disconnected{};
+        while (auto *msg = curl_multi_info_read(manager.get(), &remaining))
+            if (msg->msg == CURLMSG_DONE && msg->data.result != CURLE_OK) throw Disconnected{};
+        return !running;
     }
 };
 #endif
@@ -152,7 +183,10 @@ void Client::authorize(bool yes) {
     std::lock_guard lock(mutex);
     auto &s = pending.state;
     s.authorized = yes && s.online && !s.demo && !s.source.replay;
-    if (!s.authorized) intent.reset();
+    if (!s.authorized && intent) {
+        intent.reset();
+        s.command = "Cancelled";
+    }
 }
 bool Client::send(Intent cmd) {
     std::lock_guard lock(mutex);
@@ -227,8 +261,11 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
         auto &out = pending.state;
         if (metadata) {
             s.authorized = out.authorized;
-            if (intent) s.command = "Pending";
+            // The mailbox owns the command status. Only an explicit result
+            // from the worker may replace it during a metadata refresh.
+            auto command = s.command.empty() ? std::move(out.command) : std::exchange(s.command, {});
             out = s;
+            out.command = std::move(command);
         }
         out.dropped = s.dropped;
         out.bytes = s.bytes;
@@ -350,6 +387,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
     s.online = true;
     s.connection = "Connected";
     auto refresh = Clock::now() + 5s, confirm = Clock::time_point::max();
+    std::optional<Refresh> polling;
     std::string self = "vessels.self";
     std::optional<Intent> waiting;
     std::int64_t latest{};
@@ -431,11 +469,13 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
             }
             publish();
         }
-        if (Clock::now() >= refresh) {
-            discover(s, get(base));
+        if (!polling && Clock::now() >= refresh) polling.emplace(sel.root, base, path, cancelled);
+        if (polling && polling->ready()) {
+            discover(s, polling->list.response());
             if (!s.radars.contains(sel.id) || s.radars.at(sel.id).value("replay", false) != s.source.replay ||
-                get(path + "/capabilities") != caps)
+                polling->capabilities.response() != caps)
                 throw Disconnected{};
+            polling.reset();
             publish();
             refresh = Clock::now() + 5s;
         }
@@ -450,9 +490,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
         }
         s.bytes += message->size();
         try {
-            auto wall = std::chrono::duration_cast<std::chrono::milliseconds>(
-                            std::chrono::system_clock::now().time_since_epoch())
-                            .count();
+            auto wall = utcMillis();
             auto rows = decode({reinterpret_cast<const std::uint8_t *>(message->data()), message->size()}, s,
                                Clock::now(), wall, sequence);
             Returns part;
@@ -461,7 +499,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
                 // A timestamp too far in the future has no usable clock
                 // alignment. Keep relative data without poisoning the ordering
                 // watermark for all later, correctly timestamped spokes.
-                if (!s.source.replay && stamp > wall + 500) stamp = 0;
+                if (!s.source.replay && stamp > wall + clockTolerance.count()) stamp = 0;
                 if (stamp && stamp < latest) {
                     if (!s.source.replay || latest - stamp < 1000) {
                         ++s.dropped;

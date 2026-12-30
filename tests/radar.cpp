@@ -56,6 +56,31 @@ int main() {
     o.spoke.unixMillis = 100000;
     normalize(o, s, now, 100100);
     CHECK(o.spoke.bearing == 512 && o.spoke.derivedAntenna && o.spoke.deadline == now + 1900ms);
+    for (int ahead : {100, 500, 501}) {
+        Observation future;
+        future.spoke.unixMillis = 100000;
+        normalize(future, s, now, 100000 - ahead);
+        if (ahead <= 500) {
+            CHECK(future.spoke.bearing == 512 && future.spoke.derivedAntenna);
+            CHECK(future.spoke.deadline == now + navLife);
+        } else {
+            CHECK(!future.spoke.bearing && !future.spoke.antenna);
+        }
+    }
+    auto nav = Json::parse(R"({"updates":[{"timestamp":"1970-01-02T00:01:40Z","values":[
+        {"path":"navigation.position","value":{"latitude":12,"longitude":15}},
+        {"path":"navigation.headingTrue","value":1.5},{"path":"navigation.courseOverGroundTrue","value":1.2},
+        {"path":"navigation.gnss.fixValid","value":true}]}]})");
+    State live;
+    delta(live, nav, "A", 100000);
+    CHECK(!live.nav.gps && !live.nav.heading && !live.nav.course && !live.nav.fixMs);
+    State replay;
+    replay.source.replay = true;
+    delta(replay, nav, "A", 100000);
+    CHECK(replay.nav.gps && replay.nav.heading && replay.nav.course);
+    nav["updates"][0]["timestamp"] = "1970-01-01T00:01:40.500Z";
+    delta(live, nav, "A", 100000);
+    CHECK(live.nav.gps && live.nav.heading && live.nav.course && live.nav.fixMs == 100500);
     auto original = o.spoke.antenna;
     o.spoke.derivedAntenna = false;
     normalize(o, s, now, 100100);

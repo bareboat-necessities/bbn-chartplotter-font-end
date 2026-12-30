@@ -44,7 +44,20 @@ void Display::layout(uwd::Rect body) {
     }
     if (compact) {
         if (showControls || sheet != Sheet::main) {
-            side = body;
+            // Acquisition, measurement and confirmation need a visible
+            // scope and the same live channel throughout the interaction.
+            body.y += 36;
+            body.height -= 36;
+            constexpr float controls = 7 * 48;
+            if (body.height >= controls + 128) {
+                side = {body.x, body.bottom() - controls, body.width, controls};
+                body.height -= controls;
+            } else {
+                constexpr float width = 252;
+                side = {body.right() - width, body.y, width, body.height};
+                body.width -= width;
+            }
+            scope = body;
             return;
         }
         side = {0, body.bottom() - 48, body.width, 48};
@@ -190,6 +203,7 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
     // Also re-evaluate the current pose when only navigation deltas arrived.
     const auto &last = rows[latestSlot];
     const auto &r = last.spoke;
+    const bool wasNorth = north;
     origin.reset();
     heading.reset();
     north = false;
@@ -212,6 +226,7 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
         reason = power;
         for (auto &obs : rows) obs = {};
     }
+    if (north != wasNorth) rebuild = true;
 #ifndef CHART_API_CHART_CAMERA_ONLY
     auto &service = engine.radar();
     bool show = (view == ViewMode::overlay || (view == ViewMode::split && !splitChannel.empty() && !secondary)) &&

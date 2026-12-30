@@ -18,6 +18,20 @@ int main(int argc, char **argv) {
     auto engine = Engine::create().value();
     CHECK(engine->start());
     Display scope;
+    for (auto height : {480.f, 640.f}) {
+        scope.showControls = true;
+        for (auto sheet : {Sheet::main, Sheet::measure, Sheet::tune, Sheet::targets, Sheet::confirm}) {
+            scope.sheet = sheet;
+            scope.layout({0, 48, 360, height - 88});
+            CHECK(!scope.scope.empty() && scope.side.height >= 7 * 48);
+            CHECK(scope.scope.bottom() <= scope.side.y || scope.scope.right() <= scope.side.x);
+        }
+        scope.sheet = Sheet::source;
+        scope.layout({0, 48, 360, height - 88});
+        CHECK(scope.scope.empty() && scope.chart.empty());
+    }
+    scope.sheet = Sheet::main;
+    scope.showControls = false;
     scope.view = ViewMode::overlay;
     scope.chart = {80, 40, 400, 300};
     State state;
@@ -101,20 +115,20 @@ int main(int argc, char **argv) {
     std::ifstream trace(argv[1]);
     Json hdt, rmc, gsa;
     CHECK(trace >> hdt >> rmc >> gsa);
-    delta(state, hdt, "A");
-    delta(state, rmc, "A");
+    wall = 1798672464000; // UTC clock at capture, independent of the test runner's clock
+    delta(state, hdt, "A", wall);
+    delta(state, rmc, "A", wall);
     CHECK(state.nav.gps && state.nav.course && state.nav.heading);
     CHECK(std::abs(state.nav.gps->latitude - 48.1173) < 1e-7);
     CHECK(std::abs(*state.nav.course - 1.47305787) < 1e-7);
-    wall = state.nav.positionMs;
-    CHECK(wall > 0 && state.nav.headingMs == wall);
+    CHECK(state.nav.positionMs == wall && state.nav.headingMs == wall);
     present({spoke(5)}, now + 1s);
     CHECK(scope.origin && scope.north && scope.rows[5].spoke.bearing == 517);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     CHECK(status().rows == 1);
 #endif
     auto pending = spoke(6);
-    delta(state, gsa, "A");
+    delta(state, gsa, "A", wall);
     CHECK(state.nav.fixInvalid && !state.nav.gps && !state.nav.course);
     state.values["targetTracking"] = {{"value", 0}};
     state.authorized = state.targetsSupported = true;
@@ -127,9 +141,9 @@ int main(int argc, char **argv) {
 #endif
     auto stale = rmc;
     stale["updates"][0]["timestamp"] = "1970-01-01T00:01:40Z";
-    delta(state, stale, "A");
+    delta(state, stale, "A", wall);
     CHECK(state.nav.fixInvalid && !state.nav.gps);
-    delta(state, rmc, "A");
+    delta(state, rmc, "A", wall);
     CHECK(!state.nav.fixInvalid && state.nav.gps && allowed(state, acquire));
     present({}, now + 1s);
     CHECK(!scope.origin);

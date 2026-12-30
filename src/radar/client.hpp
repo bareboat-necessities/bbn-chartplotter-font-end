@@ -14,6 +14,16 @@ using namespace chart_api::chart;
 using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 inline constexpr auto echoLife = 4s, navLife = 2s;
+inline constexpr auto clockTolerance = 500ms;
+inline std::int64_t utcMillis() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+inline bool freshNavigation(std::int64_t timestamp, std::int64_t wall) {
+    return timestamp > 0 && timestamp <= wall + clockTolerance.count() &&
+           std::chrono::milliseconds(wall - timestamp) < navLife;
+}
 inline constexpr size_t frameLimit = 2 * 1024 * 1024;
 struct Navigation {
     std::optional<double> heading, course; // radians, true
@@ -61,7 +71,7 @@ std::vector<std::string> servers(const std::function<bool()> &cancelled);
 bool safeKey(const std::string &);
 void discover(State &, const Json &);
 void capabilities(State &, const Json &, const Selection &);
-void delta(State &, const Json &, const std::string &id);
+void delta(State &, const Json &, const std::string &id, std::int64_t wall = utcMillis());
 bool allowed(const State &, const Intent &);
 Returns decode(std::span<const std::uint8_t>, const State &, RadarTime, std::int64_t nowMs,
                std::uint64_t &sequence);

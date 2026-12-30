@@ -190,7 +190,7 @@ void capabilities(State &state, const Json &c, const Selection &sel) {
     state.source = std::move(s);
     state.definitions = std::move(defs);
 }
-void delta(State &state, const Json &msg, const std::string &id) {
+void delta(State &state, const Json &msg, const std::string &id, std::int64_t wall) {
     const std::string base = "radars." + id + ".", notification = "notifications.radar." + id + ".";
     if (!msg.contains("updates")) return;
     for (auto &update : msg.at("updates")) {
@@ -198,9 +198,10 @@ void delta(State &state, const Json &msg, const std::string &id) {
             if (!update.contains(field)) continue;
             bool meta = std::string_view(field) == "meta";
             const auto time = timestamp(update.value("timestamp", ""));
+            const bool validClock = state.source.replay || time <= wall + clockTolerance.count();
             // SignalK Mini puts fixValid after position in the same update
             // and can later revoke the fix without withdrawing position.
-            if (!meta)
+            if (!meta && validClock)
                 for (auto &item : update.at(field))
                     if (item.at("path") == "navigation.gnss.fixValid")
                         fixQuality(state.nav, item.at("value"), time);
@@ -238,7 +239,7 @@ void delta(State &state, const Json &msg, const std::string &id) {
                     fields(v, {"state", "message"}, Json::value_t::string);
                     put(state.alarms, path.substr(notification.size()),
                         v.is_null() || v.value("state", "") == "normal");
-                } else if (!meta && path.starts_with("navigation."))
+                } else if (!meta && validClock && path.starts_with("navigation."))
                     navigation(state.nav, path, v, time);
             }
         }

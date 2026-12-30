@@ -137,16 +137,17 @@ void normalize(Observation &obs, const State &state, RadarTime now, std::int64_t
     const auto age = liveTime ? wall - *row.unixMillis : 0;
     obs.relativeDeadline = now + echoLife - std::chrono::milliseconds(std::clamp<std::int64_t>(age, 0, 4000));
     row.deadline = obs.relativeDeadline;
-    if (age < -500 || age >= 4000) {
+    if (age < -clockTolerance.count() || age >= 4000) {
         row.antenna.reset();
         row.bearing.reset();
         return;
     }
     auto aligned = [&](std::int64_t t) {
-        return liveTime && t > 0 && std::abs(t - *row.unixMillis) <= 500 && wall >= t && wall - t < 2000;
+        return liveTime && freshNavigation(t, wall) && std::abs(t - *row.unixMillis) <= clockTolerance.count();
     };
     auto limit = [&](std::int64_t t) {
-        row.deadline = std::min(row.deadline, now + navLife - std::chrono::milliseconds(wall - t));
+        const auto age = std::max(0ms, std::chrono::milliseconds(wall - t));
+        row.deadline = std::min(row.deadline, now + navLife - age);
     };
     if (!nav.heading || !aligned(nav.headingMs)) return;
     const auto h = *nav.heading;

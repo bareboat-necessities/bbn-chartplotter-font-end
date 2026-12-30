@@ -197,7 +197,8 @@ bool Helm::handle(const SDL_Event& event) {
 }
 
 bool Helm::render() {
-    if (model.page == Page::radar && !scope.hidden && radar::Clock::now() >= scope.nextTick) {
+    if (scope.hidden) return false;
+    if (model.page == Page::radar && radar::Clock::now() >= scope.nextTick) {
         scope.tick(*engine, static_cast<int>(model.mode));
         if (scope.rebuild) rebuild();
         ui.invalidate();
@@ -232,17 +233,21 @@ bool Helm::render() {
 
 void Helm::snapshot(const std::filesystem::path& path) {
     auto saved = engine->rendering().snapshot(path);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (drawError) std::rethrow_exception(drawError);
+#endif
     if (!saved) throw std::runtime_error(saved.error().message);
 }
 
 int Helm::timeout() const {
+    if (scope.hidden) return -1;
     int wait = sdl2_wait_timeout(ui.next_wakeup(), ReadingClock::now());
     auto limit = [&](auto when) {
         int ms = static_cast<int>(std::clamp<std::int64_t>(
             std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
         if (wait < 0 || ms < wait) wait = ms;
     };
-    if (model.page == Page::radar && !scope.hidden) limit(scope.nextTick);
+    if (model.page == Page::radar) limit(scope.nextTick);
     if (vulkan) {
         if (auto deadline = engine->rendering().nextDeadline()) limit(*deadline);
     }
@@ -256,8 +261,15 @@ void Helm::rebuild() {
     SDL_GetWindowSize(window, &width, &height);
     int fw = width, fh = height;
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (vulkan) SDL_Vulkan_GetDrawableSize(window, &fw, &fh);
+    if (vulkan) {
+        SDL_Vulkan_GetDrawableSize(window, &fw, &fh);
+    } else
 #endif
+    {
+        auto* surface = SDL_GetWindowSurface(window);
+        if (!surface) throw std::runtime_error(SDL_GetError());
+        fw = surface->w;
+    }
     input.fit_window(window, fw);
     scope.rebuild = false;
     ui.set_theme(palette(model.mode));

@@ -163,12 +163,6 @@ void drawBay(Painter& p, Rect r, const State& state, chart::Rendering& map, doub
         p.line(wing, nose, 2, state.mode == Mode::night ? rgb(0xedd0bc) : rgb(0xffffff));
         p.line(wing, tail, 2, state.mode == Mode::night ? rgb(0xedd0bc) : rgb(0xffffff));
     }
-    if (state.mark) {
-        const Point q = screen(*state.mark);
-        p.ring(q, 29, 4, rgb(0xe43b45));
-        p.box({q.x - 24, q.y + 31, 48, 23}, 5, rgb(0xb32333));
-        p.text("MOB", {q.x, q.y + 42}, 14, rgb(0xffffff), Align::center, true);
-    }
     const float nmPerPixel = float(map.metersPerPixel() / 1852);
     const float target = 62 * nmPerPixel;
     const float step = std::pow(10.f, std::floor(std::log10(target)));
@@ -197,13 +191,21 @@ void Helm::addChart() {
     const Rect r = area.chart;
     ui.add<Bay>(
           [this](Painter& p, Rect b, const Theme&) {
-              if (vulkan) return;
-              if (model.page == Page::radar) {
+              if (!vulkan && model.page == Page::radar) {
                   p.box(b, 0, ui.theme().panel);
                   p.text("Chart unavailable", middle(b), 16, ui.theme().muted);
                   return;
               }
-              drawBay(p, b, model, engine->rendering(), view().metersPerPixel, 48 * area.scale);
+              auto& map = engine->rendering();
+              if (!vulkan) drawBay(p, b, model, map, view().metersPerPixel, 48 * area.scale);
+              if (model.mark) {
+                  Painter::Clip clip(p, b);
+                  const auto pt = map.geoToScreen(*model.mark);
+                  const Point q{float(pt.x), float(pt.y)};
+                  p.ring(q, 29, 4, rgb(0xe43b45));
+                  p.box({q.x - 24, q.y + 31, 48, 23}, 5, rgb(0xb32333));
+                  p.text("MOB", {q.x, q.y + 42}, 14, rgb(0xffffff), Align::center, true);
+              }
           },
           [this](Point delta) { pan(delta); }, [this](double factor, Point anchor) { zoom(factor, anchor); })
         .set_bounds(r);
