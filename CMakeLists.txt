@@ -45,18 +45,29 @@ FetchContent_Declare(chart_api
     URL_HASH SHA256=e824a1472174927ec97c38416f88f41d5da5b83da4a0fb1f6ad2678f7d5264a3)
 
 set(UWD_BUILD_VULKAN OFF)
-set(UWD_BUILD_SDL2 OFF)
+set(UWD_BUILD_SDL2 ON)
 FetchContent_Declare(uwd
     URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/20f470691e66a61d30bb1aa3c06db4213a76d9da
     URL_HASH SHA256=a631519022a6b2689a561ccf4e2147d693f67fd3e2e4f6fb31547f0e9e9e2aef)
 FetchContent_MakeAvailable(chart_api uwd)
 
+add_library(helm STATIC src/helm.cpp src/screens.cpp src/chart.cpp)
+target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
+target_link_libraries(helm PUBLIC CHART_API::ChartEngine uwd::sdl2)
+if(MSVC)
+    target_compile_options(helm PRIVATE /utf-8)
+endif()
+
 add_executable(${PROJECT_NAME} src/main.cpp)
-target_compile_definitions(${PROJECT_NAME} PRIVATE SDL_MAIN_HANDLED NOMINMAX)
-target_link_libraries(${PROJECT_NAME} PRIVATE CHART_API::ChartEngine uwd::core SDL2::SDL2)
+target_link_libraries(${PROJECT_NAME} PRIVATE helm)
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
 
 if(BUILD_TESTING)
+    add_executable(helm-tests tests/helm.cpp)
+    target_include_directories(helm-tests PRIVATE src)
+    target_link_libraries(helm-tests PRIVATE helm)
+    add_test(NAME helm-interactions COMMAND helm-tests)
+    set_tests_properties(helm-interactions PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy")
     add_test(NAME frontend-smoke COMMAND ${PROJECT_NAME} --smoke-test)
     set_tests_properties(frontend-smoke PROPERTIES TIMEOUT 15 ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 endif()

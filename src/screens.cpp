@@ -1,0 +1,388 @@
+#include "drawing.hpp"
+
+#include <uwd/controls/button.hpp>
+
+#include <array>
+#include <cstdio>
+
+namespace helm {
+using namespace uwd;
+
+Theme palette(Mode mode) {
+    auto t = Theme::dusk();
+    t.background = rgb(0x0b1b28);
+    t.panel = rgb(0x102a3d);
+    t.face = rgb(0x203d50);
+    t.border = rgb(0x3f6074);
+    t.muted = rgb(0xaec6d4);
+    t.blue = rgb(0x55e1d5);
+    t.red = rgb(0xff796e);
+    if (mode == Mode::dusk) {
+        t.background = rgb(0x0b1622);
+        t.panel = rgb(0x152237);
+        t.face = rgb(0x213348);
+        t.text = rgb(0xe2e8ef);
+        t.blue = rgb(0x53cfc6);
+        t.muted = rgb(0xa4b5c7);
+    } else if (mode == Mode::night) {
+        t.background = rgb(0x060b12);
+        t.panel = rgb(0x0a141e);
+        t.face = rgb(0x282431);
+        t.text = rgb(0xe2bba8);
+        t.muted = rgb(0xbf988a);
+        t.border = rgb(0x493944);
+        t.tick = t.muted;
+        t.blue = rgb(0x66bcb6);
+        t.port = t.red = rgb(0xe17170);
+        t.starboard = t.green = rgb(0x4ea38d);
+        t.amber = rgb(0xe0a474);
+    }
+    return t;
+}
+
+namespace {
+std::string positionText(chart::GeoPosition position) {
+    const double lat = std::abs(position.latitude), lon = std::abs(position.longitude);
+    char text[64];
+    std::snprintf(text, sizeof text, "%02d° %05.2f' %c  ·  %03d° %05.2f' %c", int(lat), (lat - int(lat)) * 60,
+                  position.latitude >= 0 ? 'N' : 'S', int(lon), (lon - int(lon)) * 60,
+                  position.longitude >= 0 ? 'E' : 'W');
+    return text;
+}
+constexpr std::array titles{"BBN Chartplotter", "Chart", "Chart + Gauges", "Chart + Data"};
+constexpr std::array launchers{"Chart",        "Chart + Gauges", "Chart + Data", "Autopilot",
+                               "Anchor Watch", "Display Mode",   "Settings",     "Power Off"};
+constexpr std::array hints{"Full screen", "Split display", "Compact instruments"};
+
+void modeIcon(Painter& p, Mode mode, Rect r, const Theme& t) {
+    if (mode != Mode::dusk) {
+        p.icon(mode == Mode::night ? Icon::clear_night : Icon::clear_day, r,
+               mode == Mode::night ? rgb(0xa8ace9) : t.amber);
+        return;
+    }
+    auto old = p.push({r.x, r.y}, r.width / 32);
+    const Color c = rgb(0xf7985f);
+    p.arc({16, 18}, 8, 2, -90, 90, c, false);
+    for (int a = -70; a <= 70; a += 35) p.radial_tick({16, 18}, a, 15, 12, 2, c);
+    for (int i = 0; i < 3; ++i) p.line({2.f + i * 4, 18.f + i * 5}, {30.f - i * 4, 18.f + i * 5}, 2, c);
+    p.set_transform(old);
+}
+
+void tile(Painter& p, int i, Rect r, Mode mode, const Theme& t) {
+    static constexpr Color colors[]{rgb(0x1473a5), rgb(0x10857e), rgb(0x5263a6), rgb(0x1d6991),
+                                    rgb(0x197c70), rgb(0xa86d2e), rgb(0x384f65), rgb(0x384f65)};
+    auto old = p.push({r.x, r.y}, r.width / 100);
+    const auto ink = t.text;
+    p.box({0, 4, 100, 100}, 23, rgb(0x000408).with_opacity(.48f));
+    p.box({0, 0, 100, 100}, 23, colors[i]);
+    if (mode != Mode::day)
+        p.box({0, 0, 100, 100}, 23, t.background.with_opacity(mode == Mode::night ? .54f : .21f));
+    if (i == 1 || i == 2) {
+        p.line({49, 22}, {49, 78}, 2.4f, ink);
+        p.line({9, 53}, {16, 48}, 2.6f, ink);
+        p.line({16, 48}, {20, 36}, 2.6f, ink);
+        p.line({20, 36}, {30, 33}, 2.6f, ink);
+        p.line({30, 33}, {32, 22}, 2.6f, ink);
+        p.triangle({35, 40}, {26, 62}, {35, 57}, ink);
+        p.triangle({35, 40}, {35, 57}, {44, 62}, ink);
+        if (i == 1) {
+            p.ring({66, 38}, 10, 2.4f, ink);
+            p.ring({66, 62}, 10, 2.4f, ink);
+            p.line({66, 38}, {72, 32}, 2.3f, ink);
+            p.line({66, 62}, {60, 56}, 2.3f, ink);
+        } else {
+            p.text("6.4", {62, 32}, 11, ink, Align::left, true);
+            p.text("038", {62, 50}, 11, ink, Align::left, true);
+            p.text("8.2", {62, 68}, 11, ink, Align::left, true);
+            for (float y : {41.f, 59.f}) p.line({54, y}, {82, y}, 2, ink);
+        }
+    } else if (i == 6) {
+        p.ring({50, 50}, 13, 5, ink);
+        auto point = [](int k) { return polar({50, 50}, k % 4 < 2 ? 31.f : 25.f, k * 11.25f - 5.625f); };
+        for (int k = 0; k < 32; ++k) p.line(point(k), point(k + 1), 5, ink);
+    } else if (i == 7) {
+        p.arc({50, 52}, 26, 6, 30, 330, ink, true);
+        p.line({50, 22}, {50, 49}, 6, ink);
+    } else {
+        const Icon symbol = i == 0   ? Icon::chart
+                            : i == 3 ? Icon::command_autopilot
+                            : i == 4 ? Icon::anchorwatch
+                                     : Icon::clear_day;
+        p.icon(symbol, {14, 14, 72, 72}, ink);
+        if (i == 4)
+            for (int a = 0; a < 360; a += 18) p.arc({50, 50}, 36, 2, float(a), a + 8.f, ink, false);
+    }
+    p.set_transform(old);
+}
+
+void waves(Painter& p, Rect r, const Theme& t) {
+    Painter::Clip clip(p, r);
+    p.box(r, 0, t.panel);
+    const auto line = t.blue.with_opacity(.1f);
+    const Point c{r.width * .875f, r.y + r.height * .1f};
+    for (float radius : {r.width * .1f, r.width * .12f}) p.ring(c, radius, 1, line);
+    p.line({c.x - 120, c.y}, {c.x + 120, c.y}, 1, line);
+    p.line({c.x, c.y - 120}, {c.x, c.y + 120}, 1, line);
+    for (int i = 0; i < 17; ++i) {
+        auto point = [&](float f) {
+            return Point{r.width * f,
+                         r.y + r.height * (.46f + .035f * i - .38f * std::cos(3.9f * f - .04f * i))};
+        };
+        for (int k = 0; k < 72; ++k) p.line(point(k / 72.f), point((k + 1) / 72.f), 1, line);
+    }
+}
+} // namespace
+
+void Helm::addHome() {
+    const auto r = area.body;
+    const bool narrow = area.compact;
+    const float space = std::min(r.width, 800 * area.scale);
+    const float center = middle(r).x;
+    const float split = r.y + r.height * (narrow ? .5f : .66f);
+    ui.add<Illustration>([=](Painter& p, Rect b, const Theme& t) {
+          waves(p, b, t);
+          p.text("Choose your display", {center, r.y + r.height * (narrow ? .065f : .115f)},
+                 narrow ? 21 : space * .033f, t.text);
+          p.line({center - space * .39f, split}, {center + space * .39f, split}, 1, t.border);
+      }).set_bounds(r);
+    for (int i = 0; i < 8; ++i) {
+        const bool primary = i < 3;
+        const float step = narrow ? space / 3 : space * (primary ? .236f : .175f);
+        const float h = primary ? split - r.y - r.height * (narrow ? .13f : .19f)
+                                : (r.bottom() - split) / (narrow ? 2 : 1);
+        const int row = narrow && i >= 6 ? 1 : 0;
+        const float x = center + step * (primary ? i - 1 : !narrow ? i - 5 : row ? i - 6.5f : i - 4);
+        const float y = primary ? split - h : split + h * row;
+        const float side = std::min(h * (primary ? .59f : .53f), step * (primary ? .74f : .56f));
+        auto& button = ui.add<HelmButton>(
+            launchers[i],
+            [=, this](Painter& p, Rect b, const Theme& t) {
+                const float scale = area.scale;
+                const float top = y + (h - side - (primary && !narrow ? 55 : 30) * scale) / 2;
+                tile(p, i, {x - side / 2, top, side, side}, model.mode, t);
+                p.text(launchers[i], {x, top + side + 20 * scale}, (primary ? 17 : 15) * scale, t.text,
+                       Align::center, false, b.width - 6);
+                if (primary && !narrow) p.text(hints[i], {x, top + side + 43 * scale}, 13 * scale, t.muted);
+            },
+            [this, i] {
+                constexpr Panel actions[]{Panel::pilot, Panel::anchor, Panel::modes, Panel::settings,
+                                          Panel::power};
+                if (i < 3)
+                    show(static_cast<Page>(i + 1));
+                else
+                    open(actions[i - 3]);
+            });
+        button.set_bounds({x - step / 2, y, step, h});
+    }
+}
+
+void Helm::addHeader() {
+    const auto w = ui.bounds().width, s = area.scale;
+    const float h = area.body.y, y = h / 2;
+    const auto mode = area.modeButton;
+    const bool compact = area.compact;
+    const bool home = model.page == Page::home;
+    const auto title = titles[static_cast<int>(model.page)];
+    auto& homeButton = ui.add<HelmButton>(
+        "Home",
+        [=](Painter& p, Rect b, const Theme& t) {
+            for (int i = 0; i < 4; ++i)
+                p.box({(18.f + (i % 2) * 11) * s, y + (-9.f + (i / 2) * 11) * s, 7 * s, 7 * s}, 1.5f * s, {},
+                      t.blue, 1.6f * s);
+            if (compact && w < 440)
+                p.text(home ? "BBN" : "Home", {51, y}, 15, t.text, Align::left, true);
+            else if (home && !compact) {
+                p.text("BBN", {54 * s, y}, 18 * s, t.blue, Align::left, true);
+                p.text("Chartplotter", {99 * s, y}, 18 * s, t.text, Align::left, true);
+            } else
+                p.text(title, {53 * s, y}, 16 * s, t.text, Align::left, false, b.width - 56 * s);
+        },
+        [this] { show(Page::home); });
+    homeButton.set_bounds({0, 0, mode.x - (compact ? 74 : 153 * s), h});
+
+    ui.add<Illustration>([=](Painter& p, Rect b, const Theme& t) {
+          p.disc({b.x + 8 * s, y}, 4 * s, t.amber);
+          p.text("DEMO", {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
+          if (!compact) p.text("14:32", {mode.x - 26 * s, y}, 16 * s, t.text, Align::right);
+      }).set_bounds({homeButton.bounds().right(), 0, mode.x - homeButton.bounds().right(), h});
+
+    const std::string name = modeNames[static_cast<int>(model.mode)];
+    ui.add<HelmButton>(
+          "Display Mode - " + name,
+          [=, this](Painter& p, Rect b, const Theme& t) {
+              p.box(b.inset(3 * s), 8 * s, t.face);
+              modeIcon(p, model.mode, {b.x + 10 * s, y - 14 * s, 28 * s, 28 * s}, t);
+              p.text(name, {b.x + (compact ? 60 : 67) * s, y}, 15 * s, t.text);
+              if (!compact) {
+                  const float x = b.right() - 19 * s;
+                  p.line({x - 5 * s, y - 2 * s}, {x, y + 3 * s}, 2 * s, t.muted);
+                  p.line({x, y + 3 * s}, {x + 5 * s, y - 2 * s}, 2 * s, t.muted);
+              }
+          },
+          [this] { open(model.panel == Panel::modes ? Panel::none : Panel::modes); })
+        .set_bounds(mode);
+
+    const float mobWidth = compact ? 84 : 110 * s;
+    ui.add<HelmButton>(
+          "MOB",
+          [=, this](Painter& p, Rect b, const Theme& t) {
+              const auto red = model.mode == Mode::day    ? rgb(0xcd2d39)
+                               : model.mode == Mode::dusk ? rgb(0xb22838)
+                                                          : rgb(0x942233);
+              p.box(b.inset(3 * s), 8 * s, red, model.mark ? t.text : Color{}, 2 * s);
+              const float size = compact ? 23 : 34 * s;
+              p.icon(Icon::mob, {b.x + 9 * s, y - size / 2, size, size}, t.text);
+              p.text("MOB", {b.right() - (compact ? 8 : 12) * s, y}, (compact ? 15 : 18) * s, t.text,
+                     Align::right, true);
+          },
+          [this] { open(Panel::mob); })
+        .set_bounds({w - mobWidth, 0, mobWidth, h});
+
+    ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
+          const float cy = middle(b).y;
+          const auto left = compact ? title
+                            : home  ? "BBN  ·  Display selector"
+                                    : positionText(model.boat.position);
+          p.text(left, {12 * s, cy}, 12 * s, t.muted, Align::left, false, w * .32f);
+          p.text("Simulated data", {w / 2, cy}, 12 * s, t.muted);
+          p.text(model.mark ? "MOB ACTIVE" : "Offline", {w - 14 * s, cy}, 12 * s,
+                 model.mark ? t.red : t.muted, Align::right, model.mark.has_value());
+      }).set_bounds({0, area.body.bottom(), w, 40 * s});
+}
+
+void Helm::addPanel() {
+    const Panel panel = model.panel;
+    const auto r = area.body;
+    auto& shade = ui.add<Illustration>(
+        [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
+    shade.set_bounds(r);
+    if (panel == Panel::modes) {
+        shade.on_tap = [this] { open(Panel::none); };
+        const float s = area.scale;
+        const Rect menu{area.modeButton.right() - 270 * s, r.y + 5 * s, 270 * s, 186 * s};
+        ui.add<Illustration>([](Painter& p, Rect b, const Theme& t) {
+              p.box(b, 12, t.panel, t.border, 1.3f);
+          }).set_bounds(menu);
+        for (int i = 0; i < 3; ++i) {
+            auto mode = static_cast<Mode>(i);
+            const bool active = model.mode == mode;
+            ui.add<HelmButton>(
+                  modeNames[i],
+                  [=](Painter& p, Rect b, const Theme& t) {
+                      p.box(b, 8 * s, active ? t.blue.with_opacity(.23f) : t.face);
+                      const float y = middle(b).y;
+                      modeIcon(p, mode, {b.x + 14 * s, y - 17 * s, 34 * s, 34 * s}, t);
+                      p.text(modeNames[i], {b.x + 70 * s, y}, 18 * s, t.text, Align::left);
+                      if (active) {
+                          p.line({b.right() - 40 * s, y}, {b.right() - 33 * s, y + 7 * s}, 3 * s, t.blue);
+                          p.line({b.right() - 33 * s, y + 7 * s}, {b.right() - 20 * s, y - 8 * s}, 3 * s,
+                                 t.blue);
+                      }
+                  },
+                  [this, mode] { select(mode); })
+                .set_bounds({menu.x + 9 * s, menu.y + (9 + 58 * i) * s, 252 * s, 52 * s});
+        }
+        return;
+    }
+
+    const float w = std::min(420.f, r.width - 24);
+    const float x = middle(r).x, y = middle(r).y;
+    const Rect card{x - w / 2, y - 123, w, 246};
+    ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
+          const bool alert = panel == Panel::mob || panel == Panel::clearMob;
+          p.box(b, 16, t.panel, alert ? t.red : t.border, alert ? 3 : 1.5f);
+          const char* title = "";
+          std::string note;
+          std::string value;
+          switch (panel) {
+          case Panel::pilot:
+              title = "Autopilot  ·  STANDBY";
+              note = "Demo heading only  ·  No steering output";
+              value = std::to_string(model.heading) + "° T";
+              break;
+          case Panel::anchor:
+              title = "Anchor Watch  ·  Radius";
+              note = "Center  " + positionText(model.boat.position);
+              value = std::to_string(model.radius) + " m";
+              break;
+          case Panel::settings:
+              title = "Display preferences";
+              note = "Depth labels on the placeholder chart";
+              break;
+          case Panel::power:
+              title = "Power Off";
+              note = "Simulate shutdown?";
+              value = "The device will stay on.";
+              break;
+          case Panel::sleeping:
+              title = "Demo powered off";
+              note = "Simulated shutdown complete";
+              break;
+          case Panel::mob:
+              title = "DEMO  ·  MAN OVERBOARD";
+              note = "Position marked  ·  No alert sent";
+              value = positionText(*model.mark);
+              break;
+          case Panel::clearMob:
+              title = "Clear MOB mark?";
+              note = "This removes the simulated position.";
+              break;
+          default: break;
+          }
+          p.text(title, {x, y - 84}, 22, alert ? t.red : t.text, Align::center, true, w - 26);
+          p.text(note, {x, y - 44}, 15, t.muted, Align::center, false, w - 26);
+          p.text(value, {x, y + 10}, 21, t.text, Align::center, true, w - 30);
+      }).set_bounds(card);
+
+    const auto close = [this] { open(Panel::none); };
+    const auto button = [&](Rect b, const char* label, std::function<void()> action,
+                            Button::Style style = Button::Style::plain) -> Button& {
+        auto& control = ui.add<Button>(label, style);
+        control.set_bounds(b);
+        control.on_tap = std::move(action);
+        return control;
+    };
+    const Rect full{card.x + 18, y + 55, w - 36, 50};
+    const Rect left{full.x, full.y, full.width / 2 - 5, 50}, right{x + 5, full.y, left.width, 50};
+    if (panel == Panel::pilot || panel == Panel::anchor) {
+        for (int sign : {-1, 1}) {
+            const float bx = sign < 0 ? full.x : full.right() - 68;
+            button({bx, y - 15, 68, 50}, sign < 0 ? "-5" : "+5", [=, this] {
+                if (panel == Panel::pilot)
+                    model.heading = (model.heading + sign * 5 + 360) % 360;
+                else
+                    model.radius = std::clamp(model.radius + sign * 5, 5, 500);
+                ui.invalidate();
+            });
+        }
+        button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
+    } else if (panel == Panel::settings) {
+        const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
+        auto& toggle = button({full.x, y - 15, full.width, 50}, text(), {});
+        toggle.on_tap = [this, &toggle, text] {
+            model.soundings = !model.soundings;
+            toggle.set_text(text());
+        };
+        button(left, "Display Mode", [this] { open(Panel::modes); });
+        button(right, "Done", close);
+    } else if (panel == Panel::power) {
+        button(left, "Cancel", close);
+        button(right, "Simulate off", [this] { open(Panel::sleeping); }, Button::Style::primary);
+    } else if (panel == Panel::sleeping) {
+        button(full, "Wake display", close);
+    } else if (panel == Panel::mob) {
+        button(left, "Dismiss", close);
+        button(right, "Clear mark...", [this] { open(Panel::clearMob); });
+    } else if (panel == Panel::clearMob) {
+        // A second tap at the previous location keeps the mark.
+        button(right, "Keep mark", [this] { open(Panel::mob); });
+        button(
+            left, "Clear MOB",
+            [this] {
+                model.mark.reset();
+                open(Panel::none);
+            },
+            Button::Style::danger);
+    }
+}
+} // namespace helm
