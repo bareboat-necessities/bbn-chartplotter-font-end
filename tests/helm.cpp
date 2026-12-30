@@ -77,6 +77,8 @@ void navigation(Fixture& f) {
     CHECK(state.page == Page::home && state.mode == Mode::day);
     CHECK(app.render());
     CHECK(!app.render() && app.timeout() == -1);
+    f.key(SDLK_RETURN);
+    CHECK(state.page == Page::home);
     f.key(SDLK_TAB);
     CHECK(app.controls().focus_visible() && app.controls().focused());
     CHECK(app.controls().focused()->readout() == "Chart");
@@ -103,6 +105,8 @@ void navigation(Fixture& f) {
     f.touch(SDL_FINGERUP, .3f, .5f);
     CHECK(app.view() == moved);
     f.click(620, 22);
+    CHECK(state.panel == Panel::modes);
+    f.key(SDLK_SPACE);
     CHECK(state.panel == Panel::modes);
     f.key(SDLK_TAB);
     CHECK(app.controls().focused());
@@ -164,7 +168,11 @@ void demos(Fixture& f) {
     f.click(260, 360);
     CHECK(state.panel == Panel::anchor && state.radius == 50);
     CHECK(f.app.render());
+    f.key(SDLK_KP_ENTER);
+    CHECK(state.radius == 50);
     f.click(540, 254);
+    CHECK(state.radius == 55);
+    f.key(SDLK_SPACE); // The pointer left no visible keyboard focus.
     CHECK(state.radius == 55);
     f.click(400, 324);
     f.click(540, 360);
@@ -189,6 +197,8 @@ void demos(Fixture& f) {
     f.click(743, 24);
     CHECK(state.panel == Panel::mob && state.mark == state.boat.position);
     CHECK(f.app.render());
+    f.key(SDLK_RETURN);
+    CHECK(state.panel == Panel::mob);
     f.mouse(SDL_MOUSEBUTTONDOWN, 75, 170);
     f.mouse(SDL_MOUSEMOTION, 225, 230);
     f.mouse(SDL_MOUSEBUTTONUP, 225, 230);
@@ -200,8 +210,12 @@ void demos(Fixture& f) {
     f.click(500, 324);
     CHECK(state.panel == Panel::clearMob);
     CHECK(f.app.render());
+    f.key(SDLK_TAB); // Keep mark is the first keyboard choice.
     f.key(SDLK_RETURN, true);
-    CHECK(state.mark);
+    CHECK(state.mark && state.panel == Panel::clearMob);
+    f.key(SDLK_SPACE);
+    CHECK(state.mark && state.panel == Panel::mob);
+    f.click(500, 324);
     f.key(SDLK_ESCAPE);
     CHECK(state.mark && state.panel == Panel::mob);
     f.click(500, 324);
@@ -209,6 +223,15 @@ void demos(Fixture& f) {
     CHECK(state.mark && state.panel == Panel::mob);
     f.click(500, 324);
     f.click(300, 324);
+    CHECK(!state.mark && state.panel == Panel::none);
+    f.key(SDLK_m);
+    f.key(SDLK_TAB);
+    f.key(SDLK_TAB);
+    f.key(SDLK_RETURN);
+    CHECK(state.mark && state.panel == Panel::clearMob);
+    f.key(SDLK_TAB);
+    f.key(SDLK_TAB);
+    f.key(SDLK_KP_ENTER);
     CHECK(!state.mark && state.panel == Panel::none);
 }
 } // namespace

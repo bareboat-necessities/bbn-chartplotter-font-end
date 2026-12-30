@@ -138,16 +138,16 @@ bool Helm::handle(const SDL_Event& event) {
         resized = event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
         if (event.window.event == SDL_WINDOWEVENT_EXPOSED) ui.invalidate();
     }
-    const auto before = model;
-    if (event.type == SDL_KEYDOWN && event.key.repeat) {
-        switch (event.key.keysym.sym) {
-        case SDLK_LEFT:
-        case SDLK_RIGHT:
-        case SDLK_UP:
-        case SDLK_DOWN: break;
-        default: return true; // Never confirm or dismiss a dialog by holding a key.
-        }
+    if (event.type == SDL_KEYDOWN) {
+        const auto key = event.key.keysym.sym;
+        const bool arrow = key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN;
+        if (event.key.repeat && !arrow) return true;
+        // Without focus, Depot offers the key to each widget in insertion order.
+        // Only activate the control that the keyboard user can see highlighted.
+        const bool activate = key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE;
+        if (activate && (!ui.focused() || !ui.focus_visible())) return true;
     }
+    const auto before = model;
     if (!input.handle(event) && event.type == SDL_KEYDOWN && !shortcut(event.key.keysym.sym)) return false;
 
     // Replace the controls only after Depot has finished dispatching the gesture.

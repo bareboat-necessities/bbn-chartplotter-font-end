@@ -22,7 +22,7 @@ the camera and readings.
 | Choose a layout | Tap a large launcher on Home | **1**, **2**, **3** |
 | Return Home | Tap the grid or title at top left | **Home** |
 | Select Day, Dusk or Night | Tap the current mode in the header or Display Mode on Home | **D**, then **Tab** and **Enter** |
-| Move focus and activate | Tap a control | **Tab** or **Shift+Tab**, then **Enter** or **Space** |
+| Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
 | Pan | Drag on the chart | Arrow keys |
 | Zoom | Pinch, scroll over the chart or tap **+** or **−** | **+** or **−** |
 | Restore the initial view | Tap the north arrow | **R** |
