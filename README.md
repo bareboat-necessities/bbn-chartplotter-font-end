@@ -4,12 +4,15 @@
 
 ## Run the helm demo
 
-This offline C++20 application opens on Home in a resizable 800 × 480 SDL2
-window. UI Widgets Depot handles input, controls, gauges and software drawing.
-The BBN chart API runs in camera-only mode (`CHART_API_CAMERA_ONLY`). The
-coastline, course line, position, clock and readings are simulated. **Do not
-use this demo for navigation or emergencies.** It loads no charts, reads no
-sensors and sends no commands or alerts.
+The C++20 helm opens on Home in a resizable 800 × 480 SDL2 window.
+It starts offline with simulated instruments and MOB. The default build uses
+the BBN camera, an illustrative coastline and a standalone radar scope.
+The [radar guide](docs/radar/README.md) covers connecting a Signal K scanner
+and building the full Vulkan chart, overlay and split views.
+
+**Do not rely on the demo for navigation or emergencies.** Selecting a radar
+server can connect to real equipment. The client starts read-only. Enabling
+and confirming a command can change scanner settings or start transmission.
 
 [Native captures and video](docs/native/README.md) · [Original design references](docs/helm-workspaces/README.md)
 
@@ -22,6 +25,7 @@ the camera and readings.
 | Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
 | Choose a layout | Tap a large launcher on Home | **1**, **2**, **3** |
+| Open radar | Tap Radar on Home | **4** |
 | Return Home | Tap the grid or title at top left | **Home** |
 | Select Day, Dusk or Night | Tap the current mode in the header or Display Mode on Home | **D**, then **Tab** and **Enter** |
 | Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
@@ -72,7 +76,7 @@ only to the matching source file and leaves local checkouts unchanged.
 ### Debian 13 (amd64 or arm64)
 
 ```sh
-sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev
+sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libavahi-client-dev python3-websockets
 cmake -S . -B build -G Ninja
 cmake --build build --parallel 4
 ctest --test-dir build --output-on-failure

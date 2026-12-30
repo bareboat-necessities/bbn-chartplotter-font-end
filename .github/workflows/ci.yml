@@ -46,7 +46,7 @@ jobs:
           test "$(dpkg --print-architecture)" = '${{ matrix.architecture }}'
           apt-get update
           apt-get install -y --no-install-recommends build-essential ca-certificates cmake file git \
-            libsdl2-dev ninja-build ffmpeg xauth xdotool xvfb
+            libsdl2-dev libcurl4-openssl-dev nlohmann-json3-dev libavahi-client-dev python3-websockets ninja-build ffmpeg xauth xdotool xvfb
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false

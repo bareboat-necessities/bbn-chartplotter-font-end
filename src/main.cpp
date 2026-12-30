@@ -12,9 +12,13 @@ int main(int argc, char** argv) try {
     struct Cleanup {
         ~Cleanup() { SDL_Quit(); }
     } cleanup;
+    unsigned flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (!(argc == 2 && std::string_view(argv[1]) == "--smoke-test")) flags |= SDL_WINDOW_VULKAN;
+#endif
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("BBN Chartplotter Front End", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 800,
-                         480, SDL_WINDOW_RESIZABLE),
+                         480, flags),
         SDL_DestroyWindow);
     if (!window) throw std::runtime_error(SDL_GetError());
     SDL_SetWindowMinimumSize(window.get(), 360, 480);

@@ -1,0 +1,87 @@
+#pragma once
+#include <chart_api/chart/radar.hpp>
+#include <nlohmann/json.hpp>
+#include <chrono>
+#include <deque>
+#include <mutex>
+#include <functional>
+#include <span>
+#include <thread>
+
+namespace helm::radar {
+using namespace std::chrono_literals;
+using namespace chart_api::chart;
+using Clock = std::chrono::steady_clock;
+using Json = nlohmann::json;
+inline constexpr auto echoLife = 4s, navLife = 2s;
+inline constexpr size_t frameLimit = 2 * 1024 * 1024;
+struct Navigation {
+    std::optional<double> heading, course; // radians, true
+    std::optional<GeoPosition> gps;
+    std::optional<double> forward, starboard; // both required even if zero
+    std::int64_t headingMs{}, positionMs{}, courseMs{};
+};
+struct Observation {
+    RadarSpoke spoke;
+    RadarTime relativeDeadline{};
+    bool submitted{};
+};
+using Returns = std::vector<Observation>;
+struct State {
+    std::vector<std::string> roots;
+    std::string connection = "Disconnected", command;
+    Json radars = Json::object(), definitions = Json::object(), values = Json::object(), targets = Json::object(),
+         alarms = Json::object();
+    RadarSource source;
+    Navigation nav;
+    bool online{}, demo{}, authorized{};
+    std::uint64_t rejected{}, dropped{}, bytes{};
+    double range{};
+    bool writable(const std::string &key) const;
+    std::string power() const;
+};
+struct Selection {
+    std::string root, id; // empty root selects local simulation
+    bool operator==(const Selection &) const = default;
+};
+struct Intent {
+    std::string key;
+    Json body;
+    enum Action { control, acquire, cancel } action = control;
+};
+std::vector<std::string> servers(const std::function<bool()> &cancelled);
+bool safeKey(const std::string &);
+void discover(State &, const Json &);
+void capabilities(State &, const Json &, const Selection &);
+void delta(State &, const Json &, const std::string &id);
+bool allowed(const State &, const Intent &);
+Returns decode(std::span<const std::uint8_t>, const State &, RadarTime, std::int64_t nowMs,
+               std::uint64_t &sequence);
+void normalize(Observation &, const State &, RadarTime, std::int64_t nowMs);
+struct Update {
+    State state;
+    std::deque<Returns> batches;
+};
+// One worker per selected channel. Consumer bits are independent of the
+// connection epoch so switching between nonempty masks doesn't reconnect.
+class Client {
+public:
+    enum Consumer { ppi = 1, overlay = 2, settings = 4 };
+    void display(Selection, unsigned mask);
+    void authorize(bool);
+    bool send(Intent);
+    Update take();
+
+private:
+    std::mutex mutex;
+    Selection selected;
+    unsigned consumers{};
+    std::uint64_t epoch{}, generation{};
+    Update pending;
+    size_t queued{};
+    std::optional<Intent> intent;
+    std::jthread worker;
+    void run(std::stop_token);
+    void session(std::stop_token, Selection, std::uint64_t, bool visible);
+};
+} // namespace helm::radar

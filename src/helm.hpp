@@ -1,6 +1,10 @@
 #pragma once
 
 #include <chart_api/chart/engine.hpp>
+#include "radar/display.hpp"
+#ifndef CHART_API_CHART_CAMERA_ONLY
+#include <uwd/vulkan_renderer.hpp>
+#endif
 #include <uwd/sdl2_input.hpp>
 
 #include <filesystem>
@@ -9,7 +13,7 @@
 namespace helm {
 namespace chart = chart_api::chart;
 
-enum class Page { home, chart, gauges, data };
+enum class Page { home, chart, gauges, data, radar };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
 enum class Panel { none, modes, pilot, anchor, settings, power, sleeping, mob, clearMob };
@@ -42,8 +46,10 @@ inline constexpr double initialScale = 20; // Projected metres per logical pixel
 class Helm {
   public:
     Helm(SDL_Window* window, std::filesystem::path preference);
+    ~Helm();
     bool handle(const SDL_Event& event); // False requests application exit.
     bool render();
+    void snapshot(const std::filesystem::path&);
     int timeout() const;
 
     const State& state() const { return model; }
@@ -62,6 +68,15 @@ class Helm {
     uwd::Sdl2Input input{ui};
     std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> frame{nullptr, SDL_FreeSurface};
 
+    radar::Display scope;
+    bool vulkan{};
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    std::unique_ptr<uwd::VulkanRenderer> widgets;
+    VkRenderPass pass{};
+    std::exception_ptr drawError;
+    void attach();
+#endif
+    void addRadar();
     void rebuild();
     void addHeader();
     void addHome();

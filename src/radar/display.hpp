@@ -1,0 +1,47 @@
+#pragma once
+#include "client.hpp"
+#include <chart_api/chart/engine.hpp>
+#include <uwd/ui.hpp>
+#include <filesystem>
+
+namespace helm::radar {
+enum class ViewMode { scope, overlay, split };
+enum class Sheet { main, tune, source, measure, targets, zone, confirm };
+enum class Orientation { head, north, course };
+
+struct Display {
+    Selection selection, search;
+    std::string splitChannel;
+    std::unique_ptr<Display> secondary;
+    bool companion{};
+    Client client;
+    State data;
+    std::vector<Observation> rows;
+    ViewMode view = ViewMode::scope;
+    Sheet sheet = Sheet::main;
+    Orientation orientation = Orientation::north;
+    float opacity = .65f, ebl = 45, vrm = .5f;
+    bool rings = true, markers{}, showControls{}, hidden{}, rebuild{}, ack{};
+    unsigned controlIndex{}, targetIndex{}, sourceIndex{};
+    Intent zoneDraft;
+    std::optional<Intent> confirmation;
+    std::string draft = "http://localhost:6502", reason, registeredId;
+    std::uint64_t generation{};
+    RadarTime latest{}, registeredUntil{}, nextTick{};
+    std::optional<GeoPosition> origin;
+    std::optional<unsigned> heading;
+    bool relative{}, north{};
+    uwd::Rect chart, scope, side, footer;
+    std::filesystem::path prefs;
+    std::vector<OverlayId> symbols;
+
+    void load(std::filesystem::path);
+    void save() const;
+    void layout(uwd::Rect);
+    void visibility(Engine &, bool active);
+    void tick(Engine &, int mode);
+    void draw(uwd::Painter &, uwd::Rect, const uwd::Theme &, int mode) const;
+    std::string status() const;
+    void clear(Engine &);
+};
+} // namespace helm::radar

@@ -197,6 +197,12 @@ void Helm::addChart() {
     const Rect r = area.chart;
     ui.add<Bay>(
           [this](Painter& p, Rect b, const Theme&) {
+              if (vulkan) return;
+              if (model.page == Page::radar) {
+                  p.box(b, 0, ui.theme().panel);
+                  p.text("Chart unavailable", middle(b), 16, ui.theme().muted);
+                  return;
+              }
               drawBay(p, b, model, engine->rendering(), view().metersPerPixel, 48 * area.scale);
           },
           [this](Point delta) { pan(delta); }, [this](double factor, Point anchor) { zoom(factor, anchor); })

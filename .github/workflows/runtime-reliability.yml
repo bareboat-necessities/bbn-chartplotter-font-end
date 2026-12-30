@@ -41,7 +41,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev \
-            cmake ninja-build libsdl2-dev valgrind libc6-dbg
+            cmake ninja-build libsdl2-dev libcurl4-openssl-dev nlohmann-json3-dev libavahi-client-dev valgrind libc6-dbg
       - name: Build application and chart API fixtures
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
