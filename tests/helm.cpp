@@ -1,0 +1,280 @@
+#include "helm.hpp"
+
+#include <cstdio>
+#include <fstream>
+#include <stdexcept>
+
+namespace {
+using namespace helm;
+
+#define CHECK(condition)                                                                                     \
+    do {                                                                                                     \
+        if (!(condition))                                                                                    \
+            throw std::runtime_error("line " + std::to_string(__LINE__) + " failed: " #condition);           \
+    } while (false)
+
+struct Fixture {
+    SDL_Window* window;
+    Helm app{window, "test-mode"};
+
+    void key(SDL_Keycode code, bool repeat = false) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.sym = code;
+        event.key.repeat = repeat;
+        CHECK(app.handle(event));
+    }
+
+    void mouse(Uint32 type, int x, int y, Uint32 ageMs = 0) {
+        SDL_Event event{};
+        event.type = type;
+        event.common.timestamp = SDL_GetTicks() - ageMs;
+        if (type == SDL_MOUSEMOTION) {
+            event.motion.state = SDL_BUTTON_LMASK;
+            event.motion.x = x;
+            event.motion.y = y;
+        } else {
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.x = x;
+            event.button.y = y;
+        }
+        CHECK(app.handle(event));
+    }
+
+    void click(int x, int y) {
+        mouse(SDL_MOUSEBUTTONDOWN, x, y);
+        mouse(SDL_MOUSEBUTTONUP, x, y);
+    }
+
+    void touch(Uint32 type, float x, float y, SDL_FingerID id = 1, Uint32 ageMs = 0) {
+        SDL_Event event{};
+        event.type = type;
+        event.tfinger.timestamp = SDL_GetTicks() - ageMs;
+        event.tfinger.windowID = SDL_GetWindowID(window);
+        event.tfinger.fingerId = id;
+        event.tfinger.touchId = 2;
+        event.tfinger.x = x;
+        event.tfinger.y = y;
+        CHECK(app.handle(event));
+    }
+
+    void resize(int width, int height) {
+        SDL_SetWindowSize(window, width, height);
+        SDL_Event event{};
+        event.type = SDL_WINDOWEVENT;
+        event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+        CHECK(app.handle(event));
+        CHECK(app.render());
+        const auto* surface = SDL_GetWindowSurface(window);
+        CHECK(surface && surface->w == width && surface->h == height);
+        CHECK(app.layout().body.width == width);
+        CHECK(!app.render());
+    }
+};
+
+void navigation(Fixture& f) {
+    auto& app = f.app;
+    const auto& state = app.state();
+    const auto& area = app.layout();
+    CHECK(state.page == Page::home && state.mode == Mode::day);
+    CHECK(app.render());
+    CHECK(!app.render() && app.timeout() == -1);
+    f.key(SDLK_RETURN);
+    CHECK(state.page == Page::home);
+    f.key(SDLK_TAB);
+    CHECK(app.controls().focus_visible() && app.controls().focused());
+    CHECK(app.controls().focused()->readout() == "Chart");
+    f.key(SDLK_RETURN);
+    CHECK(state.page == Page::chart && area.chart == area.body);
+    const auto initial = app.view();
+    CHECK(initial.metersPerPixel == initialScale);
+    // Age the initial press past Depot's long-press deadline without sleeping.
+    f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200, 600);
+    app.render();
+    CHECK(app.view() == initial && app.timeout() == -1);
+    f.mouse(SDL_MOUSEMOTION, 260, 230);
+    f.mouse(SDL_MOUSEBUTTONUP, 260, 230);
+    CHECK(app.view().center != initial.center);
+    f.key(SDLK_r);
+    f.click(764, 355);
+    CHECK(app.view().metersPerPixel == initialScale / 2);
+    f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200);
+    f.mouse(SDL_MOUSEMOTION, 260, 230);
+    f.mouse(SDL_MOUSEBUTTONUP, 260, 230);
+    CHECK(app.view().center != initial.center);
+    const auto afterDrag = app.view();
+    const auto boat = state.boat;
+    f.key(SDLK_ESCAPE);
+    CHECK(state.page == Page::home);
+    f.touch(SDL_FINGERDOWN, .5f, .4f);
+    f.touch(SDL_FINGERUP, .5f, .4f);
+    CHECK(state.page == Page::gauges && area.chart.width == 480 && area.instruments.width == 320);
+    CHECK(app.render());
+    f.touch(SDL_FINGERDOWN, .8f, .4f, 1, 600);
+    app.render();
+    f.touch(SDL_FINGERMOTION, .3f, .5f);
+    f.touch(SDL_FINGERUP, .3f, .5f);
+    CHECK(app.view() == afterDrag);
+    f.touch(SDL_FINGERDOWN, .3f, .4f, 1, 600);
+    app.render();
+    f.touch(SDL_FINGERMOTION, .4f, .4f);
+    f.touch(SDL_FINGERUP, .4f, .4f);
+    const auto moved = app.view();
+    CHECK(moved.center != afterDrag.center && moved.metersPerPixel == afterDrag.metersPerPixel);
+    f.click(620, 22);
+    CHECK(state.panel == Panel::modes);
+    f.key(SDLK_SPACE);
+    CHECK(state.panel == Panel::modes);
+    f.key(SDLK_TAB);
+    CHECK(app.controls().focused());
+    f.key(SDLK_TAB);
+    f.key(SDLK_RETURN);
+    CHECK(state.mode == Mode::dusk && state.panel == Panel::none);
+    f.key(SDLK_3);
+    CHECK(state.page == Page::data && area.chart.width == 640 && area.instruments.width == 160);
+    f.resize(360, 640);
+    CHECK(area.instruments.y == area.chart.bottom());
+    CHECK(state.boat == boat && app.view() == moved);
+    f.touch(SDL_FINGERDOWN, .4f, .3f);
+    f.touch(SDL_FINGERDOWN, .6f, .3f, 2);
+    f.touch(SDL_FINGERMOTION, .8f, .3f, 2);
+    f.touch(SDL_FINGERUP, .8f, .3f, 2);
+    f.touch(SDL_FINGERUP, .4f, .3f);
+    CHECK(app.view().metersPerPixel < moved.metersPerPixel);
+    f.click(325, 80);
+    CHECK(app.view() == initial);
+    f.key(SDLK_RIGHT);
+    CHECK(app.view().center != initial.center);
+    f.key(SDLK_r);
+    CHECK(app.view() == initial);
+    f.key(SDLK_2);
+    CHECK(area.instruments.y == area.chart.bottom());
+    f.key(SDLK_HOME);
+    f.click(180, 435);
+    CHECK(state.panel == Panel::anchor);
+    CHECK(app.render());
+    f.key(SDLK_ESCAPE);
+    f.resize(1200, 720);
+    f.click(40, 25);
+    CHECK(state.page == Page::home);
+    f.resize(800, 480);
+    f.click(400, 355);
+    CHECK(state.panel == Panel::modes);
+    f.click(500, 207);
+    CHECK(state.mode == Mode::night);
+    for (auto mode : {Mode::day, Mode::dusk, Mode::night}) {
+        f.key(SDLK_d);
+        f.click(500, 87 + 58 * static_cast<int>(mode));
+        for (int key : {SDLK_1, SDLK_2, SDLK_3}) {
+            f.key(key);
+            CHECK(state.mode == mode && app.view() == initial && state.boat == boat);
+            CHECK(app.render());
+        }
+    }
+}
+
+void demos(Fixture& f) {
+    const auto& state = f.app.state();
+    CHECK(state.mode == Mode::night && state.page == Page::home);
+    f.click(120, 360);
+    CHECK(state.panel == Panel::pilot && state.heading == state.boat.cog);
+    CHECK(f.app.render());
+    f.click(540, 254);
+    CHECK(state.heading == 43 && state.boat.cog == 38);
+    f.key(SDLK_ESCAPE);
+    f.click(260, 360);
+    CHECK(state.panel == Panel::anchor && state.radius == 50);
+    CHECK(f.app.render());
+    f.key(SDLK_KP_ENTER);
+    CHECK(state.radius == 50);
+    f.click(540, 254);
+    CHECK(state.radius == 55);
+    f.key(SDLK_SPACE); // The pointer left no visible keyboard focus.
+    CHECK(state.radius == 55);
+    f.click(400, 324);
+    f.click(540, 360);
+    CHECK(state.panel == Panel::settings && state.soundings);
+    CHECK(f.app.render());
+    f.click(400, 254);
+    CHECK(!state.soundings);
+    f.key(SDLK_ESCAPE);
+    f.click(680, 360);
+    CHECK(state.panel == Panel::power);
+    CHECK(f.app.render());
+    f.click(300, 324);
+    CHECK(state.panel == Panel::none);
+    f.click(680, 360);
+    f.click(500, 324);
+    CHECK(state.panel == Panel::sleeping);
+    CHECK(f.app.render());
+    f.click(400, 324);
+    CHECK(state.panel == Panel::none);
+    f.key(SDLK_1);
+    const auto before = f.app.view();
+    f.click(743, 24);
+    CHECK(state.panel == Panel::mob && state.mark == state.boat.position);
+    CHECK(f.app.render());
+    f.key(SDLK_RETURN);
+    CHECK(state.panel == Panel::mob);
+    f.mouse(SDL_MOUSEBUTTONDOWN, 75, 170);
+    f.mouse(SDL_MOUSEMOTION, 225, 230);
+    f.mouse(SDL_MOUSEBUTTONUP, 225, 230);
+    f.key(SDLK_PLUS);
+    CHECK(f.app.view() == before);
+    f.key(SDLK_AC_BACK);
+    CHECK(state.mark && state.panel == Panel::none);
+    f.key(SDLK_m);
+    f.click(500, 324);
+    CHECK(state.panel == Panel::clearMob);
+    CHECK(f.app.render());
+    f.key(SDLK_TAB); // Keep mark is the first keyboard choice.
+    f.key(SDLK_RETURN, true);
+    CHECK(state.mark && state.panel == Panel::clearMob);
+    f.key(SDLK_SPACE);
+    CHECK(state.mark && state.panel == Panel::mob);
+    f.click(500, 324);
+    f.key(SDLK_ESCAPE);
+    CHECK(state.mark && state.panel == Panel::mob);
+    f.click(500, 324);
+    f.click(500, 324);
+    CHECK(state.mark && state.panel == Panel::mob);
+    f.click(500, 324);
+    f.click(300, 324);
+    CHECK(!state.mark && state.panel == Panel::none);
+    f.key(SDLK_m);
+    f.key(SDLK_TAB);
+    f.key(SDLK_TAB);
+    f.key(SDLK_RETURN);
+    CHECK(state.mark && state.panel == Panel::clearMob);
+    f.key(SDLK_TAB);
+    f.key(SDLK_TAB);
+    f.key(SDLK_KP_ENTER);
+    CHECK(!state.mark && state.panel == Panel::none);
+}
+} // namespace
+
+int main() try {
+    SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+    CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
+    struct Cleanup {
+        ~Cleanup() { SDL_Quit(); }
+    } cleanup;
+    std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
+        SDL_CreateWindow("Test", 0, 0, 800, 480, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
+    CHECK(window);
+    std::ofstream("test-mode") << "invalid";
+    {
+        Fixture f{window.get()};
+        navigation(f);
+    }
+    {
+        Fixture f{window.get()};
+        demos(f);
+    }
+    std::filesystem::remove("test-mode");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "%s\n", error.what());
+    return 1;
+}

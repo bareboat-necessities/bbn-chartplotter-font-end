@@ -1,16 +1,57 @@
 # BBN Chartplotter Front End
 
-## Build the skeleton
+## Run the helm demo
 
-The executable opens an offline 960 × 600 SDL2 window. UI Widgets Depot draws
-the display in software. Press **+** or **−** to change the BBN chart API camera
-scale and **Esc** to exit. This first build uses the camera, navigation and event
-core (`CHART_API_CAMERA_ONLY`). Chart loading and Vulkan rendering are still planned.
+This offline C++20 application opens on Home in a resizable 800 × 480 SDL2
+window. UI Widgets Depot handles input, controls, gauges and software drawing.
+The BBN chart API runs in camera-only mode (`CHART_API_CAMERA_ONLY`). The
+coastline, course line, position, clock and readings are simulated. **Do not
+use this demo for navigation or emergencies.** It loads no charts, reads no
+sensors and sends no commands or alerts.
+
+[Native captures and video](docs/native/README.md) · [Original design references](docs/helm-workspaces/README.md)
+
+Choose **Chart** for the full workspace, **Chart + Gauges** for speed over
+ground and apparent wind, or **Chart + Data** for speed, true course over
+ground, depth and apparent wind speed. The instruments move below the
+chart in portrait. Switching layouts, returning Home and resizing preserve
+the camera and readings.
+
+| Action | Touch or mouse | Keyboard |
+| --- | --- | --- |
+| Choose a layout | Tap a large launcher on Home | **1**, **2**, **3** |
+| Return Home | Tap the grid or title at top left | **Home** |
+| Select Day, Dusk or Night | Tap the current mode in the header or Display Mode on Home | **D**, then **Tab** and **Enter** |
+| Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
+| Pan | Drag on the chart | Arrow keys |
+| Zoom | Pinch, scroll over the chart or tap **+** or **−** | **+** or **−** |
+| Restore the initial view | Tap the north arrow | **R** |
+| Mark the simulated position | Tap the red **MOB** button | **M** |
+| Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
+
+The display mode applies to every workspace. The app saves it in the `mode`
+file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
+or unrecognized preferences start in Day. **Settings** also lets you hide
+simulated depth labels for this session.
+
+**MOB** records the demo position immediately. Dismiss leaves the mark
+active. To remove it, open MOB, choose **Clear mark...** and confirm with
+**Clear MOB**. **Autopilot** stays in standby while you adjust a demo
+heading. **Anchor Watch** shows the simulated center and lets you change
+the radius in 5 m steps from 5 to 500 m. The watch stays inactive.
+**Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
+to return. The operating system stays on.
+
+## Build
 
 Use CMake 3.25 or newer and a C++20 compiler. CMake downloads the pinned sources
 on first configure and verifies their SHA-256 hashes. To use local checkouts,
 add `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter` and
 `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot` to the configure command.
+
+For the pinned UI Widgets Depot version, CMake patches a build-directory copy
+of `ui.cpp` so chart drags can start after a stationary hold. The patch applies
+only to the matching source file and leaves local checkouts unchanged.
 
 ### Debian 13 (amd64 or arm64)
 
@@ -40,21 +81,25 @@ ctest --test-dir build -C Release --output-on-failure
 GitHub Actions builds both architectures on Debian and Windows. Download the
 Linux tarball (requires the SDL2 runtime) or Windows executable from the run's
 artifacts. Linux also uploads `captures-trixie-<architecture>` with a log,
-two PNG screenshots and a four-second MP4 of zooming in and out.
+PNG captures of Home, the selector and all three workspaces, portrait and
+larger-window examples, and a nine-second MP4 of layout and mode changes.
 
 To reproduce the capture on Debian, run the application in a private Xvfb
-display. The script targets only its window and checks that the images change.
+display. The script uses a temporary preferences directory, checks the dimensions
+of each capture and verifies that a click changes the chart after resizing.
 
 ```sh
 sudo apt-get install ffmpeg xauth xdotool xvfb
-timeout 45s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash tools/capture.sh
+timeout 90s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash tools/capture.sh
 ```
 
 Results go to `build/captures/`. Pass an executable path and output directory
 as the first and second script arguments to override the defaults.
 
-CTest runs a single-frame window smoke test with SDL's dummy driver and the
-chart API's worker, camera and navigation tests. The runtime reliability
+CTest uses SDL's dummy driver for the window smoke test and deterministic
+mouse, touch and keyboard interactions. The tests exercise layout and camera
+state, mode persistence, resizing, idle rendering and demo actions. CTest
+also runs the chart API's worker, camera and navigation tests. The runtime reliability
 workflow runs independent ASan/UBSan (including leaks), TSan and Valgrind
 Memcheck jobs. To instrument a local Linux build, configure a fresh build
 directory with `-DFRONTEND_SANITIZER=address-undefined` or

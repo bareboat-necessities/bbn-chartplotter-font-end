@@ -1,0 +1,83 @@
+#pragma once
+
+#include <chart_api/chart/engine.hpp>
+#include <uwd/sdl2_input.hpp>
+
+#include <filesystem>
+#include <optional>
+
+namespace helm {
+namespace chart = chart_api::chart;
+
+enum class Page { home, chart, gauges, data };
+enum class Mode { day, dusk, night };
+inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
+enum class Panel { none, modes, pilot, anchor, settings, power, sleeping, mob, clearMob };
+
+struct Instruments {
+    chart::GeoPosition position{38.234333333, -74.536333333};
+    double sog = 6.4, depth = 8.2, windSpeed = 12.6, windAngle = 42;
+    int cog = 38;
+    bool operator==(const Instruments&) const = default;
+};
+
+struct State {
+    Page page = Page::home;
+    Mode mode = Mode::day;
+    Panel panel = Panel::none;
+    Instruments boat;
+    std::optional<chart::GeoPosition> mark;
+    int radius = 50, heading = boat.cog;
+    bool soundings = true;
+};
+
+struct Layout {
+    uwd::Rect body, chart, instruments, modeButton;
+    bool compact = false, portrait = false;
+    float scale = 1;
+};
+
+inline constexpr double initialScale = 20; // Projected metres per logical pixel.
+
+class Helm {
+  public:
+    Helm(SDL_Window* window, std::filesystem::path preference);
+    bool handle(const SDL_Event& event); // False requests application exit.
+    bool render();
+    int timeout() const;
+
+    const State& state() const { return model; }
+    const Layout& layout() const { return area; }
+    chart::View view() const { return engine->actions().view(); }
+    const uwd::Ui& controls() const { return ui; }
+
+  private:
+    SDL_Window* window;
+    std::filesystem::path preference;
+    State model;
+    Layout area;
+    std::unique_ptr<chart::Engine> engine;
+    chart::View initial;
+    uwd::Ui ui;
+    uwd::Sdl2Input input{ui};
+    std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> frame{nullptr, SDL_FreeSurface};
+
+    void rebuild();
+    void addHeader();
+    void addHome();
+    void addChart();
+    void addInstruments();
+    void addPanel();
+    void show(Page page);
+    void open(Panel panel);
+    void select(Mode mode);
+    void reset();
+    void zoom(double factor, uwd::Point anchor);
+    void pan(uwd::Point delta);
+    bool shortcut(SDL_Keycode key);
+};
+
+inline uwd::Point middle(uwd::Rect r) {
+    return {r.x + r.width / 2, r.y + r.height / 2};
+}
+} // namespace helm
