@@ -10,6 +10,7 @@ async def main(binary, mode):
     base = "/mount/signalk/v2/api/vessels/self/radars"
     opened = closed = writes = 0
     changed = asyncio.Event()
+    cancelled = asyncio.Event()
 
     def http_request(conn, request):
         nonlocal writes
@@ -23,8 +24,13 @@ async def main(binary, mode):
                         controls=dict(gain=dict(dataType="number", minValue=0, maxValue=100, hasAuto=True)),
                         legend=dict(pixels=[dict(color="#00000000"), dict(color="#00ff00ff")]))
         elif path == base + "/A/controls":
-            data = dict(gain=dict(value=50))
+            data = dict(gain=dict(value=50), targetTracking=dict(value=0))
         elif path == base + "/A/targets":
+            if mode == "disabled":
+                return conn.respond(http.HTTPStatus.BAD_REQUEST, json.dumps(dict(
+                    state="FAILED", statusCode=400, message="Target tracking not enabled")))
+            if mode == "unsupported":
+                return conn.respond(http.HTTPStatus.NOT_IMPLEMENTED, "No ARPA")
             data = []
         else:
             raise AssertionError(path)
@@ -43,6 +49,14 @@ async def main(binary, mode):
                 await changed.wait()
                 await send("values", dict(value=60, auto=False))
                 await send("meta", dict(isReadOnly=True))
+            if opened >= 1 and mode == "targets":
+                async def target(value):
+                    item = dict(path="radars.A.targets.7", value=value)
+                    await ws.send(json.dumps({"updates": [{"values": [item]}]}))
+                await changed.wait()
+                await target(dict(id=7, status="acquiring"))
+                await cancelled.wait()
+                await target(None)
             await ws.wait_closed()
         else:
             assert path == base + "/A/spokes"
@@ -61,8 +75,10 @@ async def main(binary, mode):
                     if mode in ("range", "replay"):
                         # Simulate a seek, a change of scale, then one delayed old row.
                         origin = start - 60000 if mode == "replay" and count >= 12 else start
-                        distance = 2000 if count < 12 or count == 16 else 500
+                        distance = 2000 if mode == "replay" or count < 12 or count == 16 else 500
                         stamp = origin + (1 if count == 16 else count) * 10
+                        if mode == "range" and count == 6:
+                            stamp += 60000
                         row = bytes([16, 0, 24]) + varint(distance) + bytes([32]) + varint(stamp) + bytes([42, 3, 0, 1, 1])
                         await ws.send(bytes([18, len(row)]) + row)
                     else:
@@ -73,7 +89,7 @@ async def main(binary, mode):
             finally:
                 closed += 1
 
-    # websockets' HTTP parser accepts GET only. Route PUT requests through a
+    # websockets' HTTP parser accepts GET only. Route writes through a
     # tiny loopback proxy so the test also checks the method and JSON body.
     async with serve(socket, "127.0.0.1", 0, process_request=http_request) as server:
         async def proxy(reader, writer):
@@ -90,14 +106,29 @@ async def main(binary, mode):
             header = await reader.readuntil(b"\r\n\r\n")
             if not header.startswith(b"GET "):
                 writes += 1
-                assert header.startswith(f"PUT {base}/A/controls/gain ".encode())
-                size = int(header.split(b"Content-Length: ")[1].split(b"\r")[0])
-                assert json.loads(await reader.readexactly(size)) == dict(value=60, auto=False)
-                result = dict(state="FAILED", statusCode=400) if mode == "failure" else dict(state="COMPLETED", statusCode=200)
-                writer.write(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + json.dumps(result).encode())
+                result = dict(state="COMPLETED", statusCode=200)
+                if mode == "targets" and writes == 2:
+                    assert header.startswith(f"DELETE {base}/A/targets/7 ".encode())
+                else:
+                    size = int(header.split(b"Content-Length: ")[1].split(b"\r")[0])
+                    body = json.loads(await reader.readexactly(size))
+                    if mode == "targets":
+                        assert header.startswith(f"POST {base}/A/targets ".encode())
+                        assert body == dict(bearing=0.5, distance=500)
+                        result = dict(state="COMPLETED", statusCode=201, targetId=7)
+                    else:
+                        assert header.startswith(f"PUT {base}/A/controls/gain ".encode())
+                        assert body == dict(value=60, auto=False)
+                        if mode in ("failure", "http-error"):
+                            result = dict(state="FAILED", statusCode=400)
+                        if mode == "no-reply":
+                            writer.close()
+                            return
+                status = b"400 Bad Request" if mode == "http-error" else b"200 OK"
+                writer.write(b"HTTP/1.1 " + status + b"\r\nConnection: close\r\n\r\n" + json.dumps(result).encode())
                 await writer.drain()
                 writer.close()
-                changed.set()
+                (changed if writes == 1 else cancelled).set()
                 return
             r,w = await asyncio.open_connection("127.0.0.1",server.sockets[0].getsockname()[1])
             w.write(header)
@@ -108,6 +139,7 @@ async def main(binary, mode):
             assert await proc.wait() == 0
             await asyncio.sleep(.15)
             assert opened == closed == {"range": 1, "replay": 1, "reconnect": 3}.get(mode, 2), (opened, closed)
-            assert writes == int(mode in ("commands", "failure")), writes
+            assert writes == {"targets": 2, "commands": 1, "failure": 1,
+                              "http-error": 1, "no-reply": 1}.get(mode, 0), writes
 
 asyncio.run(main(*sys.argv[1:]))

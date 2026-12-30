@@ -87,14 +87,26 @@ int main() {
     s.values["guardZone1"] = {{"value", 0}};
     Intent zone{"guardZone1",
                 {{"value", 0}, {"endValue", 0.5}, {"startDistance", 100}, {"endDistance", 500}, {"enabled", true}}};
+    CHECK(!allowed(s, zone));
+    s.targetsSupported = true;
+    s.values["targetTracking"] = {{"value", 0}};
     CHECK(allowed(s, zone));
     zone.body["endDistance"] = 90;
     CHECK(!allowed(s, zone));
-    s.values["targetTracking"] = {{"value", 0}};
+    s.targetsSupported = false;
     s.range = 1000;
+    CHECK(!allowed(s, {"7", {}, Intent::cancel}));
+    s.targetsSupported = true;
     CHECK(allowed(s, {"7", {}, Intent::cancel}));
     CHECK(allowed(s, {"", {{"bearing", 0}, {"distance", 500}}, Intent::acquire}));
     CHECK(!allowed(s, {"", {{"bearing", 0}, {"distance", 1001}}, Intent::acquire}));
+    s.values["targetTracking"] = {{"value", 3}};
+    CHECK(!allowed(s, {"", {{"bearing", 0}, {"distance", 500}}, Intent::acquire}));
+    CHECK(allowed(s, {"7", {}, Intent::cancel}));
+    zone.body["endDistance"] = 500;
+    CHECK(!allowed(s, zone));
+    zone.body["enabled"] = false;
+    CHECK(allowed(s, zone));
     for (auto status : {"tracking", "lost"}) {
         auto update = Json::parse(
             R"({"updates":[{"values":[{"path":"radars.A.targets.7","value":{"status":"tracking"}}]}]})");

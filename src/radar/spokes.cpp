@@ -111,10 +111,28 @@ RadarSpoke parse(Reader r, const RadarSource &s) {
 }
 } // namespace
 
+// Withdraw only the fields derived from a lost input. Supplied fields
+// remain independent. Never derive a replacement from a later navigation fix.
+bool Observation::withdraw(const Navigation &nav) {
+    const bool lostHeading = headingEpoch != nav.headingEpoch;
+    bool changed = false;
+    if (spoke.bearing && spoke.derivedBearing && lostHeading) {
+        spoke.bearing.reset();
+        changed = true;
+    }
+    if (spoke.antenna && spoke.derivedAntenna && (lostHeading || originEpoch != nav.originEpoch)) {
+        spoke.antenna.reset();
+        changed = true;
+    }
+    return changed;
+}
+
 void normalize(Observation &obs, const State &state, RadarTime now, std::int64_t wall) {
     auto &row = obs.spoke;
     row.received = now;
     const auto &nav = state.nav;
+    obs.headingEpoch = nav.headingEpoch;
+    obs.originEpoch = nav.originEpoch;
     const bool liveTime = row.unixMillis && !state.source.replay && !state.demo;
     const auto age = liveTime ? wall - *row.unixMillis : 0;
     obs.relativeDeadline = now + echoLife - std::chrono::milliseconds(std::clamp<std::int64_t>(age, 0, 4000));

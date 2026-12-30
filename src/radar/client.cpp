@@ -10,14 +10,18 @@
 namespace helm::radar {
 namespace {
 constexpr auto pauseTime = 8ms;
-struct Disconnected {};
+struct Disconnected {
+    long status{};
+};
 #ifdef HELM_RADAR_NETWORK
 struct Transport {
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle{curl_easy_init(), curl_easy_cleanup};
     curl_slist *headers{};
     std::string data;
     std::function<bool()> cancelled;
-    Transport(const std::string &url, std::function<bool()> stop) : cancelled(std::move(stop)) {
+    Transport(const std::string &root, const std::string &route, std::function<bool()> stop, bool socket = false)
+        : cancelled(std::move(stop)) {
+        const auto url = (socket ? "ws" + root.substr(4) : root) + route;
         auto h = handle.get();
         if (!h) throw Disconnected{};
         curl_easy_setopt(h, CURLOPT_URL, url.c_str());
@@ -38,12 +42,12 @@ struct Transport {
                 return a * b;
             });
         curl_easy_setopt(h, CURLOPT_WRITEDATA, this);
-        if (url.starts_with("ws")) curl_easy_setopt(h, CURLOPT_CONNECT_ONLY, 2L);
+        if (socket) curl_easy_setopt(h, CURLOPT_CONNECT_ONLY, 2L);
         headers = curl_slist_append(nullptr, "Content-Type: application/json");
         if (const auto *token = std::getenv("BBN_RADAR_TOKEN"); token && *token) {
-            auto root = std::getenv("BBN_RADAR_ROOT");
-            if (root && std::string_view(root).starts_with("https://") &&
-                (url.starts_with(std::string(root) + "/") || url.starts_with("wss" + std::string(root + 5) + "/")))
+            auto trusted = std::getenv("BBN_RADAR_ROOT");
+            if (trusted && root == trusted && root.starts_with("https://") &&
+                std::string_view(token).find_first_of("\r\n") == std::string_view::npos)
                 headers = curl_slist_append(headers, ("Authorization: Bearer " + std::string(token)).c_str());
         }
         curl_easy_setopt(h, CURLOPT_HTTPHEADER, headers);
@@ -58,7 +62,7 @@ struct Transport {
         connect();
         long status{};
         curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status);
-        if (status < 200 || status >= 300) throw Disconnected{};
+        if (status < 200 || status >= 300) throw Disconnected{status};
         return Json::parse(data);
     }
     void subscribe(const std::string &id) {
@@ -296,7 +300,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
         sel.root.find_first_of("@?# \t\n\r") != sel.root.npos || (!sel.id.empty() && !safeKey(sel.id)))
         throw std::invalid_argument("Invalid server");
     const std::string base = "/signalk/v2/api/vessels/self/radars", path = base + "/" + sel.id;
-    auto get = [&](const std::string &route) { return Transport(sel.root + route, cancelled).request(); };
+    auto get = [&](const std::string &route) { return Transport(sel.root, route, cancelled).request(); };
     while (!cancelled()) {
         discover(s, get(base));
         if (!sel.id.empty() && s.radars.contains(sel.id)) break;
@@ -308,14 +312,24 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
     auto caps = get(path + "/capabilities");
     capabilities(s, caps, sel);
     s.source.generation = ++generation;
-    const auto ws = "ws" + sel.root.substr(4);
-    Transport stream(ws + "/signalk/v1/stream?subscribe=none&sendCachedValues=true", cancelled);
+    Transport stream(sel.root, "/signalk/v1/stream?subscribe=none&sendCachedValues=true", cancelled, true);
     stream.connect();
     stream.subscribe(sel.id);
     // Start listening before taking snapshots. Buffered deltas are applied
     // afterwards so the REST reads cannot overwrite a newer stream value.
     auto snapshot = [&] {
-        auto controls = get(path + "/controls"), targets = get(path + "/targets");
+        auto controls = get(path + "/controls");
+        auto targets = Json::array();
+        try {
+            targets = get(path + "/targets");
+            s.targetsSupported = true;
+        } catch (const Disconnected &e) {
+            // ARPA is optional. GET targets returns 501 if unsupported
+            // (Radar API 3.4), or 400 if disabled (Mayara --targets none).
+            // This exception applies only to the read-only targets snapshot.
+            if (e.status != 501 && e.status != 400) throw;
+            s.targetsSupported = false;
+        }
         if (!controls.is_object() || controls.size() > 256 || !targets.is_array() || targets.size() > 512)
             throw Disconnected{};
         Json changes = Json::array();
@@ -330,7 +344,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
         delta(s, Json{{"updates", Json::array({{{"values", changes}}})}}, sel.id);
     };
     snapshot();
-    Transport spokes(ws + path + "/spokes", cancelled);
+    Transport spokes(sel.root, path + "/spokes", cancelled, true);
     if (visible) spokes.connect();
     s.online = true;
     s.connection = "Connected";
@@ -354,6 +368,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
         if (waiting) {
             const auto &key = waiting->key;
             auto matches = [&] {
+                if (waiting->action != Intent::control && !s.targetsSupported) return false;
                 if (waiting->action == Intent::cancel) return !s.targets.contains(key);
                 if (waiting->action == Intent::acquire) return s.targets.contains(key);
                 if (!s.values.contains(key)) return false;
@@ -384,12 +399,11 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
             s.command = "Refused";
             if (allowed(s, *cmd)) {
                 bool control = cmd->action == Intent::control, cancel = cmd->action == Intent::cancel;
-                auto url = sel.root + path +
-                           (control  ? "/controls/" + cmd->key
-                            : cancel ? "/targets/" + cmd->key
-                                     : "/targets");
+                auto route = path + (control  ? "/controls/" + cmd->key
+                                     : cancel ? "/targets/" + cmd->key
+                                              : "/targets");
                 try {
-                    auto response = Transport(url, cancelled)
+                    auto response = Transport(sel.root, route, cancelled)
                                         .request(control  ? "PUT"
                                                  : cancel ? "DELETE"
                                                           : "POST",
@@ -402,9 +416,16 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
                         s.command = "Pending";
                         confirm = Clock::now() + 2s;
                     }
-                } catch (const Disconnected &) {
-                    s.command = "Unconfirmed";
-                    snapshot();
+                } catch (const Disconnected &e) {
+                    // A client error is a refusal. A timeout, broken connection
+                    // or server fault may follow a completed operation. Read
+                    // back state in that case, without repeating the write.
+                    if (e.status >= 400 && e.status < 500 && e.status != 408) {
+                        s.command = "Refused";
+                    } else {
+                        s.command = "Unconfirmed";
+                        snapshot();
+                    }
                 }
             }
             publish();
@@ -436,6 +457,10 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
             Returns part;
             for (auto &obs : rows) {
                 auto stamp = obs.spoke.unixMillis.value_or(0);
+                // A timestamp too far in the future has no usable clock
+                // alignment. Keep relative data without poisoning the ordering
+                // watermark for all later, correctly timestamped spokes.
+                if (!s.source.replay && stamp > wall + 500) stamp = 0;
                 if (stamp && stamp < latest) {
                     if (!s.source.replay || latest - stamp < 1000) {
                         ++s.dropped;

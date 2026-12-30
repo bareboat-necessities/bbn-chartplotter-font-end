@@ -27,7 +27,8 @@ struct Display {
     std::optional<Intent> confirmation;
     std::string draft = "http://localhost:6502", reason, registeredId;
     std::uint64_t generation{};
-    RadarTime latest{}, registeredUntil{}, nextTick{};
+    RadarTime latest{}, nextTick{};
+    unsigned latestSlot{};
     std::optional<GeoPosition> origin;
     std::optional<unsigned> heading;
     bool relative{}, north{};
@@ -40,6 +41,7 @@ struct Display {
     void layout(uwd::Rect);
     void visibility(Engine &, bool active);
     void tick(Engine &, int mode);
+    void consume(Engine &, int mode, Update, RadarTime now);
     void draw(uwd::Painter &, uwd::Rect, const uwd::Theme &, int mode) const;
     std::string status() const;
     void clear(Engine &);

@@ -300,7 +300,8 @@ void Helm::addRadar() {
         return;
     }
     if (d.sheet == Sheet::targets) {
-        text("Radar targets · " + std::to_string(s.targets.size()), row(0));
+        text(s.targetsSupported ? "Radar targets · " + std::to_string(s.targets.size()) : "Tracking unavailable",
+             row(0));
         if (!s.alarms.empty()) text(s.alarms.begin().value().value("message", "Radar alert"), row(6));
         if (!s.targets.empty()) {
             d.targetIndex %= s.targets.size();

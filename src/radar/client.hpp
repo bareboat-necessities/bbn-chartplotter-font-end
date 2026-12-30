@@ -20,11 +20,15 @@ struct Navigation {
     std::optional<GeoPosition> gps;
     std::optional<double> forward, starboard; // both required even if zero
     std::int64_t headingMs{}, positionMs{}, courseMs{};
+    // A loss and recovery may both occur between consecutive display ticks.
+    std::uint64_t headingEpoch{}, originEpoch{};
 };
 struct Observation {
     RadarSpoke spoke;
     RadarTime relativeDeadline{};
     bool submitted{};
+    std::uint64_t headingEpoch{}, originEpoch{};
+    bool withdraw(const Navigation &);
 };
 using Returns = std::vector<Observation>;
 struct State {
@@ -34,7 +38,7 @@ struct State {
          alarms = Json::object();
     RadarSource source;
     Navigation nav;
-    bool online{}, demo{}, authorized{};
+    bool online{}, demo{}, authorized{}, targetsSupported{};
     std::uint64_t rejected{}, dropped{}, bytes{};
     double range{};
     bool writable(const std::string &key) const;

@@ -86,18 +86,22 @@ void navigation(Navigation &nav, std::string path, const Json &value, std::int64
     if (path == "navigation.position" && (!t || t >= nav.positionMs)) {
         nav.positionMs = t;
         nav.gps.reset();
-        if (value.is_object()) {
+        if (t && value.is_object()) {
             auto lat = value.value("latitude", 999.), lon = value.value("longitude", 999.);
             if (std::abs(lat) <= 85 && std::abs(lon) <= 180) nav.gps = GeoPosition{lat, lon};
         }
+        if (!nav.gps) ++nav.originEpoch;
     }
     auto angle = [&](auto &a, auto &time) {
         if (t && t < time) return;
         time = t;
         a.reset();
-        if (value.is_number() && value >= 0 && value <= 2 * std::numbers::pi) a = value.get<double>();
+        if (t && value.is_number() && value >= 0 && value <= 2 * std::numbers::pi) a = value.get<double>();
     };
-    if (path == "navigation.headingTrue") angle(nav.heading, nav.headingMs);
+    if (path == "navigation.headingTrue") {
+        angle(nav.heading, nav.headingMs);
+        if (!nav.heading) ++nav.headingEpoch;
+    }
     if (path == "navigation.courseOverGroundTrue") angle(nav.course, nav.courseMs);
 }
 } // namespace
@@ -228,8 +232,10 @@ void delta(State &state, const Json &msg, const std::string &id) {
         }
         return {};
     };
-    state.nav.forward = offset("antennaForward");
-    state.nav.starboard = offset("antennaStarboard");
+    auto forward = offset("antennaForward"), starboard = offset("antennaStarboard");
+    if (forward != state.nav.forward || starboard != state.nav.starboard) ++state.nav.originEpoch;
+    state.nav.forward = forward;
+    state.nav.starboard = starboard;
 }
 
 std::string State::power() const {
@@ -255,15 +261,19 @@ bool State::writable(const std::string &key) const {
 bool allowed(const State &s, const Intent &intent) {
     const auto &key = intent.key;
     const auto &body = intent.body;
+    auto canTrack = [&] {
+        if (!s.targetsSupported || !s.values.contains("targetTracking")) return false;
+        const auto &tracking = s.values.at("targetTracking");
+        return tracking.contains("value") && (tracking.at("value") == 0 || tracking.at("value") == 1);
+    };
     if (intent.action != Intent::control) {
         if (!s.authorized || s.demo || s.source.replay || !s.online || s.alarms.contains("unreachable") ||
-            !s.values.contains("targetTracking") || !s.values.at("targetTracking").contains("value") ||
-            !s.values.at("targetTracking").at("value").is_number() ||
-            s.values.at("targetTracking").value("value", 99) >= 2)
+            !s.targetsSupported)
             return false;
         if (intent.action == Intent::cancel) return safeKey(key) && s.targets.contains(key);
-        return body.size() == 2 && body.value("distance", -1.) > 0 && body.value("distance", -1.) <= s.range &&
-               body.value("bearing", -1.) >= 0 && body.value("bearing", -1.) < 2 * std::numbers::pi;
+        return canTrack() && body.size() == 2 && body.value("distance", -1.) > 0 &&
+               body.value("distance", -1.) <= s.range && body.value("bearing", -1.) >= 0 &&
+               body.value("bearing", -1.) < 2 * std::numbers::pi;
     }
     if (!body.is_object() || !safeKey(key) || !s.writable(key) || !body.contains("value") ||
         !body.at("value").is_number())
@@ -273,6 +283,11 @@ bool allowed(const State &s, const Intent &intent) {
     if (type != "enum" && type != "number" && type != "zone" && type != "sector") return false;
     double n = body.at("value");
     if (!std::isfinite(n) || (key == "power" && n != 1 && n != 2)) return false;
+    // Loss of navigation must not prevent switching tracking off.
+    if (key == "dopplerAutoTrack" && n != 0 && !canTrack()) return false;
+    if (type == "zone" && key.starts_with("guardZone") && body.contains("enabled") && body.at("enabled") == true &&
+        !s.values.at(key).value("enabled", false) && !canTrack())
+        return false;
     if (d.value("hasAuto", false) && (!body.contains("auto") || !body.at("auto").is_boolean())) return false;
     if (body.contains("auto") && (!d.value("hasAuto", false) || !body.at("auto").is_boolean())) return false;
     for (auto &[field, v] : body.items())

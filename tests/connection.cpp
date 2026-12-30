@@ -44,14 +44,15 @@ int main(int argc, char **argv) {
         auto old = wait([](auto &u) { return u.state.range == 2000 && !u.batches.empty(); });
         c.authorize(true);
         if (mode == "replay") CHECK(old.source.replay && !c.take().state.authorized);
+        const int expected = mode == "replay" ? 2000 : 500;
         auto updated = wait([&](auto &u) {
             if (u.state.source.generation <= old.source.generation || u.batches.empty()) return false;
             for (auto &batch : u.batches)
-                for (auto &o : batch) CHECK(o.spoke.rangeMeters == 500);
+                for (auto &o : batch) CHECK(o.spoke.rangeMeters == expected);
             return true;
         });
         auto next = wait([&](auto &u) { return u.state.dropped && !u.batches.empty(); });
-        CHECK(next.range == 500 && next.source.generation == updated.source.generation);
+        CHECK(next.range == expected && next.source.generation == updated.source.generation);
         return 0;
     }
     c.display({argv[1], ""}, Client::settings);
@@ -71,17 +72,31 @@ int main(int argc, char **argv) {
     CHECK(!c.take().state.online);
     c.display(source, Client::ppi);
     CHECK(wait(ready).source.generation > s.source.generation);
+    if (mode == "unsupported" || mode == "disabled" || mode == "targets") {
+        c.authorize(true);
+        Intent acquire{"", {{"bearing", 0.5}, {"distance", 500}}, Intent::acquire};
+        if (mode != "targets") {
+            CHECK(!s.targetsSupported && !c.send(acquire));
+            CHECK(wait(ready).writable("gain"));
+        } else {
+            CHECK(s.targetsSupported && c.send(acquire));
+            wait([](auto &u) { return u.state.command == "Confirmed" && u.state.targets.contains("7"); });
+            CHECK(c.send({"7", {}, Intent::cancel}));
+            wait([](auto &u) { return u.state.command == "Confirmed" && u.state.targets.empty(); });
+        }
+    }
     if (mode == "reconnect") {
         auto generation = wait(ready).source.generation;
         c.authorize(true);
         auto fresh = wait([&](auto &u) { return ready(u) && u.state.source.generation > generation; });
         CHECK(!fresh.authorized && !c.send(cmd));
     }
-    if (mode == "failure") {
+    if (mode == "failure" || mode == "http-error" || mode == "no-reply") {
         c.authorize(true);
         CHECK(c.send(cmd));
-        wait([](auto &u) { return u.state.command == "Refused"; });
-        CHECK(c.take().state.values.at("gain").at("value") == 51);
+        bool readback = mode == "no-reply";
+        wait([&](auto &u) { return u.state.command == (readback ? "Unconfirmed" : "Refused"); });
+        CHECK(c.take().state.values.at("gain").at("value") == (readback ? 50 : 51));
     }
     if (mode == "commands") {
         c.authorize(true);

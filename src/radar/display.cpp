@@ -127,19 +127,23 @@ void Display::tick(Engine &engine, int mode) {
     const auto now = Clock::now();
     nextTick = now + 50ms;
     if (secondary) secondary->tick(engine, mode);
-    auto update = client.take();
+    consume(engine, mode, client.take(), now);
+}
+
+void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
     auto &next = update.state;
     if (next.source.generation != data.source.generation || next.source.id != data.source.id) {
         clear(engine);
         rows.resize(next.source.slots);
-        registeredUntil = {};
+        latestSlot = 0;
         rebuild = true;
         confirmation.reset();
         if (sheet == Sheet::confirm || sheet == Sheet::zone) sheet = Sheet::main;
     }
     if (next.roots != data.roots || next.connection != data.connection || next.definitions != data.definitions ||
         next.radars != data.radars || next.authorized != data.authorized || next.online != data.online ||
-        next.values != data.values || next.command != data.command)
+        next.values != data.values || next.command != data.command ||
+        next.targetsSupported != data.targetsSupported)
         rebuild = true;
     if (next.alarms != data.alarms || next.targets.size() != data.targets.size() ||
         (sheet == Sheet::targets && next.targets != data.targets))
@@ -155,42 +159,51 @@ void Display::tick(Engine &engine, int mode) {
     const auto n = data.source.slots;
     if (!n || sheet == Sheet::source) return;
     bool resetRegistration = false;
+    bool registered = north && origin;
     for (auto &batch : update.batches) {
         for (auto &obs : batch) {
             auto &r = obs.spoke;
             if (obs.relativeDeadline <= now) continue;
+            obs.withdraw(data.nav);
             latest = r.received;
-            origin = r.antenna;
-            registeredUntil = r.deadline;
-            heading = r.bearing ? std::optional<unsigned>((*r.bearing + n - r.angle) % n) : std::nullopt;
-            north = heading.has_value() && r.deadline > now;
-            if (!north || !origin) {
-                // Do not resurrect pre-loss rows if registration recovers.
-                if (reason.empty()) {
-                    for (auto &old : rows) old.spoke.deadline = now;
-                    resetRegistration = true;
-                }
-                reason = !north ? "No true bearing" : "No antenna fix";
-            } else
-                reason.clear();
+            latestSlot = r.angle;
+            const bool valid = r.bearing && r.antenna && r.deadline > now;
+            if (!valid && registered) {
+                // Do not resurrect pre-loss rows if registration recovers
+                // within the same batch.
+                for (auto &old : rows) old.spoke.deadline = now;
+                resetRegistration = true;
+            }
+            registered = valid;
             rows[r.angle] = std::move(obs);
         }
     }
     relative = false;
     for (auto &obs : rows) {
-        if (obs.relativeDeadline <= now)
+        if (obs.relativeDeadline <= now) {
             obs = {};
-        else
-            relative = true;
+            continue;
+        }
+        relative = true;
+        if (obs.withdraw(data.nav)) resetRegistration = true;
     }
-    if (!relative || now - latest >= echoLife) {
-        north = false;
-        origin.reset();
+    // Also re-evaluate the current pose when only navigation deltas arrived.
+    const auto &last = rows[latestSlot];
+    const auto &r = last.spoke;
+    origin.reset();
+    heading.reset();
+    north = false;
+    if (!relative || last.relativeDeadline <= now) {
         reason = "STALE · No echoes";
-    }
-    if (north && registeredUntil <= now) {
-        north = false;
+    } else if (r.deadline <= now) {
         reason = "Navigation expired";
+    } else if (!r.bearing) {
+        reason = "No true bearing";
+    } else {
+        heading = (*r.bearing + n - r.angle) % n;
+        north = true;
+        origin = r.antenna;
+        reason = origin ? "" : "No antenna fix";
     }
     const auto power = data.power();
     if (power == "Off" || power == "Standby" || power == "Fault" || power == "Warming") {
