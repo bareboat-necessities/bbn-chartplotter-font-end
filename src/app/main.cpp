@@ -61,7 +61,8 @@ int run(const helm::Launch& launch) {
     }
     if ((flags & SDL_WINDOW_VULKAN) && !launch.demo) {
         const char* gps = std::getenv("BBN_GPSD");
-        app.startGps(gps ? gps : "");
+        const char* device = std::getenv("BBN_GPSD_DEVICE");
+        app.startGps(gps ? gps : "", device ? device : "");
     }
 #endif
     app.render();

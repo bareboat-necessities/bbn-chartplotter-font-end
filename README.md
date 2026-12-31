@@ -94,7 +94,10 @@ The helm checks `127.0.0.1:2947` and then looks for a single IPv4
 `_gpsd._tcp` service on the local network using Avahi or Windows DNS-SD.
 Discovery and reconnect run in the background. On an untrusted network or
 when several services are present, set `BBN_GPSD=host:port` to pin the source.
-Use `BBN_GPSD=off` to disable reception. GPSD's JSON connection is read-only
+For a daemon with several devices, set `BBN_GPSD_DEVICE` to the exact device
+path reported by GPSD (for example `/dev/ttyACM0`). Without a pin, reports
+from a second device suspend the fix as ambiguous. Restart after changing
+the environment. Use `BBN_GPSD=off` to disable reception. GPSD's JSON connection is read-only
 and unauthenticated. It needs no GPSD daemon on the display if the boat has
 a network server.
 
@@ -208,7 +211,7 @@ micromamba create -y -p C:\helm-env -f tools/windows-environment.yml
 - `src/app` owns the SDL event loop, state and chart navigation updates.
 - `src/chart` owns chart interaction and Vulkan composition.
 - `src/ui` owns Home, boat and GPS setup, MOB, route editing and guidance, instrument layout, panels and themes.
-- `src/navigation` owns the GPSD stream and fix validation.
+- [`src/vessel_data`](docs/vessel-data.md) owns GPSD, simulation, selection and expiry. `src/chart/vessel.cpp` maps selected values to the engine.
 - `src/network` provides discovery and UTC parsing for multiple data sources.
 - `src/radar` owns Signal K radar, controls, registration and the scope.
 

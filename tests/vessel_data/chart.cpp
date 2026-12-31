@@ -1,0 +1,66 @@
+#include <cstdio>
+#include "chart/vessel.hpp"
+#include "vessel_data/core/model.hpp"
+#include <chart_api/chart/engine.hpp>
+#include <signalk_mini/nmea0183_input.hpp>
+#include <cmath>
+#include <stdexcept>
+
+using namespace helm::vessel;
+using namespace std::chrono;
+using chart_api::chart::FixQuality;
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) throw std::runtime_error(#x);                                                              \
+    } while (false)
+
+std::string checksum(std::string body) {
+    unsigned check = 0;
+    for (unsigned char c : body)
+        check ^= c;
+    char suffix[4];
+    std::snprintf(suffix, sizeof(suffix), "*%02X", check);
+    return "$" + body + suffix;
+}
+
+int main() {
+    auto engine = chart_api::chart::Engine::create().value();
+    engine->start().value();
+    auto& nav = engine->navigation();
+    nav.setFreshness(lifetime).value();
+    auto model = std::make_unique<Model>();
+    signalk_mini::Nmea0183Input<double> input(model->store);
+    auto time = Time::now();
+    auto read = [&](std::string body) {
+        CHECK(input.feed_line(checksum(body).c_str(), 11, micros(time)));
+        return helm::gpsd::adapt(model->snapshot(time), time.monotonic);
+    };
+    auto report = read("GPRMC,123519,A,4800.000,N,01131.000,E,8.5,084.4,311226,003.1,W");
+    auto& fix = report.fix;
+    CHECK(fix.position && fix.position->latitude == 48 && fix.fix == FixQuality::standard);
+    CHECK(fix.timestamp == sys_days{2026y / December / 31} + 12h + 35min + 19s);
+    CHECK(!fix.headingTrue && fix.speedOverGroundKnots == 8.5);
+    CHECK(std::abs(fix.courseOverGroundTrue.value() - 84.4) < .001);
+    // The engine compares UTC against the real host clock. Rebase only after
+    // checking fixture UTC so this test is independent of the calendar date.
+    fix.timestamp = Utc::now();
+    nav.update(fix).value();
+    CHECK(!nav.snapshot().stale && nav.snapshot().state.position == fix.position);
+    time.monotonic += 1s;
+    auto loss = read("GPRMC,123521,V,,,,,,,311226,,,N");
+    CHECK(!loss.fix.position && !loss.fix.speedOverGroundKnots);
+    nav.clearFix().value();
+    CHECK(!nav.snapshot().state.position && nav.snapshot().lastKnown == fix.position);
+    time.monotonic += 1s;
+    auto recovery = read("GPRMC,123522,A,4900.000,N,01131.000,E,8.5,084.4,311226,003.1,W");
+    CHECK(recovery.fix.position && recovery.fix.position->latitude == 49);
+    recovery.fix.timestamp = Utc::now();
+    nav.update(recovery.fix).value();
+    CHECK(!nav.snapshot().stale);
+    time.monotonic += lifetime;
+    CHECK(!helm::gpsd::adapt(model->snapshot(time), time.monotonic).fix.position);
+    recovery.fix.sourceAge = lifetime + 1ms;
+    nav.update(recovery.fix).value();
+    CHECK(nav.snapshot().stale);
+    engine->shutdown();
+}

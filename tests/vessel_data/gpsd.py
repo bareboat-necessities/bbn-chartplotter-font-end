@@ -25,7 +25,7 @@ with socket.socket() as server:
                     conn.sendall(b'PV","mode":3,"lat":42,"lon":-71}\r\n')
                     check()
                     if not attempt:
-                        conn.sendall(b'{"class":"TPV","mode":1}\r\n')
+                        conn.sendall(b'{"class":"TPV","mode":1}\r\n' * 300)
                         check()
             if not attempt:
                 check()
