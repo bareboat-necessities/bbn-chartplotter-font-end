@@ -1,0 +1,63 @@
+"""Run a TCP receiver alongside UDP wind and backup GNSS, PTY and stalled HTTP."""
+import contextlib
+import functools
+import operator
+import os
+import socket
+import subprocess
+import sys
+import time
+
+
+def line(body):
+    return ("$%s*%02X\r\n" % (body, functools.reduce(operator.xor, body.encode()))).encode()
+
+
+with contextlib.ExitStack() as stack:
+    def bind(kind):
+        sock = stack.enter_context(socket.socket(type=kind))
+        sock.settimeout(7)
+        sock.bind(("127.0.0.1", 0))
+        if kind == socket.SOCK_STREAM:
+            sock.listen()
+        return sock
+
+    gps = bind(socket.SOCK_STREAM)
+    wind = bind(socket.SOCK_DGRAM)
+    spare = bind(socket.SOCK_DGRAM)
+    destination = spare.getsockname()
+    spare.close()
+    device = ""
+    if os.name == "posix":
+        master, slave = os.openpty()
+        stack.callback(os.close, master)
+        stack.callback(os.close, slave)
+        device = os.ttyname(slave)
+    args = [sys.argv[1], str(gps.getsockname()[1]), str(destination[1]), device]
+    if len(sys.argv)>2:
+        stalled = bind(socket.SOCK_STREAM)
+        args.append("http://127.0.0.1:%d/signalk" % stalled.getsockname()[1])
+    app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE))
+
+    def check():
+        if app.stdout.readline().strip() != b"ok":
+            raise RuntimeError("Missing sensor acknowledgement")
+
+    conn = stack.enter_context(gps.accept()[0])
+    if len(sys.argv)>2:
+        blocked = stack.enter_context(stalled.accept()[0])
+        blocked.settimeout(3)
+        assert blocked.recv(1024).startswith(b"GET /signalk ")
+    conn.sendall(line("GPRMC,123519,A,4800.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))
+    wind.sendto(line("IIMWV,315.0,R,12.2,N,A"), destination)
+    check()
+    wind.sendto(line("GPGGA,123520,4900.000,N,01131.000,E,1,08,0.9,30,M,0,M,,"), destination)
+    conn.sendall(line("GPRMC,123521,V,,,,,,,311226,,,N"))
+    check()
+    wind.sendto(line("IIMWV,315.0,R,12.2,N,V"), destination)
+    check()
+    if device:
+        os.write(master,line("HCHDG,091.5,,,003.0,W"))
+        check()
+    if app.wait(timeout=3):
+        raise RuntimeError("Connector shutdown failed")
