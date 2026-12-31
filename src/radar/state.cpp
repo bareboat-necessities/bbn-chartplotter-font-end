@@ -84,8 +84,10 @@ void targetValue(const Json &t) {
 }
 void fixQuality(Navigation &nav, const Json &value, std::int64_t t) {
     if (t && t < nav.fixMs) return;
-    nav.fixMs = t;
-    nav.fixInvalid = !t || value != true;
+    if (t) nav.fixMs = t;
+    const bool valid = t && value == true;
+    if (nav.fixInvalid && valid) nav.fixRecoveredMs = t;
+    nav.fixInvalid = !valid;
     if (nav.fixInvalid) {
         nav.gps.reset();
         nav.course.reset();
@@ -94,7 +96,7 @@ void fixQuality(Navigation &nav, const Json &value, std::int64_t t) {
 }
 void navigation(Navigation &nav, std::string path, const Json &value, std::int64_t t) {
     if ((path == "navigation.position" || path == "navigation.courseOverGroundTrue") &&
-        (nav.fixInvalid || (t && t < nav.fixMs)))
+        (nav.fixInvalid || (t && t < nav.fixRecoveredMs)))
         return;
     if (path == "navigation.position" && (!t || t >= nav.positionMs)) {
         nav.positionMs = t;

@@ -34,7 +34,8 @@ struct Navigation {
     std::uint64_t headingEpoch{}, originEpoch{};
     // Optional Signal K GNSS quality. Providers without this path still
     // use position validity and time alignment.
-    std::int64_t fixMs{};
+    std::int64_t fixMs{};          // Order quality messages independently of GPS samples.
+    std::int64_t fixRecoveredMs{}; // Earliest position and course after a lost fix.
     bool fixInvalid{};
 };
 struct Observation {

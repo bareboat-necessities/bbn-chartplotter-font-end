@@ -40,13 +40,13 @@ int main(int argc, char **argv) {
     state.source = {"scanner/A", 1, 2048, 3, false, false, {{}, {EchoKind::intensity, 0, 255, 0, 255}}};
     state.values["antennaForward"] = {{"value", 10}};
     state.values["antennaStarboard"] = {{"value", 0}};
-    auto update = [&](std::string path, Json value) {
+    std::int64_t wall = 100000;
+    auto update = [&](std::string path, Json value, std::string ms = "000") {
         Json item = {{"path", path}, {"value", value}};
-        Json change = {{"timestamp", "1970-01-01T00:01:40Z"}, {"values", Json::array({item})}};
-        delta(state, {{"updates", Json::array({change})}}, "A");
+        Json change = {{"timestamp", "1970-01-01T00:01:40." + ms + "Z"}, {"values", Json::array({item})}};
+        delta(state, {{"updates", Json::array({change})}}, "A", wall);
     };
     const auto now = Clock::now();
-    std::int64_t wall = 100000;
     std::uint64_t sequence{};
     auto spoke = [&](unsigned slot, bool registered = false) {
         Observation o;
@@ -69,9 +69,9 @@ int main(int argc, char **argv) {
         scope.consume(*engine, 0, std::move(u), t);
     };
     auto heading = [&] { update("navigation.headingTrue", std::numbers::pi / 2); };
-    auto position = [&] { update("navigation.position", {{"latitude", 0}, {"longitude", 0}}); };
+    auto position = [&](std::string ms) { update("navigation.position", {{"latitude", 0}, {"longitude", 0}}, ms); };
     heading();
-    position();
+    position("000");
     present({spoke(0)}, now);
     CHECK(scope.north && scope.origin && scope.rows[0].spoke.bearing == 512);
     CHECK(std::abs(scope.origin->longitude - .0000898315284) < 1e-9);
@@ -79,14 +79,30 @@ int main(int argc, char **argv) {
     auto status = [&] { return engine->radar().status(state.source.id); };
     CHECK(status().rows == 1);
 #endif
-    // Removing the GPS fix strips only the derived origin, without a new spoke.
-    update("navigation.position", nullptr);
+    // A positive quality report doesn't supersede a delayed position withdrawal.
+    wall = 100200;
+    const auto epoch = state.nav.originEpoch;
+    update("navigation.gnss.fixValid", true, "100");
+    update("navigation.position", nullptr, "050");
+    CHECK(!state.nav.gps && state.nav.originEpoch == epoch + 1 && state.nav.positionMs == 100050);
     present({}, now);
-    CHECK(!scope.origin && scope.north && scope.relative);
+    CHECK(!scope.origin && !scope.rows[0].spoke.antenna && scope.north && scope.relative);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     CHECK(!status().active);
 #endif
-    position();
+    // Reject pre-recovery data and stale quality reports. Repeated positive
+    // reports must still allow samples captured since recovery.
+    update("navigation.gnss.fixValid", false, "120");
+    update("navigation.gnss.fixValid", true, "150");
+    update("navigation.gnss.fixValid", true, "200");
+    update("navigation.gnss.fixValid", false, "180");
+    CHECK(!state.nav.fixInvalid && state.nav.fixMs == 100200);
+    position("140");
+    update("navigation.courseOverGroundTrue", 1.0, "140");
+    CHECK(!state.nav.gps && !state.nav.course);
+    position("175");
+    update("navigation.courseOverGroundTrue", 1.0, "175");
+    CHECK(state.nav.gps && state.nav.course);
     present({}, now);
     CHECK(!scope.origin);
     present({spoke(1)}, now);
