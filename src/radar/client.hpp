@@ -71,7 +71,7 @@ struct Intent {
 bool safeKey(const std::string &);
 void discover(State &, const Json &);
 void capabilities(State &, const Json &, const Selection &);
-void delta(State &, const Json &, const std::string &id, std::int64_t wall = utcMillis());
+void delta(State &, const Json &, const std::string &id, std::int64_t wall = utcMillis(), bool useCompass = true);
 bool allowed(const State &, const Intent &);
 Returns decode(std::span<const std::uint8_t>, const State &, RadarTime, std::int64_t nowMs,
                std::uint64_t &sequence);
@@ -84,6 +84,8 @@ struct Update {
 // connection epoch so switching between nonempty masks doesn't reconnect.
 class Client {
 public:
+    explicit Client(bool useCompass = true) : useCompass(useCompass) {}
+    const bool useCompass;
     enum Consumer { ppi = 1, overlay = 2, settings = 4 };
     void display(Selection, unsigned mask);
     void authorize(bool);

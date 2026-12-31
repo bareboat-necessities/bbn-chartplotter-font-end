@@ -77,13 +77,14 @@ struct Transport {
         if (status < 200 || status >= 300) throw Disconnected{status};
         return Json::parse(data);
     }
-    void subscribe(const std::string &id) {
+    void subscribe(const std::string &id, bool useCompass) {
         Json paths = Json::array();
         for (auto path :
              {"radars." + id + ".controls.*", "radars." + id + ".targets.*", "notifications.radar." + id + ".*",
-              std::string("navigation.headingTrue"), std::string("navigation.position"),
+              std::string("navigation.position"),
               std::string("navigation.courseOverGroundTrue"), std::string("navigation.gnss.fixValid")})
             paths.push_back({{"path", path}});
+        if (useCompass) paths.push_back({{"path", "navigation.headingTrue"}});
         auto text = Json{{"context", "vessels.self"}, {"subscribe", paths}}.dump();
         size_t sent{};
         if (curl_ws_send(handle.get(), text.data(), text.size(), &sent, 0, CURLWS_TEXT) != CURLE_OK ||
@@ -354,7 +355,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
     s.source.generation = ++generation;
     Transport stream(sel.root, "/signalk/v1/stream?subscribe=none&sendCachedValues=true", cancelled, true);
     stream.connect();
-    stream.subscribe(sel.id);
+    stream.subscribe(sel.id, useCompass);
     // Start listening before taking snapshots. Buffered deltas are applied
     // afterwards so the REST reads cannot overwrite a newer stream value.
     auto snapshot = [&] {
@@ -403,7 +404,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
                 self = message.at("self").get<std::string>();
             auto ctx = message.value("context", "vessels.self");
             if (ctx != self && ctx != "vessels.self") continue;
-            delta(s, message, sel.id);
+            delta(s, message, sel.id, utcMillis(), useCompass);
             changed = true;
         }
         if (waiting) {

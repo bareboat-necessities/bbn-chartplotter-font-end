@@ -175,7 +175,7 @@ void capabilities(State &state, const Json &c, const Selection &sel) {
     state.source = std::move(s);
     state.definitions = std::move(defs);
 }
-void delta(State &state, const Json &msg, const std::string &id, std::int64_t wall) {
+void delta(State &state, const Json &msg, const std::string &id, std::int64_t wall, bool useCompass) {
     const std::string base = "radars." + id + ".", notification = "notifications.radar." + id + ".";
     if (!msg.contains("updates")) return;
     for (auto &update : msg.at("updates")) {
@@ -192,6 +192,8 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
                         fixQuality(state.nav, item.at("value"), time);
             for (auto &item : update.at(field)) {
                 auto path = item.at("path").get<std::string>();
+                // Some providers send cached values even for unsubscribed paths.
+                if (!useCompass && path == "navigation.headingTrue") continue;
                 auto &v = item.at("value");
                 auto put = [&](Json &map, std::string key, bool remove) {
                     check(key.size() <= 128);

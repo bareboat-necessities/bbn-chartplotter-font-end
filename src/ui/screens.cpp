@@ -159,13 +159,19 @@ void Helm::addHome() {
                  narrow ? 21 : space * .033f, t.text);
           p.line({center - space * .39f, split}, {center + space * .39f, split}, 1, t.border);
       }).set_bounds(r);
+    const int firstAction = model.equipment.autopilot ? 3 : 4;
     for (int i = 0; i < 8; ++i) {
         const bool primary = i < 3;
+        if (!primary && i < firstAction) continue;
         const float step = narrow ? space / 3 : space * (primary ? .236f : .175f);
         const float h = primary ? split - r.y - r.height * (narrow ? .13f : .19f)
                                 : (r.bottom() - split) / (narrow ? 2 : 1);
         const int row = narrow && i >= 6 ? 1 : 0;
-        const float x = center + step * (primary ? i - 1 : !narrow ? i - 5 : row ? i - 7 : i - 4);
+        // In compact mode Radar shares the last row with Settings and Power Off.
+        const float midpoint = primary ? 1.f
+                               : row   ? (scope ? 7.f : 6.5f)
+                                       : (firstAction + (narrow ? 5 : 7)) * .5f;
+        const float x = center + step * (i - midpoint);
         const float y = primary ? split - h : split + h * row;
         const float side = std::min(h * (primary ? .59f : .53f), step * (primary ? .74f : .56f));
         auto& button = ui.add<HelmButton>(

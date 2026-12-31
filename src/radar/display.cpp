@@ -105,7 +105,7 @@ void Display::visibility(Engine &engine, bool active) {
     const bool split = active && !chart.empty() && view == ViewMode::split && !splitChannel.empty();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (split && splitChannel != selection.id && !selection.root.empty()) {
-        if (!secondary) secondary = std::make_unique<Display>();
+        if (!secondary) secondary = std::make_unique<Display>(client.useCompass);
         secondary->companion = true;
         secondary->selection = {selection.root, splitChannel};
         secondary->view = ViewMode::overlay;

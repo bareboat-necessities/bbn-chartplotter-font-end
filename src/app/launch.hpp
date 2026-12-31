@@ -8,13 +8,21 @@
 #include <string_view>
 
 namespace helm {
+// Session-only hardware choices. GPS is always part of the helm.
+struct Equipment {
+    bool autopilot{true}, windSensor{true}, speedThroughWater{true}, compass{true}, attitude{true};
+    bool engineRpm{true}, oilPressure{true}, radar{true}, fuelGauge{true};
+    bool operator==(const Equipment&) const = default;
+};
+
 struct Launch {
     chart_api::chart::StorageOptions storage;
 #ifndef CHART_API_CHART_CAMERA_ONLY
     std::optional<chart_api::chart::setup::Profile> profile;
 #endif
     bool setup{}, skipSetup{}, packsOverride{};
-    bool radar{true}, demo{}, smoke{}, vulkanSmoke{};
+    Equipment equipment;
+    bool demo{}, smoke{}, vulkanSmoke{};
 };
 
 Launch parseLaunch(std::span<const std::string_view> args);

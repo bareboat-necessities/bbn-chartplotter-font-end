@@ -10,14 +10,34 @@ Release builds use the Vulkan chart engine, local chart coverage and the
 and choose **Overlay** or **Split**. Narrow displays use tabs. Radar starts
 with simulated returns until a server is selected. A Vulkan driver is required.
 
-Run `chartplotter-front-end --no-radar` to hide the Radar launcher, disable
-the **4** shortcut and skip radar connections and simulation. Saved radar
-settings stay untouched. This option also works with `--demo`. GPSD and
-offline charts remain independent of radar.
-
 **Experimental. Do not rely on this application for navigation or emergencies.** Selecting a radar
 server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.
+
+### Boats without optional equipment
+
+Combine any of these options for one run, including with `--demo`. They leave
+saved settings unchanged. This example hides the autopilot, wind instruments
+and radar.
+
+```sh
+chartplotter-front-end --no-autopilot --no-wind-sensor --no-radar
+```
+
+| Option | Effect |
+| --- | --- |
+| `--no-autopilot` | Hide the Autopilot launcher and standby controls. |
+| `--no-wind-sensor` or `--no-wind` | Remove apparent wind from Chart + Gauges and Chart + Data. |
+| `--no-compass` or `--no-heading` | Ignore external heading and skip the Signal K heading subscription on both radar channels. Radar can still use true bearings supplied by the scanner. |
+| `--no-radar` | Hide Radar, disable **4** and skip radar connections, simulation and preference access. |
+
+The helm also accepts `--no-speed-through-water` (`--no-stw`), `--no-attitude`,
+`--no-engine-rpm` (`--no-rpm`), `--no-oil-pressure` and `--no-fuel-gauge`
+(`--no-fuel`). These choices have no visible effect yet because the helm
+has no inputs or instruments for them.
+
+GPS is always included. There is no `--no-gps` option. GPS position, speed
+over ground and course over ground remain available with every combination.
 
 ### Setup wizard
 

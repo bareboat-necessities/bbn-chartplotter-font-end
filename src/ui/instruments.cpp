@@ -2,7 +2,6 @@
 
 #include <uwd/wind_instrument.hpp>
 
-#include <array>
 #include <cmath>
 
 namespace helm {
@@ -11,6 +10,7 @@ using namespace uwd;
 void Helm::addInstruments() {
     const Rect r = area.instruments;
     const bool below = area.portrait;
+    const bool showWind = model.equipment.windSensor;
     const auto& boat = model.boat;
     if (model.page == Page::data) {
         ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
@@ -22,11 +22,13 @@ void Helm::addInstruments() {
               const Text values[]{speed ? number(*speed, 1) : blank,
                                   course ? Text().add_padded(int(std::lround(*course)) % 360, 3) : blank,
                                   model.gps ? blank : number(boat.depth, 1),
-                                  model.gps ? blank : number(boat.windSpeed, 1)};
-              const float w = below ? r.width / 2 : r.width, h = below ? r.height / 2 : r.height / 4;
-              for (int i = 0; i < 4; ++i) {
-                  const float x = b.x + (below ? i % 2 * w : 0), y = b.y + (below ? i / 2 : i) * h;
-                  if (below ? i >= 2 : i > 0) p.line({x + 12, y}, {x + w - 12, y}, 1, t.border);
+                                  !showWind || model.gps ? blank : number(boat.windSpeed, 1)};
+              const int count = showWind ? 4 : 3;
+              const int columns = below ? (showWind ? 2 : 3) : 1;
+              const float w = b.width / columns, h = b.height / (count / columns);
+              for (int i = 0; i < count; ++i) {
+                  const float x = b.x + i % columns * w, y = b.y + i / columns * h;
+                  if (i >= columns) p.line({x + 12, y}, {x + w - 12, y}, 1, t.border);
                   const float size = std::min({h * .39f, w * .25f, 44.f});
                   const float left = x + w * .105f;
                   p.text(labels[i], {left, y + h * .26f}, std::min(15 * area.scale, h * .2f), t.muted,
@@ -38,39 +40,29 @@ void Helm::addInstruments() {
           }).set_bounds(r);
         return;
     }
-    const float w = below ? r.width / 2 : r.width, h = below ? r.height : r.height / 2;
+    const float w = below && showWind ? r.width / 2 : r.width;
+    const float h = !below && showWind ? r.height / 2 : r.height;
     ui.add<Illustration>([=](Painter& p, Rect b, const Theme& t) {
           p.box(b, 0, t.panel);
+          if (!showWind) return;
           if (below)
               p.line({b.x + w, b.y + 12}, {b.x + w, b.bottom() - 12}, 1, t.border);
           else
               p.line({b.x + 14, b.y + h}, {b.right() - 14, b.y + h}, 1, t.border);
       }).set_bounds(r);
     auto& speed = ui.add<CircularGauge>();
-    auto& wind = ui.add<WindAngleGauge>();
     speedGauge = &speed;
     updateSpeed();
     speed.set_title("SOG");
     speed.set_unit("KNOTS");
-    wind.set_title("APP WIND");
-    wind.set_unit("");
-    if (!model.gps) {
-        wind.set_angle_deg(boat.windAngle);
-        wind.set_speed_kn(boat.windSpeed);
-    } else {
-        wind.set_angle_reading({});
-        wind.set_speed_reading({});
-    }
-    wind.set_range(-150, 150);
-    wind.set_zones({{-150, -20, &Theme::port}, {20, 150, &Theme::starboard}});
     auto dial = std::make_shared<Theme>(ui.theme());
     dial->font_scale = 1.15f;
     dial->face = dial->background;
-    for (CircularGauge* gauge : std::array<CircularGauge*, 2>{&speed, &wind}) {
-        const bool sog = gauge == &speed;
-        gauge->set_theme(dial);
-        gauge->set_card_visible(false);
-        auto style = gauge->style();
+    auto configure = [&](CircularGauge& gauge) {
+        const bool sog = &gauge == &speed;
+        gauge.set_theme(dial);
+        gauge.set_card_visible(false);
+        auto style = gauge.style();
         style.start_bearing = sog ? -130 : -150;
         style.end_bearing = -style.start_bearing;
         style.major_ticks = sog ? 7 : 11;
@@ -83,8 +75,23 @@ void Helm::addInstruments() {
         style.unit_offset = .46f;
         style.decimals = 1;
         style.accent = sog ? &Theme::blue : &Theme::amber;
-        gauge->set_style(style);
-        gauge->set_bounds({r.x + (!sog && below ? w : 0), r.y + (!sog && !below ? h : 0), w, h});
+        gauge.set_style(style);
+        gauge.set_bounds({r.x + (!sog && below ? w : 0), r.y + (!sog && !below ? h : 0), w, h});
+    };
+    configure(speed);
+    if (!showWind) return;
+    auto& wind = ui.add<WindAngleGauge>();
+    wind.set_title("APP WIND");
+    wind.set_unit("");
+    if (!model.gps) {
+        wind.set_angle_deg(boat.windAngle);
+        wind.set_speed_kn(boat.windSpeed);
+    } else {
+        wind.set_angle_reading({});
+        wind.set_speed_reading({});
     }
+    wind.set_range(-150, 150);
+    wind.set_zones({{-150, -20, &Theme::port}, {20, 150, &Theme::starboard}});
+    configure(wind);
 }
 } // namespace helm

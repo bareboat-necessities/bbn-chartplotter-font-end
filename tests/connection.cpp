@@ -8,7 +8,8 @@ using namespace helm::radar;
 int main(int argc, char **argv) {
     CHECK(argc == 3);
     Selection source{argv[1], "A"};
-    Client c;
+    const std::string mode = argv[2];
+    Client c(mode != "no-compass");
     auto wait = [&](auto predicate) {
         auto end = Clock::now() + 8s;
         for (;;) {
@@ -19,7 +20,7 @@ int main(int argc, char **argv) {
             std::this_thread::sleep_for(10ms);
         }
     };
-    if (std::string_view(argv[2]) == "emulator") {
+    if (mode == "emulator") {
         source.id = "emu0001";
         c.display(source, Client::ppi | Client::overlay);
         unsigned count{}, registered{};
@@ -38,7 +39,6 @@ int main(int argc, char **argv) {
         CHECK(!state.authorized && registered == count && !state.rejected && state.power() == "TX");
         return 0;
     }
-    const std::string mode = argv[2];
     if (mode == "range" || mode == "replay") {
         c.display(source, Client::ppi | Client::overlay);
         auto old = wait([](auto &u) { return u.state.range == 2000 && !u.batches.empty(); });
@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
     auto ready = [](auto &u) { return u.state.online && u.state.rejected && !u.batches.empty(); };
     auto s = wait(ready);
     CHECK(s.range == 1000 && !s.authorized && s.values.at("gain").at("value") == 51);
+    if (mode == "no-compass") CHECK(!s.nav.heading && s.nav.course == 1.2 && s.nav.gps);
     Intent cmd{"gain", {{"value", 60}, {"auto", false}}};
     CHECK(!c.send(cmd));
     c.display(source, Client::ppi | Client::overlay);

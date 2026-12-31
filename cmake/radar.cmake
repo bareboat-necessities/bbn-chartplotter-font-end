@@ -23,7 +23,7 @@ if(BUILD_TESTING)
             execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import websockets.asyncio.server"
                             RESULT_VARIABLE no_websockets ERROR_QUIET)
             if(NOT no_websockets)
-                foreach(mode readonly reconnect range replay commands failure http-error no-reply unsupported disabled
+                foreach(mode readonly no-compass reconnect range replay commands failure http-error no-reply unsupported disabled
                              targets slow-refresh revoke)
                     add_test(NAME radar-${mode} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.py"
                         $<TARGET_FILE:radar-connection> ${mode})

@@ -49,6 +49,7 @@ fs::path savedPacks(fs::path file) {
 
 Launch parseLaunch(std::span<const std::string_view> args) {
     Launch launch;
+    auto& equipment = launch.equipment;
     fs::path profile;
     for (size_t i = 0; i < args.size(); ++i) {
         const auto input = args[i];
@@ -69,7 +70,15 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         else if (input == "--setup") launch.setup = true;
 #endif
         else if (input == "--skip-setup") launch.skipSetup = true;
-        else if (input == "--no-radar") launch.radar = false;
+        else if (input == "--no-autopilot") equipment.autopilot = false;
+        else if (input == "--no-wind-sensor" || input == "--no-wind") equipment.windSensor = false;
+        else if (input == "--no-speed-through-water" || input == "--no-stw") equipment.speedThroughWater = false;
+        else if (input == "--no-compass" || input == "--no-heading") equipment.compass = false;
+        else if (input == "--no-attitude") equipment.attitude = false;
+        else if (input == "--no-engine-rpm" || input == "--no-rpm") equipment.engineRpm = false;
+        else if (input == "--no-oil-pressure") equipment.oilPressure = false;
+        else if (input == "--no-radar") equipment.radar = false;
+        else if (input == "--no-fuel-gauge" || input == "--no-fuel") equipment.fuelGauge = false;
         else if (input == "--demo") launch.demo = true;
         else if (input == "--smoke-test") launch.smoke = true;
         else if (input == "--vulkan-smoke-test") launch.vulkanSmoke = true;

@@ -89,7 +89,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
     std::filesystem::create_directories(cache);
     CHECK(!::chart::readManOverboard(cache));
     {
-        Launch launch{.storage = storage, .radar = false};
+        Launch launch{.storage = storage, .equipment = {.radar = false}};
         launch.profile.emplace();
         Fixture f{window, {window, cache / "mode", launch}};
         f.app.startGps("off");
@@ -152,7 +152,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         CHECK(f.app.prepareToClose());
     }
     {
-        Fixture f{window, {window, cache / "mode", storage, false}};
+        Fixture f{window, {window, cache / "mode", Launch{.storage = storage, .equipment = {.radar = false}}}};
         f.app.startGps("off");
         f.app.render();
         CHECK(f.app.state().mobActive && f.app.state().page == Page::chart);
@@ -183,8 +183,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
 void noRadar(SDL_Window* window) {
     using namespace std::literals;
     const auto launch = parseLaunch(std::array{"--demo"sv, "--no-radar"sv});
-    CHECK(launch.demo && !launch.radar && parseLaunch({}).radar);
-    Fixture f{window, {window, "test-mode", launch.storage, launch.radar}};
+    CHECK(launch.demo && launch.equipment == Equipment{.radar = false});
+    Fixture f{window, {window, "test-mode", launch}};
     CHECK(f.app.render());
     for (const auto& child : f.app.controls().children()) CHECK(child->readout() != "Radar");
     f.key(SDLK_4);
@@ -193,6 +193,82 @@ void noRadar(SDL_Window* window) {
     f.key(SDLK_1);
     f.key(SDLK_4);
     CHECK(f.app.state().page == Page::chart);
+}
+
+void hardwareOptions(SDL_Window* window) {
+    using namespace std::literals;
+    const auto defaults = parseLaunch({}).equipment;
+    CHECK(defaults.autopilot && defaults.windSensor && defaults.speedThroughWater && defaults.compass &&
+          defaults.attitude && defaults.engineRpm && defaults.oilPressure && defaults.radar && defaults.fuelGauge);
+    CHECK(parseLaunch(std::array{"--no-wind"sv}).equipment == Equipment{.windSensor = false});
+    CHECK(parseLaunch(std::array{"--no-stw"sv}).equipment == Equipment{.speedThroughWater = false});
+    CHECK(parseLaunch(std::array{"--no-heading"sv}).equipment == Equipment{.compass = false});
+    CHECK(parseLaunch(std::array{"--no-rpm"sv}).equipment == Equipment{.engineRpm = false});
+    CHECK(parseLaunch(std::array{"--no-fuel"sv}).equipment == Equipment{.fuelGauge = false});
+    for (auto option : {"--no-gps"sv, "--no-gpsd"sv, "--no-autopilot=false"sv}) {
+        bool rejected = false;
+        try {
+            parseLaunch(std::array{option});
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
+
+    const auto launch = parseLaunch(std::array{"--no-autopilot"sv, "--no-wind-sensor"sv, "--no-speed-through-water"sv,
+                                               "--no-compass"sv, "--no-attitude"sv, "--no-engine-rpm"sv,
+                                               "--no-oil-pressure"sv, "--no-radar"sv, "--no-fuel-gauge"sv});
+    Fixture f{window, {window, "test-mode", launch}};
+    const auto& state = f.app.state();
+    const auto& eq = state.equipment;
+    CHECK(!eq.autopilot && !eq.windSensor && !eq.speedThroughWater && !eq.compass && !eq.attitude &&
+          !eq.engineRpm && !eq.oilPressure && !eq.radar && !eq.fuelGauge);
+    CHECK(f.app.render());
+    for (const auto& child : f.app.controls().children())
+        CHECK(child->readout() != "Autopilot" && child->readout() != "Radar");
+    for (int i = 0; i < 4; ++i) f.key(SDLK_TAB);
+    CHECK(f.app.controls().focused() && f.app.controls().focused()->readout() == "Anchor Watch");
+    f.key(SDLK_RETURN);
+    CHECK(state.panel == Panel::anchor);
+    f.key(SDLK_ESCAPE);
+
+    auto checkSpeedOnly = [&] {
+        int gauges = 0;
+        for (const auto& child : f.app.controls().children()) {
+            if (auto* gauge = dynamic_cast<uwd::CircularGauge*>(child.get())) {
+                ++gauges;
+                CHECK(gauge->bounds() == f.app.layout().instruments);
+                CHECK(gauge->displayed_value() == state.speed());
+            }
+        }
+        CHECK(gauges == 1);
+    };
+    f.key(SDLK_2);
+    CHECK(f.app.render());
+    checkSpeedOnly();
+    gpsd::Report report{gpsd::Status::valid};
+    report.expires = gpsd::Clock::now() + gpsd::lifetime;
+    report.fix.position = chart_api::chart::GeoPosition{42, -71};
+    report.fix.fix = chart_api::chart::FixQuality::standard;
+    report.fix.speedOverGroundKnots = 7;
+    report.fix.courseOverGroundTrue = 83;
+    report.fix.headingTrue = 90;
+    report.fix.headingMagnetic = 89;
+    f.app.receive(report);
+    CHECK(state.position() == report.fix.position && state.speed() == 7 && state.course() == 83);
+    CHECK(!state.gps->fix.headingTrue && !state.gps->fix.headingMagnetic);
+    f.resize(360, 640);
+    checkSpeedOnly();
+    f.key(SDLK_3);
+    CHECK(f.app.render());
+    f.key(SDLK_HOME);
+    f.click(120, 420);
+    CHECK(state.panel == Panel::anchor);
+    f.key(SDLK_ESCAPE);
+    f.click(240, 540);
+    CHECK(state.panel == Panel::power);
+    f.key(SDLK_ESCAPE);
+    f.resize(800, 480);
 }
 
 void chartStorage() {
@@ -611,6 +687,7 @@ int main(int argc, char** argv) try {
 #endif
     chartStorage();
     noRadar(window.get());
+    hardwareOptions(window.get());
 #ifndef CHART_API_CHART_CAMERA_ONLY
     cachedStartup(window.get());
 #endif
