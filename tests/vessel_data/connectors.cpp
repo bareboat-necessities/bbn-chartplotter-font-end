@@ -31,6 +31,12 @@ int main(int argc, char** argv) try {
         } while (Clock::now() < end);
         throw std::runtime_error("Timed out waiting for selected readings");
     };
+    // A TCP accept may happen before the service binds its UDP socket.
+    wait([](const Snapshot& s) {
+        for (const auto& channel : s.connections)
+            if (channel.id == 12) return channel.connected;
+        return false;
+    });
     wait([](const Snapshot& s) {
         return s.value(Q::Position) == 48 && s.value(Q::SpeedOverGroundKn) == 8.5 &&
                s.data[Q::Position].source == 11 &&
@@ -46,6 +52,12 @@ int main(int argc, char** argv) try {
             return s.value(Q::HeadingMagneticDeg) == 91.5 && s.value(Q::MagneticVariationDeg) == -3 &&
                    s.data[Q::HeadingMagneticDeg].source == 13;
         });
+    CHECK(service.test(options.inputs.front()));
+    auto deadline = Clock::now() + 3s;
+    while (service.probe().state == ProbeState::testing && Clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+    CHECK(service.probe().state == ProbeState::received && service.probe().bytes > 0);
+    CHECK(service.snapshot()->value(Q::Position) == 49);
     auto start = Clock::now();
     service.stop();
     CHECK(Clock::now() - start < 1s);
