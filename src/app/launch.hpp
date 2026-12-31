@@ -7,7 +7,7 @@
 namespace helm {
 struct Launch {
     chart_api::chart::StorageOptions storage;
-    bool demo{}, smoke{}, vulkanSmoke{};
+    bool radar{true}, demo{}, smoke{}, vulkanSmoke{};
 };
 
 Launch parseLaunch(std::span<const std::string_view> args);

@@ -40,7 +40,7 @@ Layout arrange(Rect screen, Page page) {
 }
 } // namespace
 
-Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage)
+Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage, bool radarEnabled)
     : window(window), preference(std::move(preference)) {
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
@@ -50,9 +50,11 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
     chart::EngineOptions options;
     options.storage = std::move(storage);
     options.network.offline = true;
-    auto radarPrefs = this->preference;
-    radarPrefs += ".radar";
-    scope.load(radarPrefs);
+    if (radarEnabled) {
+        auto radarPrefs = this->preference;
+        radarPrefs += ".radar";
+        scope.emplace().load(radarPrefs);
+    }
     if (auto file = std::getenv("BBN_CHART_FILE"); file && *file) options.charts.localInputs.emplace_back(file);
     options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
@@ -69,7 +71,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::~Helm() {
     gpsClient.reset();
-    scope.visibility(*engine, false);
+    if (scope) scope->visibility(*engine, false);
     engine->rendering().detach();
     engine->shutdown();
 }
@@ -87,10 +89,11 @@ void Helm::select(Mode mode) {
 }
 
 void Helm::show(Page page) {
+    if (page == Page::radar && !scope) return;
     if (model.page == Page::radar && page != model.page) {
-        scope.save();
-        scope.sheet = radar::Sheet::main;
-        scope.confirmation.reset();
+        scope->save();
+        scope->sheet = radar::Sheet::main;
+        scope->confirmation.reset();
         if (model.gps && follow && model.position()) centerOnFix();
     }
     model.page = page;
@@ -113,7 +116,7 @@ void Helm::reset() {
         engine->actions().restore(initial, engine->actions().viewport());
     }
     if (model.page == Page::radar) {
-        auto antenna = scope.secondary ? scope.secondary->origin : scope.origin;
+        auto antenna = scope->secondary ? scope->secondary->origin : scope->origin;
         if (antenna) (void)engine->actions().centerOn(*antenna);
     }
     engine->processEvents();
@@ -179,11 +182,11 @@ bool Helm::handle(const SDL_Event& event) {
     if (event.type == SDL_WINDOWEVENT) {
         resized = event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
         if (event.window.event == SDL_WINDOWEVENT_MINIMIZED || event.window.event == SDL_WINDOWEVENT_HIDDEN) {
-            scope.hidden = true;
-            scope.visibility(*engine, false);
+            hidden = true;
+            if (scope) scope->visibility(*engine, false);
         }
         if (event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_SHOWN) {
-            scope.hidden = false;
+            hidden = false;
             resized = true;
         }
         if (event.window.event == SDL_WINDOWEVENT_EXPOSED) ui.invalidate();
@@ -201,14 +204,14 @@ bool Helm::handle(const SDL_Event& event) {
     if (!input.handle(event) && event.type == SDL_KEYDOWN && !shortcut(event.key.keysym.sym)) return false;
 
     // Replace the controls only after Depot has finished dispatching the gesture.
-    if (scope.rebuild || resized || before.page != model.page || before.panel != model.panel ||
+    if ((scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
 }
 
 bool Helm::render() {
-    if (scope.hidden) return false;
+    if (hidden) return false;
     refreshGps();
     if (model.gps && gpsd::Clock::now() >= clockRefresh) {
         auto utc = std::chrono::system_clock::now();
@@ -216,9 +219,9 @@ bool Helm::render() {
             std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
         ui.invalidate();
     }
-    if (model.page == Page::radar && radar::Clock::now() >= scope.nextTick) {
-        scope.tick(*engine, static_cast<int>(model.mode));
-        if (scope.rebuild) rebuild();
+    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
+        scope->tick(*engine, static_cast<int>(model.mode));
+        if (scope->rebuild) rebuild();
         ui.invalidate();
     }
     const bool changed = ui.update(ReadingClock::now());
@@ -258,14 +261,14 @@ void Helm::snapshot(const std::filesystem::path& path) {
 }
 
 int Helm::timeout() const {
-    if (scope.hidden) return -1;
+    if (hidden) return -1;
     int wait = sdl2_wait_timeout(ui.next_wakeup(), ReadingClock::now());
     auto limit = [&](auto when) {
         int ms = static_cast<int>(std::clamp<std::int64_t>(
             std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
         if (wait < 0 || ms < wait) wait = ms;
     };
-    if (model.page == Page::radar) limit(scope.nextTick);
+    if (model.page == Page::radar) limit(scope->nextTick);
     if (model.gps) limit(clockRefresh);
     if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
@@ -292,15 +295,15 @@ void Helm::rebuild() {
         fw = surface->w;
     }
     input.fit_window(window, fw);
-    scope.rebuild = false;
+    if (scope) scope->rebuild = false;
     ui.set_theme(palette(model.mode));
     area = arrange(ui.bounds(), model.page);
     const bool radarPage = model.page == Page::radar;
     if (radarPage) {
-        scope.layout(area.body);
-        area.chart = scope.chart;
+        scope->layout(area.body);
+        area.chart = scope->chart;
     }
-    scope.visibility(*engine, radarPage && model.panel != Panel::sleeping);
+    if (scope) scope->visibility(*engine, radarPage && !hidden && model.panel != Panel::sleeping);
     ui.set_background_visible(!vulkan || model.page == Page::home || area.chart.empty());
     if (model.page == Page::home)
         addHome();

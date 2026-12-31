@@ -74,6 +74,21 @@ struct Fixture {
     }
 };
 
+void noRadar(SDL_Window* window) {
+    using namespace std::literals;
+    const auto launch = parseLaunch(std::array{"--demo"sv, "--no-radar"sv});
+    CHECK(launch.demo && !launch.radar && parseLaunch({}).radar);
+    Fixture f{window, {window, "test-mode", launch.storage, launch.radar}};
+    CHECK(f.app.render());
+    for (const auto& child : f.app.controls().children()) CHECK(child->readout() != "Radar");
+    f.key(SDLK_4);
+    f.click(740, 80);
+    CHECK(f.app.state().page == Page::home);
+    f.key(SDLK_1);
+    f.key(SDLK_4);
+    CHECK(f.app.state().page == Page::chart);
+}
+
 void chartStorage() {
     using namespace std::literals;
     std::ofstream("test-profile.json") << R"({"setup":{"completed":true},"storage":{"packDirectory":"saved packs"}})";
@@ -391,6 +406,7 @@ int main() try {
         SDL_CreateWindow("Test", 0, 0, 800, 480, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
     CHECK(window);
     chartStorage();
+    noRadar(window.get());
 #ifndef CHART_API_CHART_CAMERA_ONLY
     cachedStartup(window.get());
 #endif

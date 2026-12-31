@@ -10,6 +10,11 @@ Release builds use the Vulkan chart engine, local chart coverage and the
 and choose **Overlay** or **Split**. Narrow displays use tabs. Radar starts
 with simulated returns until a server is selected. A Vulkan driver is required.
 
+Run `chartplotter-front-end --no-radar` to hide the Radar launcher, disable
+the **4** shortcut and skip radar connections and simulation. Saved radar
+settings stay untouched. This option also works with `--demo`. GPSD and
+offline charts remain independent of radar.
+
 **Experimental. Do not rely on this application for navigation or emergencies.** Selecting a radar
 server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.

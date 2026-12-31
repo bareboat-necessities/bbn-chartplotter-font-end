@@ -102,7 +102,7 @@ void Display::clear(Engine &engine) {
 }
 void Display::visibility(Engine &engine, bool active) {
     unsigned mask = 0;
-    const bool split = active && !hidden && !chart.empty() && view == ViewMode::split && !splitChannel.empty();
+    const bool split = active && !chart.empty() && view == ViewMode::split && !splitChannel.empty();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (split && splitChannel != selection.id && !selection.root.empty()) {
         if (!secondary) secondary = std::make_unique<Display>();
@@ -118,7 +118,7 @@ void Display::visibility(Engine &engine, bool active) {
         secondary.reset();
     }
 #endif
-    if (active && !hidden) {
+    if (active) {
         if (sheet == Sheet::source)
             mask = Client::settings;
         else {
@@ -130,8 +130,8 @@ void Display::visibility(Engine &engine, bool active) {
             }
         }
     }
-    if (active && !hidden && !mask && sheet != Sheet::source && !selection.root.empty()) mask = Client::settings;
-    if (active && !hidden && !mask && selection.root.empty()) mask = Client::ppi;
+    if (active && !mask && sheet != Sheet::source && !selection.root.empty()) mask = Client::settings;
+    if (active && !mask && selection.root.empty()) mask = Client::ppi;
     client.display(sheet == Sheet::source ? search : selection, mask);
     if (!mask || (sheet == Sheet::source && !rows.empty())) clear(engine);
     nextTick = {};

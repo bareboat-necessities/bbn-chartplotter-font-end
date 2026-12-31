@@ -61,6 +61,7 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         if (key == "--cache-dir") launch.storage.cacheDirectory = path();
         else if (key == "--packs-dir") launch.storage.packDirectory = path();
         else if (key == "--config") profile = path();
+        else if (input == "--no-radar") launch.radar = false;
         else if (input == "--demo") launch.demo = true;
         else if (input == "--smoke-test") launch.smoke = true;
         else if (input == "--vulkan-smoke-test") launch.vulkanSmoke = true;

@@ -188,6 +188,7 @@ void Helm::addHome() {
             });
         button.set_bounds({x - step / 2, y, step, h});
     }
+    if (!scope) return;
     const float left = narrow ? r.width * 2 / 3 : r.width - 122 * area.scale;
     const float top = narrow ? split + (r.bottom() - split) / 2 : r.y + 12;
     ui.add<HelmButton>(

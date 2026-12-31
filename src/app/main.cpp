@@ -40,7 +40,7 @@ int main(int argc, char** argv) try {
     helm::Helm app(window.get(),
                    dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir.get())) / "mode"
                        : std::filesystem::path{},
-                   std::move(launch.storage));
+                   std::move(launch.storage), launch.radar);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (checkVulkan) {
         SDL_Event key{};
