@@ -84,7 +84,7 @@ int main() {
     {
         State delayed = s;
         delayed.nav = {};
-        delayed.nav.forward = delayed.nav.starboard = 0;
+        delayed.values["antennaForward"] = delayed.values["antennaStarboard"] = Json{{"value", 0.}};
         for (int i : {0, 1}) {
             nav["updates"][0]["timestamp"] = i ? "1970-01-01T00:01:41Z" : "1970-01-01T00:01:40Z";
             auto& values = nav["updates"][0]["values"];
