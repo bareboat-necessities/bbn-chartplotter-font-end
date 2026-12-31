@@ -379,8 +379,8 @@ void Helm::addPanel() {
           }
           case Panel::traffic: {
               title = "AIS target";
-              auto found = targets.find(selectedTarget);
-              if (found == targets.end()) {
+              auto found = traffic.records.find(selectedTarget);
+              if (found == traffic.records.end()) {
                   note = "Target expired";
                   break;
               }

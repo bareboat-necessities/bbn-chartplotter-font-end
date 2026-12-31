@@ -4,6 +4,7 @@
 #include "app/launch.hpp"
 #include "radar/display.hpp"
 #include "chart/vessel.hpp"
+#include "chart/traffic.hpp"
 #include "ui/connections/editor.hpp"
 #include <uwd/circular_gauge.hpp>
 #include <uwd/wind_instrument.hpp>
@@ -125,7 +126,7 @@ class Helm {
     gpsd::Clock::time_point clockRefresh{};
     bool needsClock() const;
     void refreshGps();
-    std::unordered_map<int32_t, std::shared_ptr<const vessel::Target>> targets;
+    TrafficLayer traffic;
     int32_t selectedTarget{};
     void showTraffic(const vessel::TrafficUpdate&);
     void inspectTraffic(uwd::Point);
