@@ -153,7 +153,7 @@ Results go to `build/captures/`. Pass an executable path and output directory
 as the first and second script arguments to override the defaults.
 
 Release jobs also launch the packaged Vulkan renderer and exercise the scope,
-overlay and split views with Mesa on Linux and SwiftShader on Windows. These
+overlay and split views with Mesa lavapipe on Linux and Windows. These
 software drivers are test dependencies. The sanitizer workflow explicitly uses
 `-DHELM_FULL_CHART=OFF` for camera-only tests.
 

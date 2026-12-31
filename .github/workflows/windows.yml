@@ -50,17 +50,19 @@ jobs:
           & ./bin/chartplotter-front-end.exe --smoke-test
           if ($LASTEXITCODE -ne 0) { throw "Packaged helm failed" }
           Remove-Item Env:SDL_VIDEODRIVER
-          # Test-only software Vulkan driver from the pinned Chrome for Testing archive.
-          # None of these files enter the release ZIP.
+          # Test-only Mesa lavapipe. Avoid SwiftShader's x64 JIT on Windows on Arm.
+          # The release archive was sealed before this step.
           $PSNativeCommandUseErrorActionPreference = $true
-          $url = 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-headless-shell-win64.zip'
-          curl.exe --retry 3 -fsSL $url -o driver.zip
-          if ((Get-FileHash driver.zip).Hash -ne '7ad3b156ffc0c19e6cb6ecb2767c00b4d97496425d1792688e1a98bed58e8ccd') {
-            throw 'Unexpected SwiftShader archive'
+          $url = 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z'
+          curl.exe --retry 3 -fsSL $url -o driver.7z
+          if ((Get-FileHash driver.7z).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') {
+            throw 'Unexpected Mesa archive'
           }
-          # Git for Windows can put GNU tar (no ZIP support) first on PATH.
-          Expand-Archive -LiteralPath driver.zip -DestinationPath driver
-          $env:VK_DRIVER_FILES = (Resolve-Path driver/chrome-headless-shell-win64/vk_swiftshader_icd.json).Path
+          7z.exe x -odriver driver.7z x64/lvp_icd.x86_64.json x64/vulkan_lvp.dll
+          $env:VK_DRIVER_FILES = (Resolve-Path driver/x64/lvp_icd.x86_64.json).Path
+          $env:VK_LOADER_DEBUG = 'error,warn,driver'
+          $env:LP_NUM_THREADS = '2'
+          $env:LP_NATIVE_VECTOR_WIDTH = '128'
           # Elevated Windows runners ignore VK_DRIVER_FILES. Register only the
           # pinned test manifest on this disposable VM during the two launches.
           $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
