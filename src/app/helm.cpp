@@ -47,7 +47,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
     : Helm(window, std::move(preference), Launch{.storage = std::move(storage)}) {}
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
-    : window(window), preference(std::move(preference)), model{.equipment = launch.equipment} {
+    : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
         for (int i = 0; i < 3; ++i)

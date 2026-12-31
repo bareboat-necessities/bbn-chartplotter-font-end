@@ -14,6 +14,24 @@ with simulated returns until a server is selected. A Vulkan driver is required.
 server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.
 
+### Startup display
+
+Use `--fullscreen` to fill the desktop at its current resolution. Use
+`--page` to open a chart layout directly. Both options apply to the helm
+for this run and take effect after setup if the wizard opens.
+
+```sh
+chartplotter-front-end --fullscreen --page gauges
+```
+
+| Option | Starting layout |
+| --- | --- |
+| `--page chart` | Chart |
+| `--page gauges` | Chart + Gauges |
+| `--page data` or `--page numeric` | Chart + Data (numeric instruments) |
+
+You can also write `--page=gauges`. Press **Esc** to return to Home.
+
 ### Boats without optional equipment
 
 Combine any of these options for one run, including with `--demo`. They leave
