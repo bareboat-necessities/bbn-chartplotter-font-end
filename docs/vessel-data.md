@@ -184,5 +184,6 @@ thirty minutes. Radar retains a separate two-second series for its existing
 time-stamped Signal K feed. A delayed sweep uses an interpolated position
 and heading when available. Supplied scanner bearings remain authoritative.
 Chart + Gauges and Chart + Data read the same apparent wind speed, and
-the numeric depth is the transducer reading in metres. Missing readings
+the numeric depth is in metres. It uses the selected transducer calibration
+and labels the reference as below keel or surface when configured. Missing readings
 display as unavailable.
