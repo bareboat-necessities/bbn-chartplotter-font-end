@@ -184,6 +184,31 @@ void failingLibrary(api::Engine &engine, const std::filesystem::path &file) {
     user.hide();
 }
 
+// Closing the helm after two splits must keep all three parts, even on a retry.
+void splitDrafts(api::Engine &engine, const std::filesystem::path &file) {
+    Skipper user{engine, {800, 480}};
+    user.show();
+    user.tap({80, 100});
+    user.tap({680, 100});
+    user.press(SDLK_RETURN);
+    for (auto x : {480, 280}) {
+        user.tap({double(x), 100});
+        user.tap("Split");
+    }
+    user.hide();
+    chart_api::testing::withBusyLibrary(file, [&] {
+        require(!user.planner.keep(), "A locked library did not prevent closing");
+    });
+    require(bool(user.planner.keep()), "Cannot retry saving the split route");
+    const auto names = engine.routing().drafts().value();
+    require(names.size() == 3, "Closing the helm lost a split or made a duplicate");
+    for (const auto &name : names) {
+        const auto part = engine.routing().draft(name).value();
+        require(part.draft.points.size() == 2, "The saved split changed");
+        require(bool(engine.routing().deleteDraft(name, part.revision)), "Cannot reset the library");
+    }
+}
+
 // A new route never joins an earlier one, which goes to the library.
 void newRoute(api::Engine &engine, Point size) {
     const auto before = engine.routing().drafts().value().size();
@@ -475,6 +500,7 @@ int main() try {
     viewerRoute(*engine);
     setupBoat(*engine);
     failingLibrary(*engine, options.storage.navigationDatabase);
+    splitDrafts(*engine, options.storage.navigationDatabase);
     for (auto size : {Point{800, 480}, Point{360, 640}, Point{320, 568}, Point{844, 390}}) {
         newRoute(*engine, size);
         newBoat(*engine, size);

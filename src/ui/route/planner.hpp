@@ -54,6 +54,7 @@ class RoutePlanner : private api::RouteOverlay {
     bool typing() const { return bool(submit); }
     double height() const { return visible && panel.valid() ? panel.north - panel.south : 0; }
     bool finish(api::Engine &);
+    api::Result<void> keep();
     void clear(api::Engine &);
     void restore(api::Engine &);
     void ownship(api::Engine &);
@@ -169,7 +170,8 @@ class RoutePlanner : private api::RouteOverlay {
     // Starts an empty route. The current one stays in the library.
     void begin();
     // Stores the current route, unless the library has it already.
-    api::Result<void> keep();
+    void queueDraft(const api::RouteDraft &);
+    void replaceTail(api::RouteDraft);
     std::vector<api::RouteDraft> unsaved; // Waiting for the library to accept them.
     std::string freeName(std::string) const;
     static std::string today(); // An automatic name that needs no translation.

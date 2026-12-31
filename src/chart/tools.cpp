@@ -179,7 +179,7 @@ bool Helm::toolInput(SDL_Event event) {
             requestMob();
             return true;
         }
-        if (canSetup && key.sym == SDLK_F6 && !t.mob.active() && !t.planner.open() && !t.packs.open()) {
+        if (canSetup && key.sym == SDLK_F6 && !chartBusy()) {
             settings = true;
             return true;
         }
@@ -232,6 +232,11 @@ bool Helm::toolInput(SDL_Event event) {
         } else if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) {
             event.button.x -= int(r.x);
             event.button.y -= int(r.y);
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+        } else if (event.type == SDL_MOUSEWHEEL) {
+            event.wheel.mouseX -= int(r.x);
+            event.wheel.mouseY -= int(r.y);
+#endif
         }
     }
     const bool navigating = gesture.button || !gesture.fingers.empty();

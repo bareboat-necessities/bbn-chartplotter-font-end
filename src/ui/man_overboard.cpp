@@ -192,10 +192,11 @@ bool ManOverboard::handle(const SDL_Event& event, Clock::time_point now, UtcTime
 }
 
 bool ManOverboard::headerInput(const widgets::PointerEvent& input, Bounds button) {
-    if (input.phase == widgets::PointerEvent::Phase::down && input.primary() && contains(button, input.position))
+    if (!press_ || !press_->header.valid()) {
+        if (input.phase != widgets::PointerEvent::Phase::down || !input.primary() || !contains(button, input.position))
+            return false;
         press_.reset(); // The emergency button takes priority over an unfinished panel gesture.
-    else if (!press_ || !press_->header.valid())
-        return false;
+    }
     return pointer(input, Clock::now(), utcNow(), button);
 }
 

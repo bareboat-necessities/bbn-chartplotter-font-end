@@ -52,8 +52,8 @@ else()
     set(CHART_API_BUILD_TESTS ${BUILD_TESTING})
 endif()
 FetchContent_Declare(chart_api
-    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/e678be91778c11a9ab007d82c1ca48eae458b2a7
-    URL_HASH SHA256=2accebedbb041b09f73f5f07bc63e574154502c3f10ca872dedf19365b2d62b8)
+    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/8ec39be0c67c678a608a608533c6cc8e5e23bdde
+    URL_HASH SHA256=b5c939553363dab1364c489a88b2bab276a5a058970e1a2b80a55e3587c8ede2)
 
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)

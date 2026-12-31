@@ -272,6 +272,19 @@ bool Helm::handle(const SDL_Event& event) {
     return true;
 }
 
+bool Helm::prepareToClose() {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools) {
+        if (auto saved = tools->planner.keep(); !saved) {
+            settings = false;
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot save route", saved.error().message.c_str(), window);
+            return false;
+        }
+    }
+#endif
+    return true;
+}
+
 bool Helm::needsClock() const {
     if (model.gps) return true;
 #ifndef CHART_API_CHART_CAMERA_ONLY

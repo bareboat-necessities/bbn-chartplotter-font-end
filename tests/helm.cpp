@@ -89,7 +89,9 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
     std::filesystem::create_directories(cache);
     CHECK(!::chart::readManOverboard(cache));
     {
-        Fixture f{window, {window, cache / "mode", storage, false}};
+        Launch launch{.storage = storage, .radar = false};
+        launch.profile.emplace();
+        Fixture f{window, {window, cache / "mode", launch}};
         f.app.startGps("off");
         f.key(SDLK_1);
         f.app.render();
@@ -114,6 +116,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.click(31, 134); // Ruler
         f.app.render();
         CHECK(!routes());
+        f.key(SDLK_F6);
+        CHECK(!f.app.settingsRequested());
         f.key(SDLK_ESCAPE);
         f.app.render();
         CHECK(routes());
@@ -129,7 +133,11 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.mouse(SDL_MOUSEBUTTONUP, 610, 24);
         f.app.render();
         CHECK(!f.app.state().mobActive);
-        f.click(750, 24);
+        // A second finger sliding away must not cancel the first MOB press.
+        f.touch(SDL_FINGERDOWN, .94f, .05f);
+        f.touch(SDL_FINGERDOWN, .94f, .05f, 2);
+        f.touch(SDL_FINGERUP, .76f, .05f, 2);
+        f.touch(SDL_FINGERUP, .94f, .05f);
         f.app.render();
         CHECK(f.app.state().page == Page::chart && f.app.state().mobActive);
         auto mark = ::chart::readManOverboard(cache);
@@ -141,6 +149,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.key(SDLK_PAUSE);
         f.app.render();
         CHECK(::chart::readManOverboard(cache) == placed);
+        CHECK(f.app.prepareToClose());
     }
     {
         Fixture f{window, {window, cache / "mode", storage, false}};
@@ -191,10 +200,10 @@ void chartStorage() {
     std::ofstream("test-profile.json") << R"({"setup":{"completed":true},"storage":{"packDirectory":"saved packs"}})";
     const auto saved = parseLaunch(std::array{"--config=test-profile.json"sv});
     CHECK(saved.storage.packDirectory == "saved packs");
+    CHECK(parseLaunch(std::array{"--skip-setup"sv}).skipSetup);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     CHECK(saved.profile && saved.profile->complete() && !saved.packsOverride);
     CHECK(parseLaunch(std::array{"--setup"sv}).setup);
-    CHECK(parseLaunch(std::array{"--skip-setup"sv}).skipSetup);
     bool rejected = false;
     try {
         parseLaunch(std::array{"--setup"sv, "--skip-setup"sv});
@@ -208,6 +217,12 @@ void chartStorage() {
                                               "--config"sv, "test-profile.json"sv, "--packs-dir=other"sv});
     CHECK(custom.demo && custom.storage.cacheDirectory == "viewer cache");
     CHECK(custom.storage.packDirectory == "other");
+    std::ofstream("test-profile.json") << R"({"setup":{"completed":true},"storage":{"packDirectory":42}})";
+    const auto malformed = parseLaunch(std::array{"--config=test-profile.json"sv});
+    CHECK(malformed.storage.packDirectory.empty());
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(!malformed.profile);
+#endif
     std::ofstream("test-profile.json") << "{";
     CHECK(parseLaunch(std::array{"--config=test-profile.json"sv}).storage.packDirectory.empty());
     std::filesystem::remove("test-profile.json");

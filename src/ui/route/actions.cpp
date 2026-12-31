@@ -169,7 +169,7 @@ std::vector<RoutePlanner::Item> RoutePlanner::items() {
             notice = tail.error().message;
             return;
         }
-        splitTail = std::move(tail).value();
+        replaceTail(std::move(tail).value());
         changed();
     };
     switch (page) {
@@ -383,7 +383,7 @@ std::vector<RoutePlanner::Item> RoutePlanner::items() {
                 notice = tail.error().message;
                 return;
             }
-            splitTail = std::move(tail).value();
+            replaceTail(std::move(tail).value());
             changed(editor.apply(copy.draft()));
         });
         break;

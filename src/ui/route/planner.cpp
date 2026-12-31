@@ -319,15 +319,20 @@ std::string RoutePlanner::freeName(std::string name) const {
     auto taken = engine->routing().drafts();
     return taken ? unusedName(std::move(name), taken.value()) : name;
 }
-api::Result<void> RoutePlanner::keep() {
-    const auto add = [&](const api::RouteDraft &draft) {
-        if (draft.points.size() > 1 && std::ranges::find(unsaved, draft) == unsaved.end())
-            unsaved.push_back(draft);
-    };
+void RoutePlanner::queueDraft(const api::RouteDraft &draft) {
+    if (draft.points.size() > 1 && std::ranges::find(unsaved, draft) == unsaved.end())
+        unsaved.push_back(draft);
+}
+void RoutePlanner::replaceTail(api::RouteDraft tail) {
     if (splitTail)
-        add(*std::exchange(splitTail, {}));
+        queueDraft(*splitTail);
+    splitTail = std::move(tail);
+}
+api::Result<void> RoutePlanner::keep() {
+    if (splitTail)
+        queueDraft(*std::exchange(splitTail, {}));
     if (editor.draft() != savedCopy)
-        add(editor.draft());
+        queueDraft(editor.draft());
     // What the library refuses now is tried again with the next route.
     while (!unsaved.empty()) {
         // A copy, so that a saved route changes only when Save says so.
@@ -736,6 +741,11 @@ bool RoutePlanner::review(api::Engine &e, bool save) {
         auto status = e.routing().saveRoute("viewer", result->candidates[selected]);
         notice = status ? tr("Saved") : status.error().message;
     } else if (proposal) {
+        // A pending check belongs to the candidate we are leaving.
+        if (expiry)
+            expiry->cancel();
+        expiry.reset();
+        refresh = {};
         selected = (selected + 1) % result->candidates.size();
         draw(e, {});
     }

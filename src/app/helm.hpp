@@ -64,6 +64,7 @@ class Helm {
          bool radarEnabled = true);
     Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch);
     bool settingsRequested() const { return settings; }
+    bool prepareToClose();
     ~Helm();
     void startGps(std::string endpoint);
     void receive(gpsd::Report report);

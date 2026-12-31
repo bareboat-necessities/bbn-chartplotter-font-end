@@ -67,8 +67,8 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         else if (key == "--config") profile = path();
 #ifndef CHART_API_CHART_CAMERA_ONLY
         else if (input == "--setup") launch.setup = true;
-        else if (input == "--skip-setup") launch.skipSetup = true;
 #endif
+        else if (input == "--skip-setup") launch.skipSetup = true;
         else if (input == "--no-radar") launch.radar = false;
         else if (input == "--demo") launch.demo = true;
         else if (input == "--smoke-test") launch.smoke = true;
@@ -83,9 +83,10 @@ Launch parseLaunch(std::span<const std::string_view> args) {
             launch.storage.packDirectory = savedPacks(profile.empty() ? viewerProfile() : profile);
 #else
         namespace setup = chart_api::chart::setup;
-        launch.profile = setup::Profile::read(profile.empty() ? setup::defaultFile() : profile);
-        if (launch.profile->complete() && !launch.packsOverride)
-            launch.storage.packDirectory = setup::path(launch.profile->data.at("storage").value("packDirectory", ""));
+        auto loaded = setup::Profile::read(profile.empty() ? setup::defaultFile() : profile);
+        if (loaded.complete() && !launch.packsOverride)
+            launch.storage.packDirectory = setup::path(loaded.data.at("storage").value("packDirectory", ""));
+        launch.profile = std::move(loaded);
 #endif
     } catch (const std::exception& e) {
         if (launch.setup) throw;

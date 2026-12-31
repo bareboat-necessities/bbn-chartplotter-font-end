@@ -65,8 +65,9 @@ int run(const helm::Launch& launch) {
         const int timeout = app.timeout();
         if (SDL_WaitEventTimeout(&event, timeout)) {
             do {
-                if (!app.handle(event)) return 0;
-                if (app.settingsRequested()) return reopenSettings;
+                const bool running = app.handle(event);
+                if ((!running || app.settingsRequested()) && app.prepareToClose())
+                    return running ? reopenSettings : 0;
             } while (SDL_PollEvent(&event));
         } else if (timeout < 0) {
             throw std::runtime_error(SDL_GetError());
@@ -101,6 +102,8 @@ int main(int argc, char** argv) try {
             launch.storage.packDirectory = setup::path(profile.data.at("storage").value("packDirectory", ""));
         const int result = run(launch);
         if (result != reopenSettings) return result;
+        // The chart manager can record agreement to NOAA terms while the helm is running.
+        profile = setup::Profile::read(profile.file);
         step = profile.complete() ? setup::settingsPage : setup::startPage;
     }
 #endif
