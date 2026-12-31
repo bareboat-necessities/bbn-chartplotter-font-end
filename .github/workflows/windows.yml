@@ -58,12 +58,29 @@ jobs:
           if ((Get-FileHash driver.zip).Hash -ne '7ad3b156ffc0c19e6cb6ecb2767c00b4d97496425d1792688e1a98bed58e8ccd') {
             throw 'Unexpected SwiftShader archive'
           }
-          tar -xf driver.zip chrome-headless-shell-win64/vk_swiftshader_icd.json chrome-headless-shell-win64/vk_swiftshader.dll
-          $env:VK_DRIVER_FILES = (Resolve-Path chrome-headless-shell-win64/vk_swiftshader_icd.json).Path
-          & ./bin/chartplotter-front-end.exe --vulkan-smoke-test
-          Copy-Item $layout bin
-          New-Item -ItemType Directory captures | Out-Null
-          & ./bin/radar-layout.exe captures
+          # Git for Windows can put GNU tar (no ZIP support) first on PATH.
+          Expand-Archive -LiteralPath driver.zip -DestinationPath driver
+          $env:VK_DRIVER_FILES = (Resolve-Path driver/chrome-headless-shell-win64/vk_swiftshader_icd.json).Path
+          # Elevated Windows runners ignore VK_DRIVER_FILES. Register only the
+          # pinned test manifest on this disposable VM during the two launches.
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+          $drivers = $null
+          try {
+            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+              $drivers = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Khronos\Vulkan\Drivers')
+              $drivers.SetValue($env:VK_DRIVER_FILES, 0, [Microsoft.Win32.RegistryValueKind]::DWord)
+            }
+            & ./bin/chartplotter-front-end.exe --vulkan-smoke-test
+            Copy-Item $layout bin
+            New-Item -ItemType Directory captures | Out-Null
+            & ./bin/radar-layout.exe captures
+          } finally {
+            if ($null -ne $drivers) {
+              $drivers.DeleteValue($env:VK_DRIVER_FILES, $false)
+              $drivers.Dispose()
+            }
+          }
           foreach ($view in 'radar-ppi','radar-overlay','radar-split') {
             if (!(Get-Item "captures/$view.png").Length) { throw "Missing $view capture" }
           }
