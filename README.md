@@ -88,6 +88,12 @@ To open a specific chart, set `BBN_CHART_FILE` to its local path. This skips
 the viewer's startup view. Until a fix arrives the camera starts at the demo
 location, so you may need to zoom out and pan to the chart.
 
+### Voyage recording and playback
+
+Use `--record voyage.jsonl` with a new filename. Review it offline with
+`--replay voyage.jsonl` and open **Settings → Voyage replay** for playback
+controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-and-replay).
+
 ### GPSD
 
 [Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Connections and sources**.

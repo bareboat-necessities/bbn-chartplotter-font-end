@@ -7,14 +7,21 @@
 using namespace helm::vessel;
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
-#define CHECK(x) do { if (!(x)) throw std::runtime_error(#x); } while(false)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) throw std::runtime_error(#x);                                                              \
+    } while (false)
 
 int main() try {
-    auto dir = fs::temp_directory_path() / ("voyage-" + std::to_string(Clock::now().time_since_epoch().count()));
+    auto dir =
+        fs::temp_directory_path() / ("voyage-" + std::to_string(Clock::now().time_since_epoch().count()));
     CHECK(fs::create_directory(dir));
     struct Cleanup {
         fs::path dir;
-        ~Cleanup() { std::error_code ec; fs::remove_all(dir, ec); }
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(dir, ec);
+        }
     } cleanup{dir};
     auto file = dir / "test.jsonl";
     Model model;
@@ -27,56 +34,58 @@ int main() try {
         auto& target = table.touch(123456789, micros(t));
         target.latitude_deg.set(42, micros(t));
         target.longitude_deg.set(8, micros(t));
-        table.notify(ship_data_model::AisEvent::Updated,123456789,micros(t));
-        box->publish(model,t);
-        CHECK(writer.append(*box,t));
-        t.monotonic += 2s; t.utc += 2s;
+        table.notify(ship_data_model::AisEvent::Updated, 123456789, micros(t));
+        box->publish(model, t);
+        CHECK(writer.append(*box, t));
+        t.monotonic += 2s;
+        t.utc += 2s;
         model.disconnect(t);
-        table.notify(ship_data_model::AisEvent::Expired,123456789,micros(t));
-        box->publish(model,t);
-        CHECK(writer.append(*box,t));
+        table.notify(ship_data_model::AisEvent::Expired, 123456789, micros(t));
+        box->publish(model, t);
+        CHECK(writer.append(*box, t));
     }
     Service service;
-    service.start({.mode=Mode::replay,.endpoint="127.0.0.1:1",.replay=file,.paused=true});
+    service.start({.mode = Mode::replay, .endpoint = "127.0.0.1:1", .replay = file, .paused = true});
     auto reader = service.subscribe();
     auto wait = [&](auto expected) {
-        auto end=Clock::now()+3s;
+        auto end = Clock::now() + 3s;
         do {
-            if (auto u=reader.take(); u && u->snapshot->status==expected) return *u;
+            if (auto u = reader.take(); u && u->snapshot->status == expected) return *u;
             std::this_thread::sleep_for(5ms);
-        } while(Clock::now()<end);
+        } while (Clock::now() < end);
         throw std::runtime_error("Timed out in replay");
     };
-    auto first=wait(Status::valid);
-    CHECK(first.snapshot->mode==Mode::replay && first.snapshot->value(Q::Position)==48);
-    CHECK(first.snapshot->device=="fixture" && first.snapshot->data[Q::Position].source==gpsSource);
-    CHECK(first.traffic.changes.size()==1 && first.traffic.changes.front().mmsi==123456789);
+    auto first = wait(Status::valid);
+    CHECK(first.snapshot->mode == Mode::replay && first.snapshot->value(Q::Position) == 48);
+    CHECK(first.snapshot->device == "fixture" && first.snapshot->data[Q::Position].source == gpsSource);
+    CHECK(first.traffic.changes.size() == 1 && first.traffic.changes.front().mmsi == 123456789);
     CHECK(service.playback().paused);
     service.seek(2s);
-    auto end=wait(Status::disconnected);
+    auto end = wait(Status::disconnected);
     CHECK(!end.snapshot->value(Q::Position) && end.traffic.reset && end.traffic.changes.empty());
-    CHECK(!reader.sample(Q::Position,t.utc-2s));
+    CHECK(!reader.sample(Q::Position, t.utc - 2s));
     service.seek(0ms);
-    auto start=wait(Status::valid);
-    CHECK(start.traffic.reset && start.traffic.changes.size()==1);
+    auto start = wait(Status::valid);
+    CHECK(start.traffic.reset && start.traffic.changes.size() == 1);
     CHECK(!service.speed(0) && !service.speed(128) && service.speed(16));
     service.pause(false);
     CHECK(!wait(Status::disconnected).events.empty());
-    service.start({.endpoint="off"});
+    service.start({.endpoint = "off"});
     CHECK(!reader.take() && !service.snapshot()->value(Q::Position));
-    service.start({.mode=Mode::demo,.record=dir/"demo",.limitBytes=8});
+    service.start({.mode = Mode::demo, .record = dir / "demo", .limitBytes = 8});
     service.stop();
-    CHECK(fs::file_size(dir/"demo")<=8);
-    auto size=fs::file_size(file);
-    service.start({.mode=Mode::demo,.record=file});
+    CHECK(fs::file_size(dir / "demo") <= 8);
+    auto size = fs::file_size(file);
+    service.start({.mode = Mode::demo, .record = file});
     service.stop();
-    CHECK(fs::file_size(file)==size);
-    std::ofstream(dir/"bad") << "[1,-1]\\n";
-    service.start({.mode=Mode::replay,.replay=dir/"bad"});
-    for(int i=0;i<100 && !service.playback().error;++i) std::this_thread::sleep_for(10ms);
+    CHECK(fs::file_size(file) == size);
+    std::ofstream(dir / "bad") << "[1,-1]\\n";
+    service.start({.mode = Mode::replay, .replay = dir / "bad"});
+    for (int i = 0; i < 100 && !service.playback().error; ++i)
+        std::this_thread::sleep_for(10ms);
     CHECK(service.playback().error && !service.snapshot()->value(Q::Position));
     return 0;
-} catch(const std::exception& e) {
+} catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;
     return 1;
 }

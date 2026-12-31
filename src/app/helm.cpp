@@ -92,7 +92,8 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     if (vulkan) tools = std::make_unique<Tools>(*engine, profile);
     canSetup = tools && profile;
 #endif
-    vesselData.start({.mode = vessel::Mode::demo});
+    recording = launch.record;
+    vesselData.start({.mode = vessel::Mode::demo, .record = launch.demo ? recording : std::filesystem::path{} });
     const auto demo = vesselData.snapshot();
     using vessel::Q;
     const auto& position = demo->data[Q::Position];
@@ -104,6 +105,18 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     initial = view();
     initial.metersPerPixel = initialScale;
     reset();
+    if (!launch.replay.empty()) {
+        model.replay = true;
+        receive({});
+        awaitingFirstFix = true;
+        vesselData.start({.mode = vessel::Mode::replay, .replay = launch.replay}, [] {
+            SDL_Event event{};
+            event.type = SDL_USEREVENT;
+            SDL_PushEvent(&event);
+        });
+        readings = vesselData.subscribe();
+        refreshGps();
+    }
     rebuild();
 }
 
@@ -378,7 +391,7 @@ int Helm::timeout() const {
     };
     if (model.page == Page::radar) limit(scope->nextTick);
     if (needsClock()) limit(clockRefresh);
-    if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
+    if (!model.replay && model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
         if (auto delay = tools->wait()) limit(radar::Clock::now() + *delay);

@@ -43,6 +43,7 @@ Theme palette(Mode mode) {
 
 namespace {
 const char* gpsLabel(const State& model) {
+    if (model.replay) return model.position() ? "Voyage replay" : "Replay · no fix";
     if (!model.gps) return "Simulated data";
     switch (model.gps->status) {
     case gpsd::Status::searching: return "Searching for GPSD";
@@ -247,7 +248,9 @@ void Helm::addHeader() {
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
           const bool live = model.gps && model.position();
           p.disc({b.x + 8 * s, y}, 4 * s, live ? t.green : t.amber);
-          p.text(!model.gps ? "DEMO" : live ? "GPS" : "NO FIX",
+          const auto status = vesselData.playback();
+          p.text(model.replay ? (status.error ? "ERROR" : "REPLAY") :
+                 status.error ? "REC ERR" : status.recording ? "REC" : !model.gps ? "DEMO" : live ? "GPS" : "NO FIX",
                  {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
           if (!compact) {
               char clock[16] = "--:--";
@@ -363,6 +366,17 @@ void Helm::addPanel() {
           case Panel::settings:
               title = "Settings";
               break;
+          case Panel::playback: {
+              auto playback = vesselData.playback();
+              title = "Voyage replay";
+              char label[96];
+              std::snprintf(label, sizeof label, "%.1f s   ·   %g×   ·   %s",
+                            playback.position.count() / 1e6, playback.speed,
+                            playback.error ? "Read error" : playback.ended ? "End" :
+                            playback.paused ? "Paused" : "Playing");
+              note = label;
+              break;
+          }
           case Panel::traffic: {
               title = "AIS target";
               auto found = targets.find(selectedTarget);
@@ -392,7 +406,7 @@ void Helm::addPanel() {
               note = "Simulated shutdown complete";
               break;
           case Panel::mob:
-              title = model.gps ? "MAN OVERBOARD" : "DEMO  ·  MAN OVERBOARD";
+              title = model.replay ? "REPLAY  ·  MAN OVERBOARD" : model.gps ? "MAN OVERBOARD" : "DEMO  ·  MAN OVERBOARD";
               note = model.mark ? "Position marked  ·  No alert sent" : "No current GPS fix  ·  No alert sent";
               value = model.mark ? positionText(*model.mark) : "No position recorded";
               break;
@@ -430,7 +444,8 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
     } else if (panel == Panel::settings) {
-        button({full.x, y - 69, full.width, 46}, "Connections and sources", [this] { open(Panel::connections); });
+        button({full.x, y - 69, full.width, 46}, model.replay ? "Voyage replay" : "Connections and sources",
+               [this] { open(model.replay ? Panel::playback : Panel::connections); });
         const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
         Rect toggleBox{full.x, y - 15, full.width, 50};
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -449,6 +464,24 @@ void Helm::addPanel() {
         };
         button(left, "Display Mode", [this] { open(Panel::modes); });
         button(right, "Done", close);
+    } else if (panel == Panel::playback) {
+        using namespace std::chrono_literals;
+        auto status = vesselData.playback();
+        auto& pause = button({left.x, y - 15, left.width, 50}, status.paused ? "Resume" : "Pause", {});
+        pause.on_tap = [this, &pause] {
+            bool paused = !vesselData.playback().paused;
+            vesselData.pause(paused);
+            pause.set_text(paused ? "Resume" : "Pause");
+        };
+        button({right.x, y - 15, right.width, 50}, "Speed", [this] {
+            auto speed = vesselData.playback().speed;
+            vesselData.speed(speed >= 16 ? .25 : speed * 2);
+            ui.invalidate();
+        });
+        auto third = (full.width - 12) / 3;
+        button({full.x, full.y, third, 50}, "-30 s", [this] { vesselData.seek(vesselData.playback().position - 30s); });
+        button({full.x + third + 6, full.y, third, 50}, "+30 s", [this] { vesselData.seek(vesselData.playback().position + 30s); });
+        button({full.right() - third, full.y, third, 50}, "Done", close);
     } else if (panel == Panel::traffic) {
         button(full, "Close", close);
     } else if (panel == Panel::power) {

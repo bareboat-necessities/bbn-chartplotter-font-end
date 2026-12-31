@@ -3,6 +3,7 @@
 #include "traffic.hpp"
 #include <chrono>
 #include <functional>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,7 +18,7 @@ using Q = signalk_mini::Quantity;
 using Event = signalk_mini::NavigationEvent;
 inline constexpr auto lifetime = std::chrono::seconds(5);
 enum class Status { searching, noFix, valid, stale, disconnected, ambiguous, disabled };
-enum class Mode { live, demo };
+enum class Mode { live, demo, replay };
 struct Time {
     Clock::time_point monotonic;
     Utc::time_point utc;
@@ -47,6 +48,14 @@ struct Options {
     std::string signalk; // optional discovery URL
     std::chrono::milliseconds recovery{};
     std::function<Time()> clock = Time::now;
+    std::filesystem::path record, replay;
+    uint64_t limitBytes = 64ull << 20;
+    bool paused{};
+};
+struct Playback {
+    std::chrono::microseconds position{};
+    double speed = 1;
+    bool paused{}, ended{}, error{}, recording{};
 };
 struct Snapshot {
     Mode mode = Mode::live;
@@ -78,7 +87,7 @@ struct Sample {
 class Subscription {
     friend class Service;
     std::weak_ptr<Mailbox> mailbox;
-    std::uint64_t generation{}, cursor{}, trafficCursor{};
+    std::uint64_t generation{}, cursor{}, trafficCursor{}, epoch{};
 
   public:
     std::optional<Update> take();
@@ -104,5 +113,9 @@ class Service {
     void stop();
     std::shared_ptr<const Snapshot> snapshot() const;
     Subscription subscribe() const;
+    Playback playback() const;
+    void pause(bool);
+    bool speed(double);
+    void seek(std::chrono::microseconds);
 };
 } // namespace helm::vessel

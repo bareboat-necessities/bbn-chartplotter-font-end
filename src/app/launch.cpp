@@ -66,6 +66,8 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         };
         if (key == "--cache-dir") launch.storage.cacheDirectory = path();
         else if (key == "--packs-dir") launch.storage.packDirectory = path();
+        else if (key == "--record") launch.record = path();
+        else if (key == "--replay") launch.replay = path();
         else if (key == "--config") profile = path();
         else if (input == "--fullscreen") launch.fullscreen = true;
         else if (key == "--page") {
@@ -94,6 +96,11 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         else throw std::invalid_argument("Unknown option: " + std::string(input));
     }
     if (launch.skipSetup && launch.setup) throw std::invalid_argument("Choose --setup or --skip-setup");
+    if (!launch.replay.empty()) {
+        if (launch.demo || !launch.record.empty())
+            throw std::invalid_argument("--replay cannot be combined with --demo or --record");
+        equipment.radar = equipment.autopilot = false;
+    }
     launch.packsOverride = !launch.storage.packDirectory.empty();
     try {
 #ifdef CHART_API_CHART_CAMERA_ONLY

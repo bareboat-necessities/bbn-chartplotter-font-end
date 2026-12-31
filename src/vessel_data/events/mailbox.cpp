@@ -2,6 +2,13 @@
 #include <utility>
 
 namespace helm::vessel {
+void Mailbox::event(const Event& item) {
+    events[(item.sequence - 1) % events.size()] = item;
+    if (item.kind == signalk_mini::NavigationEventKind::Loss ||
+        item.kind == signalk_mini::NavigationEventKind::Expired)
+        history[signalk_mini::index_of(item.quantity)].interrupt();
+}
+
 bool Mailbox::publish(Model& model, Time time) {
     auto next = model.snapshot(time);
     model.traffic.tick(model.store, next.data.now_us);
@@ -17,15 +24,15 @@ bool Mailbox::publish(Model& model, Time time) {
         if (i == signalk_mini::quantity_count) return false;
     }
     traffic.flush(model.traffic, model.store.model().ais.targets);
-    auto missed = model.selection.events_since(cursor, [&](const Event& event) {
-        events[(event.sequence - 1) % events.size()] = event;
-        if (event.kind == signalk_mini::NavigationEventKind::Loss ||
-            event.kind == signalk_mini::NavigationEventKind::Expired)
-            history[signalk_mini::index_of(event.quantity)].interrupt();
-    });
+    auto missed = model.selection.events_since(cursor, [&](const Event& item) { event(item); });
     if (missed)
         for (auto& series : history)
             series.interrupt();
+    return commit(std::move(next), time);
+}
+
+// Caller owns the mailbox lock.
+bool Mailbox::commit(Snapshot next, Time time) {
     using namespace std::chrono;
     for (size_t i = 0; i < history.size(); ++i) {
         auto q = static_cast<Q>(i);
@@ -66,7 +73,12 @@ std::optional<Update> Subscription::take() {
     generation = box->generation;
     box->pending = false;
     Update result{box->current};
-    result.traffic = box->traffic.since(trafficCursor);
+    if (epoch != box->epoch) {
+        epoch = box->epoch;
+        cursor = trafficCursor = 0;
+        result.traffic.reset = true;
+    }
+    result.traffic = box->traffic.since(trafficCursor, result.traffic.reset);
     if (box->cursor - cursor > box->events.size()) {
         result.missed = box->cursor - cursor - box->events.size();
         cursor += result.missed;

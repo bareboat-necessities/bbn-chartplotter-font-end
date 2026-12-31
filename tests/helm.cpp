@@ -184,6 +184,9 @@ void startupOptions(SDL_Window* window) {
     using namespace std::literals;
     const auto defaults = parseLaunch({});
     CHECK(!defaults.fullscreen && defaults.page == Page::home);
+    const auto replay = parseLaunch(std::array{"--replay=test.jsonl"sv});
+    CHECK(!replay.equipment.radar && !replay.equipment.autopilot && replay.replay == "test.jsonl");
+    CHECK(parseLaunch(std::array{"--record"sv, "test.jsonl"sv}).record == "test.jsonl");
     CHECK(parseLaunch(std::array{"--fullscreen"sv}).page == Page::home);
     CHECK(parseLaunch(std::array{"--page=numeric"sv}).page == Page::data);
 
@@ -210,6 +213,38 @@ void startupOptions(SDL_Window* window) {
         }
         CHECK(rejected);
     }
+}
+
+void voyage(SDL_Window* window) {
+    using namespace std::literals;
+    auto file = "test-voyage.jsonl";
+    std::filesystem::remove(file);
+    {
+        auto launch = parseLaunch(std::array{"--demo"sv, "--record=test-voyage.jsonl"sv});
+        Fixture f{window, {window, "test-mode", launch}};
+        CHECK(f.app.render());
+    }
+    auto launch = parseLaunch(std::array{"--replay=test-voyage.jsonl"sv});
+    Fixture f{window, {window, "test-mode", launch}};
+    const auto& state = f.app.state();
+    for (int i = 0; i < 200 && !state.position(); ++i) {
+        SDL_Delay(5);
+        f.app.render();
+    }
+    CHECK(state.replay && state.gps && state.position() && state.speed() == 6.4);
+    f.click(470,360);
+    CHECK(state.panel == Panel::settings);
+    f.click(400,200);
+    CHECK(state.panel == Panel::playback);
+    f.click(300,250);
+    f.click(500,250);
+    f.app.render();
+    if (std::getenv("BBN_CAPTURE_CONNECTIONS"))
+        CHECK(SDL_SaveBMP(SDL_GetWindowSurface(window), "voyage.bmp") == 0);
+    f.click(280,320);
+    f.click(300,250);
+    f.click(520,320);
+    CHECK(state.panel == Panel::none);
 }
 
 void noRadar(SDL_Window* window) {
@@ -777,6 +812,8 @@ int main(int argc, char** argv) try {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     cachedStartup(window.get());
 #endif
+    voyage(window.get());
+    std::filesystem::remove("test-voyage.jsonl");
     connectionSettings(window.get());
     std::ofstream("test-mode") << "invalid";
     {

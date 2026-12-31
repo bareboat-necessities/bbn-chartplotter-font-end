@@ -76,7 +76,7 @@ void Helm::Tools::tick(const State& model) {
     const auto now = gpsd::Clock::now();
     auto& state = vessel.state;
     if (auto point = model.position()) {
-        vessel.received = model.gps ? model.gps->expires - gpsd::lifetime : now;
+        vessel.received = model.gps && !model.replay ? model.gps->expires - gpsd::lifetime : now;
         vessel.staleAfter = gpsd::lifetime;
         state.position = ::chart::navigation::Position{point->latitude, point->longitude};
         state.valid = true;
