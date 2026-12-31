@@ -23,7 +23,7 @@ if(NOT WIN32)
 endif()
 FetchContent_MakeAvailable(ArduinoJson signalk_mini)
 
-add_library(VesselDataService STATIC config/preferences.cpp service.cpp events/mailbox.cpp simulation/demo.cpp
+add_library(VesselDataService STATIC diagnostics/probe.cpp config/preferences.cpp service.cpp events/mailbox.cpp simulation/demo.cpp
     connections/gpsd/input.cpp connections/gpsd/watch.cpp connections/registry.cpp)
 if(WIN32)
     # Conda provides libevent headers and libraries without the vcpkg CMake config.

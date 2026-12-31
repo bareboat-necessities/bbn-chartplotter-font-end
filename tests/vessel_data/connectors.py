@@ -75,5 +75,7 @@ with contextlib.ExitStack() as stack:
     if device:
         os.write(master,line("HCHDG,091.5,,,003.0,W"))
         check()
+    with gps.accept()[0] as probe:
+        probe.sendall(line("GPRMC,123522,A,4600.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))
     if app.wait(timeout=3):
         raise RuntimeError("Connector shutdown failed")

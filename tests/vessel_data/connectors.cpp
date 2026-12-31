@@ -46,6 +46,12 @@ int main(int argc, char** argv) try {
             return s.value(Q::HeadingMagneticDeg) == 91.5 && s.value(Q::MagneticVariationDeg) == -3 &&
                    s.data[Q::HeadingMagneticDeg].source == 13;
         });
+    CHECK(service.test(options.inputs.front()));
+    auto deadline = Clock::now() + 3s;
+    while (service.probe().state == ProbeState::testing && Clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+    CHECK(service.probe().state == ProbeState::received && service.probe().bytes > 0);
+    CHECK(service.snapshot()->value(Q::Position) == 49);
     auto start = Clock::now();
     service.stop();
     CHECK(Clock::now() - start < 1s);

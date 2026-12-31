@@ -32,8 +32,8 @@ bool Preferences::valid() const {
     for (const auto& entry : inputs) {
         const auto& c = entry.input;
         if (c.id < 11 || c.id >= 200 || used[c.id] || c.address.empty() || !text(c.address, 256) ||
-            c.priority < 0 || c.priority > 1000 || int(c.protocol) < 0 || int(c.protocol) > 2 ||
-            int(c.transport) < 0 || int(c.transport) > 2)
+            c.depthOffsetCm < -1000 || c.depthOffsetCm > 1000 || c.priority < 0 || c.priority > 1000 ||
+            int(c.protocol) < 0 || int(c.protocol) > 2 || int(c.transport) < 0 || int(c.transport) > 2)
             return false;
         used[c.id] = true;
         if (c.transport == Transport::serial) {
@@ -87,6 +87,7 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
                 integer(v, "portOrBaud", 1, 921600),
                 integer(v, "priority", 0, 1000),
                 v.at("independentMotion").get<bool>()};
+        if (v.contains("depthOffsetCm")) c.depthOffsetCm = integer(v, "depthOffsetCm", -1000, 1000);
         p.inputs.push_back({std::move(c), v.at("enabled").get<bool>()});
     }
     if (!p.valid()) return {};
@@ -106,6 +107,7 @@ bool Preferences::save(const fs::path& path) const try {
                          {"address", c.address},
                          {"portOrBaud", c.portOrBaud},
                          {"priority", c.priority},
+                         {"depthOffsetCm", c.depthOffsetCm},
                          {"independentMotion", c.independentMotion},
                          {"enabled", e.enabled}});
     }

@@ -1,6 +1,7 @@
 #pragma once
 #include "vessel_data/core/model.hpp"
 #include <mutex>
+#include <condition_variable>
 
 namespace helm::vessel {
 // Only the owner writes. Each consumer independently drains discrete Mini events
@@ -10,6 +11,10 @@ struct Mailbox {
     std::shared_ptr<const Snapshot> current;
     std::uint64_t generation{}, cursor{};
     std::array<Event, Selection::EventLimit> events{};
+    std::condition_variable_any testRequested;
+    uint64_t probeSequence{};
+    std::optional<Input> request;
+    ProbeResult probe;
     bool pending{};
     bool publish(Model&, Time);
 };
