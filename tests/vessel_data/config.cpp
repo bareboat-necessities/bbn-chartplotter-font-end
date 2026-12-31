@@ -12,7 +12,12 @@ int main() {
     Preferences config;
     config.device = "/dev/ttyACM0";
     config.inputs.push_back({{11, Protocol::ubx, Transport::tcp, "127.0.0.1", 4950, 75}, true});
-    config.inputs.push_back({{12, Protocol::nmea0183, Transport::serial, "/dev/ttyUSB0", 4800}, false});
+#ifdef _WIN32
+    constexpr auto device = "COM7";
+#else
+    constexpr auto device = "/dev/ttyUSB0";
+#endif
+    config.inputs.push_back({{12, Protocol::nmea0183, Transport::serial, device, 4800}, false});
     CHECK(config.save(file));
     auto saved = Preferences::load(file);
     CHECK(saved && saved->device == config.device && saved->inputs.size() == 2);
