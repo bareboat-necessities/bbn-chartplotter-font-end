@@ -50,48 +50,14 @@ jobs:
           & ./bin/chartplotter-front-end.exe --smoke-test
           if ($LASTEXITCODE -ne 0) { throw "Packaged helm failed" }
           Remove-Item Env:SDL_VIDEODRIVER
-          # Test-only Mesa lavapipe. Avoid SwiftShader's x64 JIT on Windows on Arm.
-          # The release archive was sealed before this step.
-          $PSNativeCommandUseErrorActionPreference = $true
-          $url = 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z'
-          curl.exe --retry 3 -fsSL $url -o driver.7z
-          if ((Get-FileHash driver.7z).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') {
-            throw 'Unexpected Mesa archive'
-          }
-          7z.exe x -odriver driver.7z x64/lvp_icd.x86_64.json x64/vulkan_lvp.dll
-          $env:VK_DRIVER_FILES = (Resolve-Path driver/x64/lvp_icd.x86_64.json).Path
-          $env:VK_LOADER_DEBUG = 'error,warn,driver'
-          $env:LP_NUM_THREADS = '2'
-          $env:LP_NATIVE_VECTOR_WIDTH = '128'
-          # Elevated Windows runners ignore VK_DRIVER_FILES. Register only the
-          # pinned test manifest on this disposable VM during the two launches.
-          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-          $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-          $drivers = $null
           try {
-            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-              $drivers = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\Khronos\Vulkan\Drivers')
-              $drivers.SetValue($env:VK_DRIVER_FILES, 0, [Microsoft.Win32.RegistryValueKind]::DWord)
-            }
-            & ./bin/chartplotter-front-end.exe --vulkan-smoke-test
-            Copy-Item $layout bin
-            New-Item -ItemType Directory captures | Out-Null
-            & ./bin/radar-layout.exe captures
+            & "$env:GITHUB_WORKSPACE/tools/test-windows-vulkan.ps1" $layout.Path '${{ matrix.platform }}'
           } catch {
-            # Include the faulting module if the native process exited
-            # before it could report a renderer error.
+            Start-Sleep -Seconds 3
             Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
               Where-Object { $_.Message -match 'chartplotter-front-end.exe|radar-layout.exe' } |
               Select-Object -First 2 -ExpandProperty Message
             throw
-          } finally {
-            if ($null -ne $drivers) {
-              $drivers.DeleteValue($env:VK_DRIVER_FILES, $false)
-              $drivers.Dispose()
-            }
-          }
-          foreach ($view in 'radar-ppi','radar-overlay','radar-split') {
-            if (!(Get-Item "captures/$view.png").Length) { throw "Missing $view capture" }
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
