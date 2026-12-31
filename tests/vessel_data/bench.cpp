@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <cstdlib>
 #include <iostream>
 #include <sys/resource.h>
 #include <thread>
@@ -36,6 +37,12 @@ int main() {
             SDL_Event event;
             while (SDL_PollEvent(&event))
                 app.handle(event);
+            if (std::getenv("BENCH_PAN") && i % 6 == 0) {
+                event = {};
+                event.type = SDL_KEYDOWN;
+                event.key.keysym.sym = (i % 12 == 0) ? SDLK_LEFT : SDLK_RIGHT;
+                app.handle(event);
+            }
             bool rendered = app.render();
             auto end = Clock::now();
             if (rendered) frames.push_back(duration<double, std::milli>(end - begin).count());

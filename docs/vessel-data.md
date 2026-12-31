@@ -256,3 +256,35 @@ bytes, credentials and connection profiles are excluded.
   only for a deletion, otherwise MMSI, name, remote and stale flags,
   dynamic and static ticks, optional speed, course and heading, and
   optionally a latitude, longitude and tick tuple.
+
+## Measuring the helm
+
+On Linux, configure a Release camera-only build and build the optional
+`vessel-bench` target. Run `python3 tests/vessel_data/bench.py build/vessel-bench`.
+It launches SDL with the dummy driver, 800×480 Chart + Data and an
+unavailable GPSD endpoint. For a baseline, build the same bench.cpp against
+the earlier helm without the MEASURE_SNAPSHOT definition. Pass both binary
+paths to the script. The driver polls 300 times at a 16 ms interval. The
+second scenario alternates pan gestures every sixth poll and sends 45
+bursts of 128 AIS reports across 4,096 MMSIs on loopback UDP.
+
+A single run on a shared Trixie amd64 host produced the following values.
+CPU is process time divided by wall time, relative to one core. Memory is
+peak RSS. Render times cover event handling through SDL presentation for
+frames actually drawn. The baseline lacks an AIS receiver, so it handles
+only the pan gestures and GPSD retry. These results describe the software
+test harness. They cannot predict Pi or Vulkan performance.
+
+| Scenario | CPU | Peak KiB | Frames | Median ms | P95 ms |
+|---|---:|---:|---:|---:|---:|
+| d51ff8a, idle | 3.7% | 15,568 | 2 | — | — |
+| Integrated, idle | 4.2% | 16,356 | 1 | — | — |
+| d51ff8a, pan and UDP sender | 38.8% | 15,692 | 51 | 27.6 | 145.7 |
+| Integrated, pan and AIS | 74.0% | 23,352 | 88 | 31.4 | 94.5 |
+
+For the 45 changed frames in the AIS run, median capture-to-presentation
+latency was 42.2 ms, P95 132.7 ms. The original helm had no corresponding
+snapshot API. The software renderer draws a synthetic chart. Managed
+overlays are exercised through the engine facade, with separate Vulkan
+checks in the release workflow. Compare repeated runs on target hardware
+before using these observations as a performance budget.

@@ -34,7 +34,7 @@ def run(binary, count):
         Path(folder, "measure.connections.json").write_text(json.dumps(config))
         lines = [sentence(220000000 + i) for i in range(count)]
         with subprocess.Popen([str(Path(binary).resolve())], cwd=folder, stdout=subprocess.PIPE,
-                              env=dict(os.environ, SDL_VIDEODRIVER="dummy"), text=True) as app:
+                              env=dict(os.environ, SDL_VIDEODRIVER="dummy", **({"BENCH_PAN": "1"} if count else {})), text=True) as app:
             if app.stdout.readline().strip() != "ready":
                 raise RuntimeError("Benchmark failed to initialize")
             if count:
