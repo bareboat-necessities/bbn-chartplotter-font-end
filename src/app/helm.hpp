@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chart_api/chart/engine.hpp>
+#include "app/launch.hpp"
 #include "radar/display.hpp"
 #include "navigation/gpsd.hpp"
 #include <uwd/circular_gauge.hpp>
@@ -29,6 +30,7 @@ struct Instruments {
 };
 
 struct State {
+    Equipment equipment;
     Page page = Page::home;
     Mode mode = Mode::day;
     Panel panel = Panel::none;
@@ -56,12 +58,9 @@ struct Layout {
 
 inline constexpr double initialScale = 20; // Projected metres per logical pixel.
 
-struct Launch;
-
 class Helm {
   public:
-    Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage = {},
-         bool radarEnabled = true);
+    Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage = {});
     Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch);
     bool settingsRequested() const { return settings; }
     bool prepareToClose();

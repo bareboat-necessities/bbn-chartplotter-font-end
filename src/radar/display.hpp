@@ -10,6 +10,8 @@ enum class Sheet { main, tune, source, measure, targets, zone, confirm };
 enum class Orientation { head, north, course };
 
 struct Display {
+    explicit Display(bool useCompass = true) : client(useCompass) {}
+
     Selection selection, search;
     std::string splitChannel;
     std::unique_ptr<Display> secondary;

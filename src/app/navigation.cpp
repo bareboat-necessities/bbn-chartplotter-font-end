@@ -56,6 +56,10 @@ void Helm::centerOnFix() {
 
 void Helm::receive(gpsd::Report report) {
     report.expire(gpsd::Clock::now());
+    if (!model.equipment.compass) {
+        report.fix.headingTrue.reset();
+        report.fix.headingMagnetic.reset();
+    }
     auto &nav = engine->navigation();
     if (!model.gps) nav.setFreshness(gpsd::lifetime).value();
     if (report.status == gpsd::Status::valid && !nav.update(report.fix)) report = {gpsd::Status::noFix};

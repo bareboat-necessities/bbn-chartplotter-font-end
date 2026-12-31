@@ -47,8 +47,16 @@ async def main(binary, mode):
         path = ws.request.path
         if path.startswith("/mount/signalk/v1/stream?"):
             sub = json.loads(await ws.recv())
-            assert any(p["path"] == "radars.A.controls.*" for p in sub["subscribe"])
-            assert any(p["path"] == "navigation.gnss.fixValid" for p in sub["subscribe"])
+            paths = {p["path"] for p in sub["subscribe"]}
+            assert {"radars.A.controls.*", "navigation.gnss.fixValid", "navigation.position",
+                    "navigation.courseOverGroundTrue"} <= paths
+            assert ("navigation.headingTrue" in paths) == (mode != "no-compass")
+            if mode == "no-compass":
+                # Even unsolicited heading must be ignored, without losing GPS or course.
+                await ws.send(json.dumps({"updates": [{"timestamp": "2020-01-01T00:00:00Z", "values": [
+                    dict(path="navigation.headingTrue", value=1.5),
+                    dict(path="navigation.courseOverGroundTrue", value=1.2),
+                    dict(path="navigation.position", value=dict(latitude=12, longitude=15))]}]}))
             async def send(key, value):
                 await ws.send(json.dumps({"updates":[{key:[dict(path="radars.A.controls.gain", value=value)]}]}))
             await send("values", dict(value=51))

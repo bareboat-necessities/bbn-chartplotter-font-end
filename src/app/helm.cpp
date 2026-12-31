@@ -1,5 +1,4 @@
 #include "ui/drawing.hpp"
-#include "app/launch.hpp"
 
 #include <uwd/software_renderer.hpp>
 
@@ -44,11 +43,11 @@ Layout arrange(Rect screen, Page page) {
 }
 } // namespace
 
-Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage, bool radarEnabled)
-    : Helm(window, std::move(preference), Launch{.storage = std::move(storage), .radar = radarEnabled}) {}
+Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage)
+    : Helm(window, std::move(preference), Launch{.storage = std::move(storage)}) {}
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
-    : window(window), preference(std::move(preference)) {
+    : window(window), preference(std::move(preference)), model{.equipment = launch.equipment} {
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
         for (int i = 0; i < 3; ++i)
@@ -70,10 +69,10 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
         options = std::move(job.configuration);
     }
 #endif
-    if (launch.radar) {
+    if (model.equipment.radar) {
         auto radarPrefs = this->preference;
         radarPrefs += ".radar";
-        scope.emplace().load(radarPrefs);
+        scope.emplace(model.equipment.compass).load(radarPrefs);
     }
     options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
