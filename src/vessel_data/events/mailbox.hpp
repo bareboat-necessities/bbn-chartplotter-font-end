@@ -12,6 +12,7 @@ struct Mailbox {
     std::uint64_t generation{}, cursor{};
     std::array<Event, Selection::EventLimit> events{};
     std::array<Series, signalk_mini::quantity_count> history;
+    TrafficLog traffic;
     bool pending{};
     bool publish(Model&, Time);
 };

@@ -33,7 +33,8 @@ with contextlib.ExitStack() as stack:
         stack.callback(os.close, master)
         stack.callback(os.close, slave)
         device = os.ttyname(slave)
-    args = [sys.argv[1], str(gps.getsockname()[1]), str(destination[1]), device]
+    ais = bind(socket.SOCK_STREAM)
+    args = [sys.argv[1], str(gps.getsockname()[1]), str(destination[1]), device, str(ais.getsockname()[1])]
     if len(sys.argv) > 2:
         stalled = bind(socket.SOCK_STREAM)
         args.append("http://127.0.0.1:%d/signalk" % stalled.getsockname()[1])
@@ -44,6 +45,9 @@ with contextlib.ExitStack() as stack:
             raise RuntimeError("Missing sensor acknowledgement")
 
     conn = stack.enter_context(gps.accept()[0])
+    receiver = stack.enter_context(ais.accept()[0])
+    receiver.sendall(line("GPRMC,123519,A,4500.000,N,01131.000,E,8.5,084.4,311226,003.1,W")
+                     + b"!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23\r\n")
     if len(sys.argv) > 2:
         authority = "127.0.0.1:%d" % stalled.getsockname()[1]
         endpoints = {"endpoints": {"v1": {"signalk-http": "http://" + authority + "/api/",
