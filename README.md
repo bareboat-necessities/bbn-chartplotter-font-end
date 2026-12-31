@@ -1,6 +1,6 @@
 # BBN Chartplotter Front End
 
-[Download the latest binaries](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases/latest) · [All releases](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases)
+[Download the latest binaries](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/releases/latest) · [All releases](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/releases)
 
 ## Run the helm
 
@@ -9,13 +9,29 @@ Release builds use the Vulkan chart engine, local chart coverage and the
 [radar scope, overlay and split views](docs/radar/README.md). Use **Radar**
 and choose **Overlay** or **Split**. Narrow displays use tabs. Radar starts
 with simulated returns until a server is selected. A Vulkan driver is required.
-Charts load offline from the engine's installed coverage. To open a specific
-chart, set `BBN_CHART_FILE` to a local chart path before launch. A graticule
-alone means there is no local coverage at this view. Chart packs are separate.
 
 **Experimental. Do not rely on this application for navigation or emergencies.** Selecting a radar
 server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.
+
+### Offline charts
+
+Install charts with [BBN Chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter)
+under the same user account. The helm reuses the viewer's cache and installed
+packs offline. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
+`~/.cache/chartplotter`. On Windows it is `%LOCALAPPDATA%\bbn-chartplotter\cache`.
+
+If you run the viewer with `--cache-dir DIR`, pass the same option to the helm.
+The helm reads the pack directory from the viewer's completed setup profile.
+Use `--config FILE` to select another profile or `--packs-dir DIR` to override
+the pack directory. Without a custom pack directory, both use `packs` inside
+the cache. To open a specific chart, set `BBN_CHART_FILE` to its local path.
+
+Before a GPS fix, the live chart opens north-up at the viewer's saved position
+and scale, the latest installed pack, or the world overview. The first fix
+centers the chart on the boat unless you have panned. Zoom out to the world
+map to see outlines of cached coverage. Zoom in for local detail. Coverage
+outlines indicate available data and do not establish navigable water.
 
 ### GPSD
 

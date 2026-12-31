@@ -57,7 +57,7 @@ inline constexpr double initialScale = 20; // Projected metres per logical pixel
 
 class Helm {
   public:
-    Helm(SDL_Window* window, std::filesystem::path preference);
+    Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage = {});
     ~Helm();
     void startGps(std::string endpoint);
     void receive(gpsd::Report report);
@@ -87,7 +87,7 @@ class Helm {
 
     std::unique_ptr<gpsd::Client> gpsClient;
     uwd::CircularGauge* speedGauge{};
-    bool follow = true;
+    bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     void refreshGps();
     void updateSpeed();

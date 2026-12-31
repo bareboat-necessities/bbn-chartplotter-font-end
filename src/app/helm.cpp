@@ -40,7 +40,7 @@ Layout arrange(Rect screen, Page page) {
 }
 } // namespace
 
-Helm::Helm(SDL_Window* window, std::filesystem::path preference)
+Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage)
     : window(window), preference(std::move(preference)) {
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
@@ -48,11 +48,12 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference)
             if (saved == modeNames[i]) model.mode = static_cast<Mode>(i);
     }
     chart::EngineOptions options;
+    options.storage = std::move(storage);
     options.network.offline = true;
     auto radarPrefs = this->preference;
     radarPrefs += ".radar";
     scope.load(radarPrefs);
-    if (auto file = std::getenv("BBN_CHART_FILE")) options.charts.localInputs.emplace_back(file);
+    if (auto file = std::getenv("BBN_CHART_FILE"); file && *file) options.charts.localInputs.emplace_back(file);
     options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -128,9 +129,8 @@ void Helm::pan(Point delta) {
 }
 
 void Helm::zoom(double factor, Point anchor) {
-    const double current = view().metersPerPixel;
-    const double next = std::clamp(current / factor, initialScale / 16, initialScale * 8);
-    engine->actions().zoomAt({anchor.x, anchor.y}, current / next);
+    awaitingFirstFix = false;
+    engine->actions().zoomAt({anchor.x, anchor.y}, factor);
     engine->processEvents();
     ui.invalidate();
 }

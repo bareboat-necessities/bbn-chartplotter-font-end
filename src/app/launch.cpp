@@ -1,0 +1,78 @@
+#include "app/launch.hpp"
+
+#include <nlohmann/json.hpp>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <stdexcept>
+
+namespace helm {
+namespace {
+namespace fs = std::filesystem;
+
+fs::path utf8Path(std::string_view text) {
+    return std::u8string_view(reinterpret_cast<const char8_t*>(text.data()), text.size());
+}
+
+fs::path viewerProfile() {
+    fs::path base;
+#ifdef _WIN32
+    if (auto dir = _wgetenv(L"APPDATA")) base = dir;
+#else
+    if (auto dir = std::getenv("XDG_CONFIG_HOME"); dir && fs::path(dir).is_absolute())
+        base = dir;
+    else if (auto home = std::getenv("HOME"); home && *home)
+        base = fs::path(home) / ".config";
+#endif
+    return base.empty() ? fs::path{} : base / "bbn-chartplotter" / "config.json";
+}
+
+// Read only the viewer's pack location. The engine resolves the default cache
+// and its packs/ subdirectory, and the helm always keeps charts offline.
+fs::path savedPacks(fs::path file) {
+    if (file.empty()) return {};
+    if (!fs::exists(file)) file += ".tmp";
+    if (!fs::exists(file)) return {};
+    std::ifstream input(file, std::ios::binary);
+    const auto profile = nlohmann::json::parse(input);
+    if (profile.value("schemaVersion", 1) != 1 || !profile.contains("setup") ||
+        !profile.at("setup").value("completed", false))
+        return {};
+    if (!profile.contains("storage")) return {};
+    return utf8Path(profile.at("storage").value("packDirectory", ""));
+}
+} // namespace
+
+Launch parseLaunch(std::span<const std::string_view> args) {
+    Launch launch;
+    fs::path profile;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const auto input = args[i];
+        const auto key = input.substr(0, input.find('='));
+        auto path = [&]() {
+            std::string_view value;
+            if (key != input)
+                value = input.substr(key.size() + 1);
+            else if (i + 1 < args.size() && !args[i + 1].starts_with("--"))
+                value = args[++i];
+            if (value.empty()) throw std::invalid_argument(std::string(key) + " requires a path");
+            return utf8Path(value);
+        };
+        if (key == "--cache-dir") launch.storage.cacheDirectory = path();
+        else if (key == "--packs-dir") launch.storage.packDirectory = path();
+        else if (key == "--config") profile = path();
+        else if (input == "--demo") launch.demo = true;
+        else if (input == "--smoke-test") launch.smoke = true;
+        else if (input == "--vulkan-smoke-test") launch.vulkanSmoke = true;
+        else throw std::invalid_argument("Unknown option: " + std::string(input));
+    }
+    if (launch.storage.packDirectory.empty()) {
+        try {
+            launch.storage.packDirectory = savedPacks(profile.empty() ? viewerProfile() : profile);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "Cannot read viewer pack location, using cache defaults: %s\n", e.what());
+        }
+    }
+    return launch;
+}
+} // namespace helm

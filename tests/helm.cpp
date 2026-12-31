@@ -1,5 +1,7 @@
 #include "app/helm.hpp"
-
+#include "app/launch.hpp"
+#include <chart_api/chart/camera.hpp>
+#include <array>
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
@@ -72,6 +74,72 @@ struct Fixture {
     }
 };
 
+void chartStorage() {
+    using namespace std::literals;
+    std::ofstream("test-profile.json") << R"({"setup":{"completed":true},"storage":{"packDirectory":"saved packs"}})";
+    const auto saved = parseLaunch(std::array{"--config=test-profile.json"sv});
+    CHECK(saved.storage.packDirectory == "saved packs");
+    CHECK(saved.storage.cacheDirectory.empty());
+    const auto custom = parseLaunch(std::array{"--demo"sv, "--cache-dir"sv, "viewer cache"sv,
+                                              "--config"sv, "test-profile.json"sv, "--packs-dir=other"sv});
+    CHECK(custom.demo && custom.storage.cacheDirectory == "viewer cache");
+    CHECK(custom.storage.packDirectory == "other");
+    std::ofstream("test-profile.json") << "{";
+    CHECK(parseLaunch(std::array{"--config=test-profile.json"sv}).storage.packDirectory.empty());
+    std::filesystem::remove("test-profile.json");
+}
+
+#ifndef CHART_API_CHART_CAMERA_ONLY
+void cachedStartup(SDL_Window* window) {
+    namespace fs = std::filesystem;
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = "test-viewer-cache";
+    const auto& cache = storage.cacheDirectory;
+    fs::create_directories(cache / "noaa");
+    std::ofstream(cache / "noaa/catalog-v1.txt") << "NOAA-ENC-COVERAGE-1 0\n";
+    std::ofstream(cache / "last-noaa-view") << "NOAA-INTERACTIVE-VIEW-2\n100 200 123 15 10 0\n";
+    {
+        Helm app(window, "test-mode", storage);
+        app.startGps("off");
+        const auto saved = app.view();
+        CHECK(saved.center.x == 100 && saved.center.y == 200 && saved.metersPerPixel == 123);
+        CHECK(saved.rotation == 0 && saved.tilt == 0 && !app.state().position());
+        gpsd::Report report{gpsd::Status::valid};
+        report.expires = gpsd::Clock::now() + gpsd::lifetime;
+        report.fix.position = chart_api::chart::GeoPosition{42, -71};
+        report.fix.fix = chart_api::chart::FixQuality::standard;
+        app.receive(report);
+        CHECK(app.view().center != saved.center && app.view().metersPerPixel == initialScale);
+    }
+    fs::remove(cache / "last-noaa-view");
+    fs::remove(cache / "noaa/catalog-v1.txt");
+    fs::remove(cache / "noaa");
+    {
+        Helm app(window, "test-mode", storage);
+        app.startGps("off");
+        CHECK(::chart::usesWorldOverview(app.view(), {800, 480}));
+    }
+    fs::remove(cache);
+}
+#endif
+
+void zoomRange(Fixture& f) {
+    auto& app = f.app;
+    const auto initial = app.view();
+    const auto r = app.layout().chart;
+    for (int i = 0; i < 16; ++i) f.key(SDLK_MINUS);
+    const auto world = app.view();
+    CHECK(::chart::usesWorldOverview(world, {r.width, r.height}));
+    CHECK(world.metersPerPixel == ::chart::worldWidth / std::max(r.width, r.height));
+    f.key(SDLK_MINUS);
+    CHECK(app.view() == world);
+    CHECK(app.render());
+    for (int i = 0; i < 24; ++i) f.key(SDLK_PLUS);
+    CHECK(app.view().metersPerPixel == ::chart::minimumViewMetresPerPixel);
+    f.key(SDLK_r);
+    CHECK(app.view() == initial);
+}
+
 void navigation(Fixture& f) {
     auto& app = f.app;
     const auto& state = app.state();
@@ -88,6 +156,7 @@ void navigation(Fixture& f) {
     CHECK(state.page == Page::chart && area.chart == area.body);
     const auto initial = app.view();
     CHECK(initial.metersPerPixel == initialScale);
+    zoomRange(f);
     // Age the initial press past Depot's long-press deadline without sleeping.
     f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200, 600);
     app.render();
@@ -143,6 +212,7 @@ void navigation(Fixture& f) {
     CHECK(app.view().metersPerPixel < moved.metersPerPixel);
     f.click(325, 80);
     CHECK(app.view() == initial);
+    zoomRange(f);
     f.key(SDLK_RIGHT);
     CHECK(app.view().center != initial.center);
     f.key(SDLK_r);
@@ -314,6 +384,10 @@ int main() try {
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("Test", 0, 0, 800, 480, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
     CHECK(window);
+    chartStorage();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    cachedStartup(window.get());
+#endif
     std::ofstream("test-mode") << "invalid";
     {
         Fixture f{window.get()};
