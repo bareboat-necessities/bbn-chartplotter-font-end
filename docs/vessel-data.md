@@ -135,14 +135,26 @@ From Home choose **Settings → Connections and sources**. Previous and Next
 cycle through GPSD, remote settings and individual inputs. Tap a value to
 enter it with the touch keyboard. Use **Add** for another local receiver.
 New entries start disabled. Tap the protocol, transport and enable controls
-to change them. **Check** validates all fields without opening the ports.
+to change them. **Test** checks a draft transport in the live session for five seconds.
+It counts received bytes without sending them into navigation. A port
+already in use by a local serial or UDP receiver stays with that receiver.
+**Check** validates settings when in demo mode or on the remote page.
 **Save** commits the configuration and reconnects the live session. **Cancel**
 discards changes, including deletions. **Preview** shows selected readings
 from the running session, not unsaved edits. In demo mode Preview shows
-only simulated measurements and Save never opens hardware.
+only simulated measurements and Save never opens hardware. The preview
+shows age in seconds, receiver ID, mean messages per second and error
+count. Choose **Events** for the four newest entries from the bounded
+256-event ring. Diagnostics contain typed status and numeric IDs only.
+No raw sentences, HTTP headers, tokens or URLs are shown.
 
 Use **Data sources** to set priority, recovery delay and independent motion.
-IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
+A larger priority wins. Set the transducer correction per receiver in
+10 cm steps. Negative values refer to the keel, positive values to the
+water surface. Zero selects raw depth. The preview always shows raw
+metres. The snapshot exposes both raw and corrected readings. Corrections
+apply only to the selected transducer and never stack with an offset on
+the wire. IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
 take precedence over the saved endpoint and device. The version 1 JSON file
 is stored beside the display preferences as `mode.connections.json`. The
 helm checks addresses, IDs, ports, baud rates and file size, and renames a
@@ -172,7 +184,8 @@ thirty minutes. Radar retains a separate two-second series for its existing
 time-stamped Signal K feed. A delayed sweep uses an interpolated position
 and heading when available. Supplied scanner bearings remain authoritative.
 Chart + Gauges and Chart + Data read the same apparent wind speed, and
-the numeric depth is the transducer reading in metres. Missing readings
+the numeric depth is in metres. It uses the selected transducer calibration
+and labels the reference as below keel or surface when configured. Missing readings
 display as unavailable.
 
 ## AIS traffic

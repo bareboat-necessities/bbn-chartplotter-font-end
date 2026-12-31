@@ -130,6 +130,7 @@ int main(int argc, char** argv) try {
         for (;;) {
             if (auto update = reader.take(); update && update->snapshot->status != Status::searching) {
                 const auto& view = *update->snapshot;
+                if (!burstEnd && view.status == Status::disconnected) continue;
                 CHECK(view.status == expected);
                 if (expected == Status::valid)
                     CHECK(view.endpoint == argv[1] && view.data[Q::Position].longitude_deg == -71);

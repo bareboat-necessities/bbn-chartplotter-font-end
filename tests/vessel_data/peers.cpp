@@ -1,0 +1,92 @@
+#include "vessel_data/core/model.hpp"
+#include <signalk_mini/nmea0183_input.hpp>
+#include <cmath>
+#include <stdexcept>
+#include <cstdio>
+using namespace helm::vessel;
+using signalk_mini::ReceiverId;
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) throw std::runtime_error(#x);                                                              \
+    } while (false)
+
+namespace {
+struct Fixture {
+    Model model;
+    signalk_mini::Nmea0183Input<double> input{model.store};
+    uint64_t time{10000000};
+    void send(ReceiverId rx, std::string body) {
+        char suffix[4];
+        unsigned sum = 0;
+        for (auto c : body)
+            sum ^= c;
+        std::snprintf(suffix, sizeof suffix, "*%02X", sum);
+        input.feed_line(((body.starts_with("AI") ? "!" : "$") + body + suffix).c_str(), rx.source, time++,
+                        true, ship_data_model::SensorSource::tcp, rx.peer);
+    }
+    auto snapshot() { return model.store.snapshot(time); }
+};
+constexpr auto a = "GPRMC,123519,A,4800.000,N,01131.000,E,8.5,084.4,311226,003.1,W";
+constexpr auto b = "GPRMC,123519,A,4900.000,N,01131.000,E,2.5,184.4,311226,003.1,W";
+void checkPeers(ReceiverId first, ReceiverId second) {
+    Fixture f;
+    f.send(first, a);
+    auto before = f.snapshot();
+    f.send(second, b);
+    auto selected = f.snapshot();
+    for (auto q : {Q::Position, Q::SpeedOverGroundKn, Q::CourseTrueDeg}) {
+        CHECK(selected[q].valid && selected[q].receiver() == second);
+        CHECK(before[q].valid && before[q].receiver() == first);
+    }
+    CHECK(selected[Q::Position].value == 49 && selected[Q::SpeedOverGroundKn].value == 2.5);
+    CHECK(std::abs(selected[Q::CourseTrueDeg].value - 184.4) < .001);
+    auto part1 = "AIVDM,2,1,7,B,51mg=5@2Fe3t<4hk7;=@E=B1HE=<Dh000000,0";
+    auto part2 = "AIVDM,2,2,7,B,000U1PR347?os;B0DPSlP00000000000000,2";
+    auto& mmsi = f.model.store.model().ais.static_voyage.mmsi;
+    f.send(first, part1);
+    f.send(second, part2);
+    CHECK(!mmsi.valid);
+    f.send(second, part1);
+    f.input.disconnect(second.source, second.peer, ++f.time);
+    auto after = f.snapshot();
+    for (auto q : {Q::Position, Q::SpeedOverGroundKn, Q::CourseTrueDeg})
+        CHECK(!after.changed(q, before));
+    f.send(second, part2);
+    CHECK(!mmsi.valid);
+    f.send(first, part2);
+    CHECK(mmsi.valid);
+}
+} // namespace
+int main() {
+    for (auto peer : {ReceiverId{12, 0}, ReceiverId{11, 42}}) {
+        ReceiverId other{11, peer.peer ? 43u : 0u};
+        checkPeers(peer, other);
+        checkPeers(other, peer);
+    }
+    Fixture f;
+    f.model.selection.set_priority(11, 100);
+    f.model.selection.set_recovery(500000);
+    f.send(11, a);
+    CHECK(f.snapshot()[Q::Position].source == 11);
+    f.send(12, b);
+    f.send(11, "GPRMC,123521,V,,,,,,,311226,,,N");
+    CHECK(f.snapshot()[Q::Position].source == 12);
+    f.send(11, "GPRMC,123522,A,4800.000,N,01131.000,E,8.5,084.4,311226,,,A");
+    CHECK(f.snapshot()[Q::Position].source == 12);
+    f.time += 500001;
+    CHECK(f.snapshot()[Q::Position].source == 11);
+    f.model.selection.set_independent_motion(13);
+    f.model.selection.set_priority(13, 150);
+    f.send(13, "GPVTG,105.0,T,,M,4.0,N,7.408,K,A");
+    f.model.selection.set_priority(14, 200);
+    f.send(14, "HCHDG,091.5,,,003.0,W");
+    f.send(14, "IIMWD,280,T,275,M,12,N,6.17,M");
+    f.send(14, "IIMWV,050.0,T,12.2,N,A");
+    f.time += 500001;
+    auto s = f.snapshot();
+    CHECK(s[Q::Position].source == 11 && s[Q::SpeedOverGroundKn].independent &&
+          s[Q::SpeedOverGroundKn].value == 4);
+    CHECK(s[Q::HeadingMagneticDeg].value == 91.5 && s[Q::MagneticVariationDeg].value == -3);
+    CHECK(!s[Q::HeadingTrueDeg].valid);
+    CHECK(s[Q::TrueWindDirectionDeg].value == 280 && s[Q::TrueWindAngleDeg].value == 50);
+}

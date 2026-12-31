@@ -3,5 +3,5 @@
 
 namespace helm::vessel {
 void validate(const Options&);
-void runConnections(std::stop_token, Model&, const Options&, const Publish&);
+void runConnections(std::stop_token, Model&, const Options&, Mailbox&, const Publish&);
 } // namespace helm::vessel

@@ -33,9 +33,8 @@ void Service::start(Options options, std::function<void()> wake) {
             box->publish(model, now);
             box->pending = false;
             ready.count_down();
-            if (model.mode == Mode::live &&
-                (model.status != Status::disabled || !options.inputs.empty() || !options.signalk.empty()))
-                runConnections(stop, model, options, [&](Time time) {
+            if (model.mode == Mode::live)
+                runConnections(stop, model, options, *box, [&](Time time) {
                     if (box->publish(model, time) && wake) wake();
                 });
         });
@@ -46,6 +45,26 @@ std::shared_ptr<const Snapshot> Service::snapshot() const {
     if (!mailbox) return {};
     std::lock_guard lock(mailbox->mutex);
     return mailbox->current;
+}
+bool Service::test(const Input& input) {
+    if (!mailbox) return false;
+    try {
+        validate({.inputs = {input}});
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+    std::lock_guard lock(mailbox->mutex);
+    if (!mailbox->current || mailbox->current->mode != Mode::live) return false;
+    mailbox->request = input;
+    mailbox->probe = {ProbeState::testing};
+    ++mailbox->probeSequence;
+    mailbox->testRequested.notify_one();
+    return true;
+}
+ProbeResult Service::probe() const {
+    if (!mailbox) return {};
+    std::lock_guard lock(mailbox->mutex);
+    return mailbox->probe;
 }
 Subscription Service::subscribe() const {
     Subscription reader;

@@ -1,4 +1,5 @@
 #include "registry.hpp"
+#include "vessel_data/diagnostics/probe.hpp"
 #include "tcp.hpp"
 #include <signalk_mini/connector_runtime.hpp>
 #ifdef VESSEL_SIGNALK
@@ -159,7 +160,8 @@ class Local {
 };
 } // namespace
 
-void runConnections(std::stop_token stop, Model& model, const Options& options, const Publish& publish) {
+void runConnections(std::stop_token stop, Model& model, const Options& options, Mailbox& box,
+                    const Publish& publish) {
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
         model.status = Status::disabled;
         publish(options.clock());
@@ -168,6 +170,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
     struct Cleanup {
         ~Cleanup() { curl_global_cleanup(); }
     } cleanup;
+    Probe probe(box);
     model.selection.set_recovery(
         std::chrono::duration_cast<std::chrono::microseconds>(options.recovery).count());
     Nmea0183Input<double> decoder(model.store);
@@ -175,6 +178,8 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
     model.connections.reserve(options.inputs.size() + 1);
     for (auto& item : options.inputs) {
         auto& h = model.connections.emplace_back(Health{item.id});
+        h.startedUs = micros(options.clock());
+        h.depthOffsetCm = item.depthOffsetCm;
         local.push_back(std::make_unique<Local>(model, item, h, decoder));
     }
 #ifdef VESSEL_SIGNALK
@@ -195,6 +200,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
     if (!options.signalk.empty()) model.connections.push_back({200, false, 0, 1});
 #endif
     auto tick = [&] {
+        probe.poll(options);
         auto time = options.clock();
         for (auto& connection : local)
             connection->poll(time);
@@ -212,6 +218,11 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         watchGpsd(stop, model, options, publish, tick);
     else
         while (!stop.stop_requested()) {
+            if (local.empty() && options.signalk.empty()) {
+                std::unique_lock lock(box.mutex);
+                box.testRequested.wait(lock, stop, [&] { return box.probe.state == ProbeState::testing; });
+                if (stop.stop_requested()) break;
+            }
             tick();
             std::this_thread::sleep_for(20ms);
         }
