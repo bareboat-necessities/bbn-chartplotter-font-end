@@ -12,8 +12,8 @@ FetchContent_Declare(ArduinoJson
     URL https://codeload.github.com/bblanchon/ArduinoJson/tar.gz/refs/tags/v7.4.3
     URL_HASH SHA256=a2a8a277fc3cd0404499199bf1468682ea3688f354be0eaf6af8648366911257)
 FetchContent_Declare(signalk_mini
-    URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/62f2a496c7d2269b04dc39d4a219c599ceb291e2
-    URL_HASH SHA256=bce3a1c1e0d54696079fe1a4008c64b52f2527c5d6f249e77fad7edc8d543823)
+    URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/bd313d9961beed2883f16b20e4cc78d6aa649d2c
+    URL_HASH SHA256=3fd381cfe397ba0424aba228233502bdb8481299c7dfe50f9c4684796f8bc1f7)
 set(SIGNALK_MINI_JSON ON)
 if(CURL_VERSION_STRING VERSION_GREATER_EQUAL "8.14" OR CURL_VERSION VERSION_GREATER_EQUAL "8.14")
     set(SIGNALK_MINI_CLIENT ON)
@@ -45,9 +45,10 @@ target_link_libraries(VesselDataService PUBLIC SignalKMini::store Threads::Threa
     PRIVATE nlohmann_json::nlohmann_json SignalKMini::gpsd helm-network CURL::libcurl)
 if(BUILD_TESTING)
     set(tests "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/vessel_data")
-    add_executable(mini-compatibility EXCLUDE_FROM_ALL "${tests}/mini_compatibility.cpp")
+    add_executable(mini-compatibility "${tests}/mini_compatibility.cpp")
     target_link_libraries(mini-compatibility PRIVATE SignalKMini::nmea0183 SignalKMini::gpsd)
     target_compile_features(mini-compatibility PRIVATE cxx_std_20)
+    add_test(NAME vessel-mini-compatibility COMMAND mini-compatibility)
     add_executable(vessel-replay "${tests}/replay.cpp")
     target_link_libraries(vessel-replay PRIVATE VesselDataService)
     add_test(NAME vessel-replay COMMAND vessel-replay)
@@ -73,6 +74,11 @@ if(BUILD_TESTING)
         add_test(NAME vessel-connectors COMMAND "${Python3_EXECUTABLE}"
                  "${tests}/connectors.py" $<TARGET_FILE:vessel-connectors>)
         if(TARGET SignalKMini::client)
+            add_executable(vessel-remote "${tests}/remote.cpp")
+            target_link_libraries(vessel-remote PRIVATE VesselDataService)
+            add_test(NAME vessel-remote COMMAND "${Python3_EXECUTABLE}"
+                "${tests}/remote.py" $<TARGET_FILE:vessel-remote>)
+            set_tests_properties(vessel-remote PROPERTIES TIMEOUT 30)
             foreach(stage discovery rest upgrade)
                 add_test(NAME vessel-stall-${stage} COMMAND "${Python3_EXECUTABLE}"
                          "${tests}/connectors.py" $<TARGET_FILE:vessel-connectors> ${stage})
