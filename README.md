@@ -198,7 +198,8 @@ micromamba create -y -p C:\helm-env -f tools/windows-environment.yml
 
 GitHub Actions builds and tests both architectures on Debian and Windows.
 Pushes to `main` publish one release after all four packages pass. Pull requests
-and manual builds provide Actions artifacts only. Linux also uploads `captures-trixie-<architecture>` with a log,
+and manual runs of **Build and release** provide Actions artifacts only.
+Linux also uploads `captures-trixie-<architecture>` with a log,
 PNG captures of Home, the selector and all three workspaces, portrait and
 larger-window examples, and a nine-second MP4 of layout and mode changes.
 
@@ -228,6 +229,34 @@ workflow runs independent ASan/UBSan (including leaks), TSan and Valgrind
 Memcheck jobs. To instrument a local Linux build, configure a fresh build
 directory with `-DFRONTEND_SANITIZER=address-undefined` or
 `-DFRONTEND_SANITIZER=thread`, then build and run CTest as above.
+
+### Record the demo video
+
+Run **Actions → Demo video → Run workflow**. Review the
+[NOAA ENC User Agreement](https://charts.noaa.gov/ENCs/Agreement.shtml)
+and check the acceptance box for that run. The workflow verifies and installs
+the latest released amd64 Debian package, then records its Vulkan window.
+The demo shows Home, boat setup, NOAA East chart installation, tilt and
+rotation in New York Harbor, and Auto route from Haverstraw on the Hudson
+to western Long Island Sound.
+
+Every successful recording produces a `demo-video` artifact. Runs on `main`
+also replace [demo-video.mp4](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/releases/download/demo-video/demo-video.mp4)
+in the `demo-video` prerelease. The latest binary release stays unchanged.
+
+To reproduce it on Debian Trixie with the helm installed, run the following
+only if you accept the agreement. Allow about 4 GB of downloads and 12 GB of
+temporary space. The recorder uses a fresh profile with GPSD off.
+
+```sh
+sudo apt-get install ffmpeg fonts-dejavu-core mesa-vulkan-drivers python3 x11-xserver-utils xauth xdotool xvfb
+xvfb-run -a -s '-screen 0 800x480x24 -noreset' python3 tools/demo_video.py --accept-noaa-enc /usr/bin/chartplotter-front-end
+```
+
+The recorder cuts out long waits and checks the installed packs and saved
+passage before writing `build/demo-video.mp4` (H.264, under one minute and
+10 MiB). Chart updates can change the route or block a proposal. This demo
+is for evaluation only. Do not use it for navigation.
 
 ## Project vision · Draft
 

@@ -1,0 +1,87 @@
+name: Demo video
+on:
+  workflow_dispatch:
+    inputs:
+      accept_noaa_enc:
+        description: I accept the NOAA ENC User Agreement for this run (https://charts.noaa.gov/ENCs/Agreement.shtml)
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-video-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - name: Check NOAA agreement
+        if: ${{ !inputs.accept_noaa_enc }}
+        run: |
+          echo '::error::Read and accept the NOAA ENC User Agreement before running this demo.'
+          exit 1
+      - name: Install capture tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates gh git python3 ffmpeg \
+            fonts-dejavu-core mesa-vulkan-drivers x11-xserver-utils xauth xdotool xvfb
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Fetch the latest tested Trixie package
+        id: package
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh release view --json tagName --jq .tagName)
+          gh release download "$version" -p 'bbn-chartplotter-front-end_*_amd64.deb' -p SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Record the installed helm with NOAA East and 3D relief
+        run: |
+          apt-get install -y --no-install-recommends ./bbn-chartplotter-front-end_*_amd64.deb
+          timeout 50m xvfb-run -a -s '-screen 0 800x480x24 -noreset' \
+            python3 tools/demo_video.py --accept-noaa-enc /usr/bin/chartplotter-front-end
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-video
+          path: build/demo-video.mp4
+          if-no-files-found: error
+
+  publish:
+    needs: record
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demo-video
+      - name: Refresh the demo without changing the latest binary release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.record.outputs.version }}
+        run: |
+          notes="Recorded with $VERSION using NOAA ENC data. Experimental. Do not use for navigation or emergencies."
+          if ! gh release view demo-video >/dev/null; then
+            gh release create demo-video --draft --target "$GITHUB_SHA" --title "Chartplotter demo" --notes "$notes"
+          fi
+          gh release upload demo-video demo-video.mp4 --clobber
+          gh release edit demo-video --draft=false --prerelease --latest=false --notes "$notes"
+          gh release download demo-video -p demo-video.mp4 -D verify
+          cmp demo-video.mp4 verify/demo-video.mp4
+          gh release view demo-video --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
