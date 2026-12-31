@@ -90,6 +90,8 @@ location, so you may need to zoom out and pan to the chart.
 
 ### GPSD
 
+[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Connections and sources**.
+
 The helm checks `127.0.0.1:2947` and then looks for a single IPv4
 `_gpsd._tcp` service on the local network using Avahi or Windows DNS-SD.
 Discovery and reconnect run in the background. On an untrusted network or

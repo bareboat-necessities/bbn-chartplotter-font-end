@@ -128,3 +128,30 @@ build-vessel/mini-compatibility
 This separate diagnostic returns nonzero at 62f2a49 for invalid VTG,
 same-tick invalid depth offset and delayed Signal K scalar updates. Keep
 parser fixes in Mini and re-run before enabling either path in the helm.
+
+## Touch setup
+
+From Home choose **Settings → Connections and sources**. Previous and Next
+cycle through GPSD, remote settings and individual inputs. Tap a value to
+enter it with the touch keyboard. Use **Add** for another local receiver.
+New entries start disabled. Tap the protocol, transport and enable controls
+to change them. **Check** validates all fields without opening the ports.
+**Save** commits the configuration and reconnects the live session. **Cancel**
+discards changes, including deletions. **Preview** shows selected readings
+from the running session, not unsaved edits. In demo mode Preview shows
+only simulated measurements and Save never opens hardware.
+
+Use **Data sources** to set priority, recovery delay and independent motion.
+IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
+take precedence over the saved endpoint and device. The version 1 JSON file
+is stored beside the display preferences as `mode.connections.json`. The
+helm checks addresses, IDs, ports, baud rates and file size, and renames a
+completed temporary file into place. No credentials are accepted. An invalid
+file is left untouched until a manual Save. NMEA and remote settings may be
+stored, but are excluded from the live profile pending Mini #91.
+
+Native SDL captures from the touch regression:
+
+![Connections at 800×480 in Day mode](connections/connections-wide-Day.png)
+![Source selection in Dusk mode](connections/connections-sources-Dusk.png)
+![Connections at 360×640 in Night mode](connections/connections-portrait-Night.png)

@@ -307,6 +307,7 @@ void Helm::addPanel() {
     auto& shade = ui.add<Illustration>(
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
+    if (panel == Panel::connections) return addConnections();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };
         const float s = area.scale;
@@ -357,8 +358,7 @@ void Helm::addPanel() {
               value = std::to_string(model.radius) + " m";
               break;
           case Panel::settings:
-              title = "Display preferences";
-              note = "Chart depth labels";
+              title = "Settings";
               break;
           case Panel::power:
               title = "Power Off";
@@ -408,6 +408,7 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
     } else if (panel == Panel::settings) {
+        button({full.x, y - 69, full.width, 46}, "Connections and sources", [this] { open(Panel::connections); });
         const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
         Rect toggleBox{full.x, y - 15, full.width, 50};
 #ifndef CHART_API_CHART_CAMERA_ONLY

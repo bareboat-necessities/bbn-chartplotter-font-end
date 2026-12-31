@@ -5,6 +5,9 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     include(../../cmake/network.cmake)
 endif()
 include(FetchContent)
+if(NOT TARGET nlohmann_json::nlohmann_json)
+    include(../../cmake/json.cmake)
+endif()
 FetchContent_Declare(ArduinoJson
     URL https://codeload.github.com/bblanchon/ArduinoJson/tar.gz/refs/tags/v7.4.3
     URL_HASH SHA256=a2a8a277fc3cd0404499199bf1468682ea3688f354be0eaf6af8648366911257)
@@ -20,7 +23,7 @@ if(NOT WIN32)
 endif()
 FetchContent_MakeAvailable(ArduinoJson signalk_mini)
 
-add_library(VesselDataService STATIC service.cpp events/mailbox.cpp simulation/demo.cpp
+add_library(VesselDataService STATIC config/preferences.cpp service.cpp events/mailbox.cpp simulation/demo.cpp
     connections/gpsd/input.cpp connections/gpsd/watch.cpp connections/registry.cpp)
 if(WIN32)
     # Conda provides libevent headers and libraries without the vcpkg CMake config.
@@ -39,12 +42,15 @@ endif()
 target_compile_features(VesselDataService PUBLIC cxx_std_20)
 target_include_directories(VesselDataService PUBLIC ..)
 target_link_libraries(VesselDataService PUBLIC SignalKMini::store Threads::Threads
-    PRIVATE SignalKMini::gpsd helm-network CURL::libcurl)
+    PRIVATE nlohmann_json::nlohmann_json SignalKMini::gpsd helm-network CURL::libcurl)
 if(BUILD_TESTING)
     set(tests "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/vessel_data")
     add_executable(mini-compatibility EXCLUDE_FROM_ALL "${tests}/mini_compatibility.cpp")
     target_link_libraries(mini-compatibility PRIVATE SignalKMini::nmea0183 SignalKMini::gpsd)
     target_compile_features(mini-compatibility PRIVATE cxx_std_20)
+    add_executable(vessel-config "${tests}/config.cpp")
+    target_link_libraries(vessel-config PRIVATE VesselDataService)
+    add_test(NAME vessel-config COMMAND vessel-config)
     add_executable(vessel-tests "${tests}/service.cpp")
     target_link_libraries(vessel-tests PRIVATE VesselDataService)
     add_test(NAME vessel-service COMMAND vessel-tests)

@@ -32,7 +32,15 @@ void Helm::startGps(std::string endpoint, std::string device) {
         }
     }
 #endif
-    vesselData.start({.endpoint = std::move(endpoint), .device = std::move(device)}, [] {
+    gpsEndpoint = std::move(endpoint);
+    gpsDevice = std::move(device);
+    liveSession = true;
+    connect(sensors);
+}
+
+void Helm::connect(const vessel::Preferences& profile) {
+    if (!liveSession) return;
+    vesselData.start(profile.options(gpsEndpoint, gpsDevice), [] {
         SDL_Event event{};
         event.type = SDL_USEREVENT;
         SDL_PushEvent(&event);

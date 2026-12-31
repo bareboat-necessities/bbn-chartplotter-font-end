@@ -4,6 +4,7 @@
 #include "app/launch.hpp"
 #include "radar/display.hpp"
 #include "chart/vessel.hpp"
+#include "ui/connections/editor.hpp"
 #include <uwd/circular_gauge.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <uwd/vulkan_renderer.hpp>
@@ -19,7 +20,7 @@ namespace chart = chart_api::chart;
 
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, modes, pilot, anchor, settings, power, sleeping, mob, clearMob };
+enum class Panel { none, modes, pilot, anchor, settings, connections, power, sleeping, mob, clearMob };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -96,6 +97,13 @@ class Helm {
     std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> frame{nullptr, SDL_FreeSurface};
 
     vessel::Service vesselData;
+    vessel::Preferences sensors;
+    std::filesystem::path sensorFile;
+    std::string gpsEndpoint, gpsDevice;
+    ConnectionEditor editor;
+    bool configError{}, liveSession{};
+    void addConnections();
+    void connect(const vessel::Preferences&);
     vessel::Subscription readings;
     uwd::CircularGauge* speedGauge{};
     bool follow = true, awaitingFirstFix = false;
