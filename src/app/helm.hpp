@@ -2,6 +2,8 @@
 
 #include <chart_api/chart/engine.hpp>
 #include "radar/display.hpp"
+#include "navigation/gpsd.hpp"
+#include <uwd/circular_gauge.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <uwd/vulkan_renderer.hpp>
 #endif
@@ -29,7 +31,17 @@ struct State {
     Page page = Page::home;
     Mode mode = Mode::day;
     Panel panel = Panel::none;
-    Instruments boat;
+    Instruments boat; // Demo data only.
+    std::optional<gpsd::Report> gps;
+    std::optional<chart::GeoPosition> position() const {
+        return gps ? gps->fix.position : std::optional{boat.position};
+    }
+    std::optional<double> speed() const {
+        return gps ? gps->fix.speedOverGroundKnots : std::optional{boat.sog};
+    }
+    std::optional<double> course() const {
+        return gps ? gps->fix.courseOverGroundTrue : std::optional<double>{boat.cog};
+    }
     std::optional<chart::GeoPosition> mark;
     int radius = 50, heading = boat.cog;
     bool soundings = true;
@@ -47,6 +59,8 @@ class Helm {
   public:
     Helm(SDL_Window* window, std::filesystem::path preference);
     ~Helm();
+    void startGps(std::string endpoint);
+    void receive(gpsd::Report report);
     bool handle(const SDL_Event& event); // False requests application exit.
     bool render();
     void snapshot(const std::filesystem::path&);
@@ -55,6 +69,9 @@ class Helm {
     const State& state() const { return model; }
     const Layout& layout() const { return area; }
     chart::View view() const { return engine->actions().view(); }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    chart::RadarStatus radarStatus() const { return engine->radar().status(scope.registeredId); }
+#endif
     const uwd::Ui& controls() const { return ui; }
 
   private:
@@ -68,6 +85,12 @@ class Helm {
     uwd::Sdl2Input input{ui};
     std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> frame{nullptr, SDL_FreeSurface};
 
+    std::unique_ptr<gpsd::Client> gpsClient;
+    uwd::CircularGauge* speedGauge{};
+    bool follow = true;
+    gpsd::Clock::time_point clockRefresh{};
+    void refreshGps();
+    void updateSpeed();
     radar::Display scope;
     bool vulkan{};
 #ifndef CHART_API_CHART_CAMERA_ONLY

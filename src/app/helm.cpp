@@ -67,6 +67,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference)
 }
 
 Helm::~Helm() {
+    gpsClient.reset();
     scope.visibility(*engine, false);
     engine->rendering().detach();
     engine->shutdown();
@@ -90,17 +91,27 @@ void Helm::show(Page page) {
         scope.sheet = radar::Sheet::main;
         scope.confirmation.reset();
     }
+    if (model.page == Page::radar && page != Page::radar && model.gps && follow && model.position())
+        (void)engine->navigation().centerOnBoat();
     model.page = page;
     model.panel = Panel::none;
 }
 
 void Helm::open(Panel panel) {
-    if (panel == Panel::mob) model.mark = model.boat.position;
+    if (panel == Panel::mob && !model.mark) {
+        refreshGps();
+        model.mark = model.position();
+    }
     model.panel = panel;
 }
 
 void Helm::reset() {
-    engine->actions().restore(initial, engine->actions().viewport());
+    if (model.gps && model.page != Page::radar) {
+        follow = true;
+        if (model.position()) (void)engine->navigation().centerOnBoat();
+    } else {
+        engine->actions().restore(initial, engine->actions().viewport());
+    }
     if (model.page == Page::radar) {
         auto antenna = scope.secondary ? scope.secondary->origin : scope.origin;
         if (antenna) (void)engine->actions().centerOn(*antenna);
@@ -110,6 +121,7 @@ void Helm::reset() {
 }
 
 void Helm::pan(Point delta) {
+    follow = false;
     engine->actions().panByPixels({delta.x, delta.y});
     engine->processEvents();
     ui.invalidate();
@@ -191,13 +203,20 @@ bool Helm::handle(const SDL_Event& event) {
 
     // Replace the controls only after Depot has finished dispatching the gesture.
     if (scope.rebuild || resized || before.page != model.page || before.panel != model.panel ||
-        before.mode != model.mode)
+        before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
 }
 
 bool Helm::render() {
     if (scope.hidden) return false;
+    refreshGps();
+    if (model.gps && gpsd::Clock::now() >= clockRefresh) {
+        auto utc = std::chrono::system_clock::now();
+        clockRefresh = gpsd::Clock::now() + std::chrono::duration_cast<gpsd::Clock::duration>(
+            std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
+        ui.invalidate();
+    }
     if (model.page == Page::radar && radar::Clock::now() >= scope.nextTick) {
         scope.tick(*engine, static_cast<int>(model.mode));
         if (scope.rebuild) rebuild();
@@ -248,6 +267,8 @@ int Helm::timeout() const {
         if (wait < 0 || ms < wait) wait = ms;
     };
     if (model.page == Page::radar) limit(scope.nextTick);
+    if (model.gps) limit(clockRefresh);
+    if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
         if (auto deadline = engine->rendering().nextDeadline()) limit(*deadline);
     }
@@ -255,6 +276,7 @@ int Helm::timeout() const {
 }
 
 void Helm::rebuild() {
+    speedGauge = nullptr;
     ui.pointer_cancel();
     while (!ui.children().empty()) ui.remove(*ui.children().back());
     int width, height;

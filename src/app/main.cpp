@@ -2,6 +2,7 @@
 
 #include <chart_api/chart/console.hpp>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -30,6 +31,20 @@ int main(int argc, char** argv) try {
     helm::Helm app(window.get(),
                    dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir.get())) / "mode"
                        : std::filesystem::path{});
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (argc == 2 && std::string_view(argv[1]) == "--vulkan-smoke-test") {
+        SDL_Event key{};
+        key.type = SDL_KEYDOWN;
+        key.key.keysym.sym = SDLK_1;
+        if (!app.handle(key) || app.layout().chart.empty()) return 1;
+        app.render();
+        return 0;
+    }
+    if ((flags & SDL_WINDOW_VULKAN) && !(argc == 2 && std::string_view(argv[1]) == "--demo")) {
+        const char* gps = std::getenv("BBN_GPSD");
+        app.startGps(gps ? gps : "");
+    }
+#endif
     app.render();
     if (argc == 2 && std::string_view(argv[1]) == "--smoke-test") return 0;
     for (;;) {

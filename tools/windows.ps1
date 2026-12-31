@@ -29,4 +29,4 @@ $app = 'bbn-chartplotter-front-end'
 cmake --install build --prefix $app --component helm-runtime
 Copy-Item LICENSE $app
 & "$prefix/python.exe" tools/package_helm.py $prefix $app
-cmake -E tar cf "$app-windows-$arch-$env:GITHUB_RUN_NUMBER.zip" --format=zip -- $app
+cmake -E tar cf "$app-windows-$arch-$($env:GITHUB_RUN_NUMBER).zip" --format=zip -- $app

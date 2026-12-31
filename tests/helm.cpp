@@ -266,6 +266,42 @@ void demos(Fixture& f) {
     f.key(SDLK_KP_ENTER);
     CHECK(!state.mark && state.panel == Panel::none);
 }
+void gps(Fixture& f) {
+    const auto& state = f.app.state();
+    f.app.receive({gpsd::Status::noFix});
+    f.key(SDLK_m);
+    CHECK(!state.mark && !state.position());
+    f.key(SDLK_ESCAPE);
+    f.key(SDLK_2);
+    auto initial = f.app.view();
+    gpsd::Report report{gpsd::Status::valid};
+    report.expires = gpsd::Clock::now() + gpsd::lifetime;
+    report.fix.position = chart::GeoPosition{42, -71};
+    report.fix.fix = chart::FixQuality::standard;
+    report.fix.speedOverGroundKnots = 14;
+    f.app.receive(report);
+    f.app.render();
+    CHECK(state.position() == report.fix.position && state.speed() == 14 && !state.course());
+    CHECK(f.app.view() != initial);
+    f.key(SDLK_m);
+    auto first = state.mark;
+    CHECK(first == report.fix.position);
+    f.key(SDLK_ESCAPE);
+    f.key(SDLK_LEFT);
+    auto panned = f.app.view();
+    report.fix.position->longitude += 1;
+    f.app.receive(report);
+    CHECK(f.app.view() == panned && state.position() != first);
+    f.key(SDLK_r);
+    CHECK(f.app.view() != panned);
+    f.key(SDLK_m);
+    CHECK(state.mark == first);
+    f.key(SDLK_ESCAPE);
+    report.expires = gpsd::Clock::now();
+    f.app.receive(report);
+    CHECK(!state.position() && !state.speed() && state.gps->status == gpsd::Status::stale);
+    CHECK(state.mark == first);
+}
 } // namespace
 
 int main() try {
@@ -286,6 +322,10 @@ int main() try {
     {
         Fixture f{window.get()};
         demos(f);
+    }
+    {
+        Fixture f{window.get()};
+        gps(f);
     }
     std::filesystem::remove("test-mode");
     return 0;

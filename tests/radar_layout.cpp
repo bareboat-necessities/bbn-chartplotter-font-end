@@ -1,4 +1,5 @@
 #include "app/helm.hpp"
+#include <chart_api/chart/console.hpp>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -8,6 +9,9 @@ using namespace helm;
         if (!(x)) throw std::runtime_error(#x);                                                                    \
     } while (false)
 int main(int argc, char **argv) {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    chart_api::chart::initializeRuntime();
+#endif
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
     CHECK(!SDL_Init(SDL_INIT_VIDEO));
@@ -72,8 +76,13 @@ int main(int argc, char **argv) {
         }
         capture("radar-overlay");
         CHECK(!app.layout().chart.empty());
+        const auto overlayWidth = app.layout().chart.width;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+        if (!emulator) CHECK(app.radarStatus().active && app.radarStatus().rows > 0);
+#endif
         click(700, 456);
         capture("radar-split");
+        CHECK(app.layout().chart.width > 0 && app.layout().chart.width < overlayWidth);
         auto camera = app.view();
         click(700, 398);
         CHECK(app.view() == camera);

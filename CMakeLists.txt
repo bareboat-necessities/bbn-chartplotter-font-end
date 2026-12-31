@@ -70,9 +70,11 @@ endif()
 FetchContent_MakeAvailable(uwd)
 include(cmake/uwd-hold-drag.cmake)
 
-add_library(helm STATIC src/app/helm.cpp src/ui/screens.cpp src/chart/chart.cpp src/chart/composition.cpp
+add_library(helm STATIC src/app/helm.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
+    src/chart/chart.cpp src/chart/composition.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
+include(cmake/network.cmake)
 include(cmake/radar.cmake)
 target_link_libraries(helm PUBLIC CHART_API::ChartEngine uwd::sdl2)
 if(MSVC)

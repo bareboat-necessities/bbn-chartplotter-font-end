@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdio>
+#include <ctime>
 
 namespace helm {
 using namespace uwd;
@@ -41,6 +42,19 @@ Theme palette(Mode mode) {
 }
 
 namespace {
+const char* gpsLabel(const State& model) {
+    if (!model.gps) return "Simulated data";
+    switch (model.gps->status) {
+    case gpsd::Status::searching: return "Searching for GPSD";
+    case gpsd::Status::valid: return "GPSD";
+    case gpsd::Status::noFix: return "No GPS fix";
+    case gpsd::Status::stale: return "Stale GPS fix";
+    case gpsd::Status::ambiguous: return "Multiple GPSD sources";
+    case gpsd::Status::disabled: return "GPS off";
+    default: return "GPS disconnected";
+    }
+}
+
 std::string positionText(chart::GeoPosition position) {
     const double lat = std::abs(position.latitude), lon = std::abs(position.longitude);
     char text[64];
@@ -221,12 +235,16 @@ void Helm::addHeader() {
     homeButton.set_bounds({0, 0, mode.x - (compact ? 74 : 153 * s), h});
 
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
-          p.disc({b.x + 8 * s, y}, 4 * s, t.amber);
-          p.text(model.page == Page::radar && !scope.selection.root.empty()
-                     ? (scope.data.source.replay ? "REPLAY" : "RADAR")
-                     : "DEMO",
+          const bool live = model.gps && model.position();
+          p.disc({b.x + 8 * s, y}, 4 * s, live ? t.green : t.amber);
+          p.text(!model.gps ? "DEMO" : live ? "GPS" : "NO FIX",
                  {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
-          if (!compact) p.text("14:32", {mode.x - 26 * s, y}, 16 * s, t.text, Align::right);
+          if (!compact) {
+              char clock[16] = "--:--";
+              auto now = std::time(nullptr);
+              if (auto utc = std::gmtime(&now)) std::strftime(clock, sizeof clock, "%H:%MZ", utc);
+              p.text(clock, {mode.x - 16 * s, y}, 15 * s, t.text, Align::right);
+          }
       }).set_bounds({homeButton.bounds().right(), 0, mode.x - homeButton.bounds().right(), h});
 
     const std::string name = modeNames[static_cast<int>(model.mode)];
@@ -267,10 +285,11 @@ void Helm::addHeader() {
           const float cy = middle(b).y;
           const auto left = compact ? title
                             : home  ? "BBN  ·  Display selector"
-                                    : positionText(model.boat.position);
+                                    : model.position() ? positionText(*model.position()) : std::string("Position unavailable");
           p.text(left, {12 * s, cy}, 12 * s, t.muted, Align::left, false, w * .32f);
-          p.text("Simulated data", {w / 2, cy}, 12 * s, t.muted);
-          p.text(model.mark ? "MOB ACTIVE" : "Offline", {w - 14 * s, cy}, 12 * s,
+          p.text(gpsLabel(model), {w / 2, cy}, 12 * s, model.position() ? t.muted : t.amber,
+                 Align::center, false, w * .35f);
+          p.text(model.mark ? "MOB ACTIVE" : "Offline charts", {w - 14 * s, cy}, 12 * s,
                  model.mark ? t.red : t.muted, Align::right, model.mark.has_value());
       }).set_bounds({0, area.body.bottom(), w, 40 * s});
 }
@@ -327,7 +346,7 @@ void Helm::addPanel() {
               break;
           case Panel::anchor:
               title = "Anchor Watch  ·  Radius";
-              note = "Center  " + positionText(model.boat.position);
+              note = model.position() ? "Center  " + positionText(*model.position()) : "Position unavailable";
               value = std::to_string(model.radius) + " m";
               break;
           case Panel::settings:
@@ -344,13 +363,13 @@ void Helm::addPanel() {
               note = "Simulated shutdown complete";
               break;
           case Panel::mob:
-              title = "DEMO  ·  MAN OVERBOARD";
-              note = "Position marked  ·  No alert sent";
-              value = positionText(*model.mark);
+              title = model.gps ? "MAN OVERBOARD" : "DEMO  ·  MAN OVERBOARD";
+              note = model.mark ? "Position marked  ·  No alert sent" : "No current GPS fix  ·  No alert sent";
+              value = model.mark ? positionText(*model.mark) : "No position recorded";
               break;
           case Panel::clearMob:
               title = "Clear MOB mark?";
-              note = "This removes the simulated position.";
+              note = "This removes the saved position.";
               break;
           default: break;
           }
@@ -400,7 +419,7 @@ void Helm::addPanel() {
         button(full, "Wake display", close);
     } else if (panel == Panel::mob) {
         button(left, "Dismiss", close);
-        button(right, "Clear mark...", [this] { open(Panel::clearMob); });
+        if (model.mark) button(right, "Clear mark...", [this] { open(Panel::clearMob); });
     } else if (panel == Panel::clearMob) {
         // A second tap at the previous location keeps the mark.
         button(right, "Keep mark", [this] { open(Panel::mob); });

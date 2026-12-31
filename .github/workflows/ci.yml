@@ -72,6 +72,7 @@ jobs:
           apt-get install -y --no-install-recommends "./$package"
           test -s /usr/lib/bbn-chartplotter-front-end/chart_api/gebco-2026-medium.nc
           SDL_VIDEODRIVER=dummy /usr/bin/chartplotter-front-end --smoke-test
+          timeout 60s xvfb-run -a /usr/bin/chartplotter-front-end --vulkan-smoke-test
           mkdir -p build/captures
           timeout 120s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' build/radar-layout build/captures
           for view in radar-ppi radar-overlay radar-split; do test -s build/captures/$view.png; done
@@ -133,7 +134,7 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
 
           tag="v$version"
-          printf '%s\n' 'Vulkan charts, radar overlay and split view. Experimental. Do not use for navigation or emergencies.' '' \
+          printf '%s\n' 'Vulkan charts, radar overlay and split view. Automatic GPSD. Experimental. Do not use for navigation or emergencies.' '' \
             'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run bin/chartplotter-front-end.exe. Arm requires Windows 11 (Arm64EC).' '' \
             "[Source]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) · [Build and tests]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" > notes.md
 

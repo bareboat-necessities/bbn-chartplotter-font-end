@@ -2,19 +2,41 @@
 
 [Download the latest binaries](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases/latest) · [All releases](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases)
 
-## Run the helm demo
+## Run the helm
 
 The C++20 helm opens on Home in a resizable 800 × 480 SDL2 window.
-It starts offline with simulated instruments and MOB. The default build uses
-the BBN camera, an illustrative coastline and a standalone radar scope.
-The [radar guide](docs/radar/README.md) covers connecting a Signal K scanner
-and building the full Vulkan chart, overlay and split views.
+Release builds use the Vulkan chart engine, local chart coverage and the
+[radar scope, overlay and split views](docs/radar/README.md). Use **Radar**
+and choose **Overlay** or **Split**. Narrow displays use tabs. Radar starts
+with simulated returns until a server is selected. A Vulkan driver is required.
+Charts load offline from the engine's installed coverage. To open a specific
+chart, set `BBN_CHART_FILE` to a local chart path before launch. A graticule
+alone means there is no local coverage at this view. Chart packs are separate.
 
-**Do not rely on the demo for navigation or emergencies.** Selecting a radar
-server can connect to real equipment. The client starts read-only. Enabling
+**Experimental. Do not rely on this application for navigation or emergencies.** Selecting a radar
+server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.
 
-[Native captures and video](docs/native/README.md) · [Original design references](docs/helm-workspaces/README.md)
+### GPSD
+
+The helm checks `127.0.0.1:2947` and then looks for a single IPv4
+`_gpsd._tcp` service on the local network using Avahi or Windows DNS-SD.
+Discovery and reconnect run in the background. On an untrusted network or
+when several services are present, set `BBN_GPSD=host:port` to pin the source.
+Use `BBN_GPSD=off` to disable reception. GPSD's JSON connection is read-only
+and unauthenticated. It needs no GPSD daemon on the display if the boat has
+a network server.
+
+A valid 2D or 3D fix supplies position, available speed in knots and true course.
+Pan to stop following the boat. Tap the north arrow or press **R** to resume.
+Fix loss or a disconnect clears live readings. A fix expires after five seconds.
+Unavailable readings including wind and depth remain blank. GPS course is never
+treated as radar heading. Radar registration still uses the scanner and its
+time-aligned Signal K navigation data.
+
+Use `--demo` to disable GPSD and show simulated instruments. The
+[earlier camera-only captures](docs/native/README.md) illustrate layout.
+The [Vulkan captures](docs/radar/README.md#native-captures) show chart rendering.
 
 Choose **Chart** for the full workspace, **Chart + Gauges** for speed over
 ground and apparent wind, or **Chart + Data** for speed, true course over
@@ -31,32 +53,33 @@ the camera and readings.
 | Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
 | Pan | Drag on the chart | Arrow keys |
 | Zoom | Pinch, scroll over the chart or tap **+** or **−** | **+** or **−** |
-| Restore the initial view | Tap the north arrow | **R** |
-| Mark the simulated position | Tap the red **MOB** button | **M** |
+| Recenter | Tap the north arrow | **R** |
+| Mark the current position | Tap the red **MOB** button | **M** |
 | Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
 
 The display mode applies to every workspace. The app saves it in the `mode`
 file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
 or unrecognized preferences start in Day. **Settings** also lets you hide
-simulated depth labels for this session.
+chart soundings for this session.
 
-**MOB** records the demo position immediately. Dismiss leaves the mark
-active. To remove it, open MOB, choose **Clear mark...** and confirm with
+**MOB** records the first current position in memory. No alert is sent.
+Without a fix the panel reports that no position was recorded. Dismissing
+or reopening the panel leaves the original mark intact until cleared or exit. To remove it, open MOB, choose **Clear mark...** and confirm with
 **Clear MOB**. **Autopilot** stays in standby while you adjust a demo
-heading. **Anchor Watch** shows the simulated center and lets you change
+heading. **Anchor Watch** shows the current center and lets you change
 the radius in 5 m steps from 5 to 500 m. The watch stays inactive.
 **Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
 to return. The operating system stays on.
 
 ## Install a release
 
-Choose **arm64** for a Raspberry Pi running 64-bit Debian Trixie or a Windows
-on Arm device. Choose **amd64** for an Intel or AMD 64-bit PC.
+Choose **arm64** for a Raspberry Pi running 64-bit Debian Trixie or a
+Windows 11 on Arm device. Windows Arm uses Arm64EC with x64 dependency DLLs. Choose **amd64** for an Intel or AMD 64-bit PC.
 
 - **Debian 13 Trixie** — download the matching `.deb`. From its directory, run
   `sudo apt install ./bbn-chartplotter-front-end_*.deb` with only that package
   present. Launch `chartplotter-front-end`.
-- **Windows** — extract the matching ZIP and run `chartplotter-front-end.exe`.
+- **Windows** — extract the matching ZIP and run `bin/chartplotter-front-end.exe`. Keep the entire directory together.
 
 Each release includes `SHA256SUMS`. Check your download with
 `sha256sum --ignore-missing -c SHA256SUMS` on Debian or compare the output of
@@ -76,7 +99,10 @@ only to the matching source file and leaves local checkouts unchanged.
 ### Debian 13 (amd64 or arm64)
 
 ```sh
-sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libavahi-client-dev python3-websockets
+sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libavahi-client-dev python3-websockets \
+  fonts-dejavu-core glslang-tools pkg-config libgdal-dev libeccodes-dev libarchive-dev liblzma-dev \
+  libcairo2-dev libgeos-dev libproj-dev liblua5.4-dev libpng-dev libpango1.0-dev libfribidi-dev \
+  librsvg2-dev libsqlite3-dev libssl-dev libvulkan-dev libxml2-dev libzstd-dev mesa-vulkan-drivers
 cmake -S . -B build -G Ninja
 cmake --build build --parallel 4
 ctest --test-dir build --output-on-failure
@@ -86,15 +112,25 @@ ctest --test-dir build --output-on-failure
 ### Native Windows (MSVC)
 
 Install Visual Studio with Desktop development with C++ and a Windows SDK.
-Run in PowerShell with `-A x64` on AMD64 or `-A ARM64` on ARM64.
-CMake builds SDL2 statically on Windows.
+Use Ninja and micromamba in PowerShell. The build script uses the pinned
+engine's Windows packaging helper. It checks the DLL closure, copies runtime
+data and licenses and creates a portable ZIP. Use `arm64ec` in place of `x64`
+when building on Windows 11 Arm with the Arm tools installed.
 
 ```powershell
-cmake -S . -B build -A x64
-cmake --build build --config Release --parallel 4
-ctest --test-dir build -C Release --output-on-failure
-.\build\Release\chartplotter-front-end.exe
+$env:CONDA_SUBDIR = "win-64"
+micromamba create -y -p C:\helm-env -f tools/windows-environment.yml
+./tools/windows.ps1 C:\helm-env x64
 ```
+
+### Source layout
+
+- `src/app` owns the SDL event loop, state and chart navigation updates.
+- `src/chart` owns chart interaction and Vulkan composition.
+- `src/ui` owns shared controls, Home, instrument layout, panels and themes.
+- `src/navigation` owns the GPSD stream and fix validation.
+- `src/network` provides discovery and UTC parsing for multiple data sources.
+- `src/radar` owns Signal K radar, controls, registration and the scope.
 
 ### Troubleshooting and CI
 
@@ -110,11 +146,16 @@ of each capture and verifies that a click changes the chart after resizing.
 
 ```sh
 sudo apt-get install ffmpeg xauth xdotool xvfb
-timeout 90s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash tools/capture.sh
+timeout 180s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash tools/capture.sh
 ```
 
 Results go to `build/captures/`. Pass an executable path and output directory
 as the first and second script arguments to override the defaults.
+
+Release jobs also launch the packaged Vulkan renderer and exercise the scope,
+overlay and split views with Mesa on Linux and SwiftShader on Windows. These
+software drivers are test dependencies. The sanitizer workflow explicitly uses
+`-DHELM_FULL_CHART=OFF` for camera-only tests.
 
 CTest uses SDL's dummy driver for the window smoke test and deterministic
 mouse, touch and keyboard interactions. The tests exercise layout and camera

@@ -42,12 +42,36 @@ jobs:
         shell: pwsh
         run: |
           $test = Join-Path $env:RUNNER_TEMP "extracted"
+          $layout = Resolve-Path build/radar-layout.exe
           Expand-Archive -Path "bbn-chartplotter-front-end-windows-*.zip" -DestinationPath $test
           Set-Location "$test/bbn-chartplotter-front-end"
           if (!(Test-Path share/chart_api/gebco-2026-medium.nc)) { throw "Missing chart assets" }
           $env:SDL_VIDEODRIVER = 'dummy'
           & ./bin/chartplotter-front-end.exe --smoke-test
           if ($LASTEXITCODE -ne 0) { throw "Packaged helm failed" }
+          Remove-Item Env:SDL_VIDEODRIVER
+          # Test-only software Vulkan driver from the pinned Chrome for Testing archive.
+          # None of these files enter the release ZIP.
+          $PSNativeCommandUseErrorActionPreference = $true
+          $url = 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-headless-shell-win64.zip'
+          curl.exe --retry 3 -fsSL $url -o driver.zip
+          if ((Get-FileHash driver.zip).Hash -ne '7ad3b156ffc0c19e6cb6ecb2767c00b4d97496425d1792688e1a98bed58e8ccd') {
+            throw 'Unexpected SwiftShader archive'
+          }
+          tar -xf driver.zip chrome-headless-shell-win64/vk_swiftshader_icd.json chrome-headless-shell-win64/vk_swiftshader.dll
+          $env:VK_DRIVER_FILES = (Resolve-Path chrome-headless-shell-win64/vk_swiftshader_icd.json).Path
+          & ./bin/chartplotter-front-end.exe --vulkan-smoke-test
+          Copy-Item $layout bin
+          New-Item -ItemType Directory captures | Out-Null
+          & ./bin/radar-layout.exe captures
+          foreach ($view in 'radar-ppi','radar-overlay','radar-split') {
+            if (!(Get-Item "captures/$view.png").Length) { throw "Missing $view capture" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captures-windows-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/extracted/bbn-chartplotter-front-end/captures/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bbn-chartplotter-front-end-windows-${{ matrix.architecture }}

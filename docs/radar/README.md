@@ -5,7 +5,7 @@
 [Engine implementation #362](https://github.com/bareboat-necessities/bbn-chartplotter/pull/362) ·
 [SDK contract and timings](https://github.com/bareboat-necessities/bbn-chartplotter/blob/5fce2daac58d86f6874cb18fa3369eecc1beaabc/docs/facade/radar.md)
 
-**Experimental.** The helm starts with simulated instruments, clock and MOB. Radar can connect to real equipment when you select a server. Do not use this demo for navigation or emergencies. Transmitting can expose people to RF energy. Verify the scanner, installation and safe operating conditions on the vessel before enabling commands.
+**Experimental.** The helm looks for GPSD independently of radar. The radar simulator has a fixed test origin. Radar can connect to real equipment when you select a server. Do not use this demo for navigation or emergencies. Transmitting can expose people to RF energy. Verify the scanner, installation and safe operating conditions on the vessel before enabling commands.
 
 ## View a scanner
 
@@ -41,18 +41,18 @@ Mayara 3.20.0 supplied sparse emulated returns at 42.3344° N, 70.995° W. The e
 
 ## Build
 
-The [default build](../../README.md#build) uses the lightweight camera and supports the PPI. It disables chart overlay and split. Both builds use chart_api contract v1 from engine `main` commit `5fce2daac58d86f6874cb18fa3369eecc1beaabc`, verified with SHA-256 in CMake. The full build requires the [engine build dependencies](https://github.com/bareboat-necessities/bbn-chartplotter/blob/5fce2daac58d86f6874cb18fa3369eecc1beaabc/docs/facade/getting-started.md) and a Vulkan device.
+The [default build](../../README.md#build) and release binaries use Vulkan and support the PPI, overlay and split views. The optional test build with `-DHELM_FULL_CHART=OFF` uses the lightweight camera and PPI only. Both builds use chart_api contract v1 from engine `main` commit `5fce2daac58d86f6874cb18fa3369eecc1beaabc`, verified with SHA-256 in CMake. The full build requires the [engine build dependencies](https://github.com/bareboat-necessities/bbn-chartplotter/blob/5fce2daac58d86f6874cb18fa3369eecc1beaabc/docs/facade/getting-started.md) and a Vulkan device.
 
 ```sh
 cmake -S . -B full -G Ninja -DHELM_FULL_CHART=ON -DHELM_RADAR_NETWORK=ON
 cmake --build full --parallel 4
 ctest --test-dir full --output-on-failure
-BBN_CHART_FILE=/path/to/US5BOSCD.000 ./full/bbn-chartplotter-front-end
+BBN_CHART_FILE=/path/to/US5BOSCD.000 ./full/chartplotter-front-end
 ```
 
 To use a matching installed SDK, add `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Install both Development and ChartAssets. Chart loading remains offline. A graticule alone indicates no local chart coverage at that view.
 
-The transport needs libcurl 7.86 or newer built with WebSocket support. CMake enables networking when it finds a suitable library version. Use `-DHELM_RADAR_NETWORK=OFF` for simulation only. Avahi is optional. For an authenticated provider set `BBN_RADAR_ROOT` to the exact HTTPS service root without a trailing slash and supply the bearer token via `BBN_RADAR_TOKEN`. Credentials in URLs are rejected. TLS verification stays enabled.
+The transport needs libcurl 7.86 or newer built with WebSocket support. CMake enables radar networking by default. Use `-DHELM_RADAR_NETWORK=OFF` for radar simulation only. GPSD also uses libcurl. Avahi is optional. For an authenticated provider set `BBN_RADAR_ROOT` to the exact HTTPS service root without a trailing slash and supply the bearer token via `BBN_RADAR_TOKEN`. Credentials in URLs are rejected. TLS verification stays enabled.
 
 ## Data policy
 
@@ -85,4 +85,4 @@ Allow the simulator to start before connecting. Add `--targets none` to the Maya
 
 On Debian 13 amd64 the camera build passed 21 checks and the installed SDK build passed 18 checks. Mayara's ordinary feed delivered 4,480 registered spokes and 4,766,034 binary payload bytes over approximately 5.5 seconds. Sparse mode delivered 1,120 registered spokes and 1,191,548 bytes. A repeated sparse run with tracking disabled registered all 1,120 spokes. All three runs had zero observed drops and decode rejections. Equipment writes were exercised only with the mock.
 
-Remaining checks include live vessel navigation, physical scanners, mDNS on a vessel LAN, authenticated TLS deployments, compressed transport, the full overlay on Windows and Debian arm64, physical high DPI, and sustained Pi 4/5 performance including display latency. Rectangular exclusion zones and vendor-specific buttons have no editor. The helm uses provider track identities and does not fuse AIS tracks or send provider acknowledgements.
+Remaining checks include live vessel navigation, physical scanners, mDNS on a vessel LAN, authenticated TLS deployments, compressed transport, hardware-accelerated overlays on Windows and Debian arm64, physical high DPI, and sustained Pi 4/5 performance including display latency. Rectangular exclusion zones and vendor-specific buttons have no editor. The helm uses provider track identities and does not fuse AIS tracks or send provider acknowledgements.

@@ -68,7 +68,6 @@ struct Intent {
     Json body;
     enum Action { control, acquire, cancel } action = control;
 };
-std::vector<std::string> servers(const std::function<bool()> &cancelled);
 bool safeKey(const std::string &);
 void discover(State &, const Json &);
 void capabilities(State &, const Json &, const Selection &);
