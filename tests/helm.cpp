@@ -276,8 +276,8 @@ void gps(Fixture& f) {
     auto initial = f.app.view();
     gpsd::Report report{gpsd::Status::valid};
     report.expires = gpsd::Clock::now() + gpsd::lifetime;
-    report.fix.position = chart::GeoPosition{42, -71};
-    report.fix.fix = chart::FixQuality::standard;
+    report.fix.position = chart_api::chart::GeoPosition{42, -71};
+    report.fix.fix = chart_api::chart::FixQuality::standard;
     report.fix.speedOverGroundKnots = 14;
     f.app.receive(report);
     f.app.render();
