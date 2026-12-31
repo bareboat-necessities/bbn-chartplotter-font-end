@@ -124,6 +124,7 @@ int main(int argc, char** argv) try {
     service.start({.endpoint = argv[1]});
     auto reader = service.subscribe();
     auto slow = service.subscribe();
+    uint64_t burstEnd{};
     for (auto expected : {Status::valid, Status::noFix, Status::disconnected, Status::valid}) {
         auto end = Clock::now() + 8s;
         for (;;) {
@@ -134,6 +135,15 @@ int main(int argc, char** argv) try {
                     CHECK(view.endpoint == argv[1] && view.data[Q::Position].longitude_deg == -71);
                 else
                     CHECK(!view.value(Q::Position));
+                // One loss per TPV plus expiry of the selected position and
+                // quality fields. The worker may publish several batches before
+                // the daemon closes. Acknowledge only after the entire burst.
+                if (expected == Status::valid) {
+                    burstEnd = view.data.event_sequence + 300;
+                    for (const auto& value : view.data.selected)
+                        if (value.valid) ++burstEnd;
+                }
+                if (expected == Status::noFix && view.data.event_sequence < burstEnd) continue;
                 std::cout << "ok" << std::endl;
                 break;
             }
