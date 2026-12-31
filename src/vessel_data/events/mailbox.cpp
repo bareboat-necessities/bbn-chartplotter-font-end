@@ -5,9 +5,9 @@ namespace helm::vessel {
 bool Mailbox::publish(Model& model, Time time) {
     auto next = model.snapshot(time);
     std::lock_guard lock(mutex);
-    if (current && current->status == next.status && current->endpoint == next.endpoint &&
-        current->device == next.device && next.data.event_sequence == cursor &&
-        next.data.source_overflows == current->data.source_overflows &&
+    if (current && current->connections == next.connections && current->status == next.status &&
+        current->endpoint == next.endpoint && current->device == next.device &&
+        next.data.event_sequence == cursor && next.data.source_overflows == current->data.source_overflows &&
         next.data.queue_overflows == current->data.queue_overflows) {
         size_t i = 0;
         while (i < signalk_mini::quantity_count && !next.data.changed(static_cast<Q>(i), current->data))

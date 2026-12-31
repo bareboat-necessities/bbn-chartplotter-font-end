@@ -5,43 +5,52 @@
 
 using namespace helm::vessel;
 using namespace std::chrono_literals;
-#define CHECK(x) do { if (!(x)) throw std::runtime_error(#x); } while(false)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) throw std::runtime_error(#x);                                                              \
+    } while (false)
 
 int main(int argc, char** argv) try {
-    CHECK(argc>=4);
-    Options options{.endpoint="off"};
-    options.inputs = {
-        {11, Protocol::nmea0183, Transport::tcp, "127.0.0.1", std::stoi(argv[1]), 100},
-        {12, Protocol::nmea0183, Transport::udp, "0.0.0.0", std::stoi(argv[2]), 50}
-    };
-    if (*argv[3]) options.inputs.push_back({13, Protocol::nmea0183, Transport::serial, argv[3], 4800});
-    if (argc>4) options.signalk = argv[4];
+    CHECK(argc >= 4);
+    Options options{.endpoint = "off"};
+    options.inputs = {{11, Protocol::nmea0183, Transport::tcp, "127.0.0.1", std::stoi(argv[1]), 100},
+                      {12, Protocol::nmea0183, Transport::udp, "0.0.0.0", std::stoi(argv[2]), 50}};
+    if (*argv[3]) options.inputs.push_back({13, Protocol::nmea0183, Transport::serial, argv[3], 4800, 150});
+    if (argc > 4) options.signalk = argv[4];
     Service service;
     service.start(options);
     auto reader = service.subscribe();
     auto wait = [&](auto ready) {
-        auto end=Clock::now()+6s;
+        auto end = Clock::now() + 4s;
         do {
-            if (auto update=reader.take(); update && ready(*update->snapshot)) {
-                std::cout<<"ok"<<std::endl;
+            if (auto update = reader.take(); update && ready(*update->snapshot)) {
+                std::cout << "ok" << std::endl;
                 return;
             }
             std::this_thread::sleep_for(10ms);
-        } while(Clock::now()<end);
+        } while (Clock::now() < end);
         throw std::runtime_error("Timed out waiting for selected readings");
     };
-    wait([](const Snapshot& s){return s.value(Q::Position)==48 && s.value(Q::SpeedOverGroundKn)==8.5 &&
-        s.data[Q::Position].source==11 && s.value(Q::ApparentWindKn)==12.2;});
-    wait([](const Snapshot& s){return s.value(Q::Position)==49 && s.data[Q::Position].peer!=0 &&
-        !s.value(Q::SpeedOverGroundKn) && !s.value(Q::CourseTrueDeg);});
-    wait([](const Snapshot& s){return !s.value(Q::ApparentWindKn) && !s.value(Q::ApparentWindDeg);});
-    if (*argv[3]) wait([](const Snapshot& s){return s.value(Q::HeadingMagneticDeg)==91.5 &&
-        s.value(Q::MagneticVariationDeg)==-3 && s.data[Q::HeadingMagneticDeg].source==13;});
-    auto start=Clock::now();
+    wait([](const Snapshot& s) {
+        return s.value(Q::Position) == 48 && s.value(Q::SpeedOverGroundKn) == 8.5 &&
+               s.data[Q::Position].source == 11 &&
+               std::abs(s.value(Q::ApparentWindKn).value_or(0) - 12.2) < .001;
+    });
+    wait([](const Snapshot& s) {
+        return s.value(Q::Position) == 49 && s.data[Q::Position].peer != 0 &&
+               !s.value(Q::SpeedOverGroundKn) && !s.value(Q::CourseTrueDeg);
+    });
+    wait([](const Snapshot& s) { return !s.value(Q::ApparentWindKn) && !s.value(Q::ApparentWindDeg); });
+    if (*argv[3])
+        wait([](const Snapshot& s) {
+            return s.value(Q::HeadingMagneticDeg) == 91.5 && s.value(Q::MagneticVariationDeg) == -3 &&
+                   s.data[Q::HeadingMagneticDeg].source == 13;
+        });
+    auto start = Clock::now();
     service.stop();
-    CHECK(Clock::now()-start<1s);
+    CHECK(Clock::now() - start < 1s);
     return 0;
-} catch(const std::exception& e) {
-    std::cerr<<e.what()<<std::endl;
+} catch (const std::exception& e) {
+    std::cerr << e.what() << std::endl;
     return 1;
 }

@@ -7,9 +7,7 @@ using Store = signalk_mini::ModelStore<double>;
 using Selection = signalk_mini::NavigationState<double>;
 inline constexpr auto gpsSource = signalk_mini::FirstConnectorSourceId;
 inline std::uint64_t micros(Time time) {
-    // Reserve room to backdate a fix even at system boot.
-    return std::chrono::duration_cast<std::chrono::microseconds>(time.monotonic.time_since_epoch() + lifetime)
-        .count();
+    return std::chrono::duration_cast<std::chrono::microseconds>(time.monotonic.time_since_epoch()).count();
 }
 void simulate(Store&, std::uint64_t now);
 struct Gpsd;
@@ -17,6 +15,7 @@ class Model {
     std::unique_ptr<Gpsd> gps;
 
   public:
+    std::vector<Health> connections;
     Selection selection;
     Store store;
     Status status = Status::searching;

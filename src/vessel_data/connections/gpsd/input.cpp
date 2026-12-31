@@ -102,7 +102,7 @@ bool Model::read(std::string_view line, Time time) {
     serializeJson(doc, record);
     record += '\n';
     const auto age = duration_cast<microseconds>(std::max(time.utc - stamp, Utc::duration::zero()));
-    const auto receipt = same ? previous.received_us : now - age.count();
+    const auto receipt = same ? previous.received_us : now - std::min<uint64_t>(now, age.count());
     if (!gps->input.feed_octets(reinterpret_cast<const uint8_t*>(record.data()), record.size(), gpsSource,
                                 receipt))
         return false;
@@ -120,13 +120,15 @@ bool Model::read(std::string_view line, Time time) {
 
 Snapshot Model::snapshot(Time time) {
     auto frame = store.snapshot(micros(time));
-    if (frame[Q::Position].valid)
-        status = Status::valid;
-    else if (status == Status::valid)
+    if (!frame[Q::Position].valid &&
+        (status == Status::valid || (frame[Q::Position].revision && status == Status::disabled)))
         status = Status::stale;
     ModelChange unused;
     while (store.changes().pop(unused)) {
     }
-    return {mode, status, endpoint, gps->observed.value_or(gps->pin), frame, time.monotonic};
+    return {mode,       frame[Q::Position].valid ? Status::valid : status,
+            endpoint,   gps->observed.value_or(gps->pin),
+            frame,      time.monotonic,
+            connections};
 }
 } // namespace helm::vessel

@@ -6,7 +6,7 @@ import os
 import socket
 import subprocess
 import sys
-import time
+import json
 
 
 def line(body):
@@ -34,7 +34,7 @@ with contextlib.ExitStack() as stack:
         stack.callback(os.close, slave)
         device = os.ttyname(slave)
     args = [sys.argv[1], str(gps.getsockname()[1]), str(destination[1]), device]
-    if len(sys.argv)>2:
+    if len(sys.argv) > 2:
         stalled = bind(socket.SOCK_STREAM)
         args.append("http://127.0.0.1:%d/signalk" % stalled.getsockname()[1])
     app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE))
@@ -44,10 +44,26 @@ with contextlib.ExitStack() as stack:
             raise RuntimeError("Missing sensor acknowledgement")
 
     conn = stack.enter_context(gps.accept()[0])
-    if len(sys.argv)>2:
-        blocked = stack.enter_context(stalled.accept()[0])
-        blocked.settimeout(3)
-        assert blocked.recv(1024).startswith(b"GET /signalk ")
+    if len(sys.argv) > 2:
+        authority = "127.0.0.1:%d" % stalled.getsockname()[1]
+        endpoints = {"endpoints": {"v1": {"signalk-http": "http://" + authority + "/api/",
+                                         "signalk-ws": "ws://" + authority + "/stream"}}}
+        model = {"self": "vessels.boat", "vessels": {"boat": {}}}
+        for path, reply in [("discovery", endpoints), ("rest", model), ("upgrade", None)]:
+            blocked = stack.enter_context(stalled.accept()[0])
+            blocked.settimeout(3)
+            headers = b""
+            while b"\r\n\r\n" not in headers:
+                data = blocked.recv(1024)
+                if not data or len(headers) > 16384:
+                    raise RuntimeError("Invalid HTTP request")
+                headers += data
+            assert headers.startswith(b"GET ")
+            if path == sys.argv[2]:
+                break
+            body = json.dumps(reply).encode()
+            blocked.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+            blocked.close()
     conn.sendall(line("GPRMC,123519,A,4800.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))
     wind.sendto(line("IIMWV,315.0,R,12.2,N,A"), destination)
     check()
