@@ -1,5 +1,8 @@
 #include "app/helm.hpp"
 #include "app/launch.hpp"
+#ifndef CHART_API_CHART_CAMERA_ONLY
+#include "ui/boat_setup.hpp"
+#endif
 
 #include <chart_api/chart/console.hpp>
 #include <cstdio>
@@ -9,13 +12,11 @@
 #include <string_view>
 #include <vector>
 
-int main(int argc, char** argv) try {
-#ifndef CHART_API_CHART_CAMERA_ONLY
-    chart_api::chart::initializeRuntime();
-#endif
-    const std::vector<std::string_view> args(argv + 1, argv + argc);
-    auto launch = helm::parseLaunch(args);
-    SDL_SetMainReady();
+namespace {
+constexpr int reopenSettings = 2;
+// Release the live renderer, connections and SDL window before entering setup.
+// Chart storage and startup view changes apply to a fresh engine session.
+int run(const helm::Launch& launch) {
     SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
     if (SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(SDL_GetError());
     struct Cleanup {
@@ -40,7 +41,7 @@ int main(int argc, char** argv) try {
     helm::Helm app(window.get(),
                    dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir.get())) / "mode"
                        : std::filesystem::path{},
-                   std::move(launch.storage), launch.radar);
+                   launch);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (checkVulkan) {
         SDL_Event key{};
@@ -64,13 +65,48 @@ int main(int argc, char** argv) try {
         const int timeout = app.timeout();
         if (SDL_WaitEventTimeout(&event, timeout)) {
             do {
-                if (!app.handle(event)) return 0;
+                const bool running = app.handle(event);
+                if ((!running || app.settingsRequested()) && app.prepareToClose())
+                    return running ? reopenSettings : 0;
             } while (SDL_PollEvent(&event));
         } else if (timeout < 0) {
             throw std::runtime_error(SDL_GetError());
         }
         app.render();
     }
+}
+} // namespace
+
+int main(int argc, char** argv) try {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    chart_api::chart::initializeRuntime();
+#endif
+    const std::vector<std::string_view> args(argv + 1, argv + argc);
+    auto launch = helm::parseLaunch(args);
+    SDL_SetMainReady();
+#ifdef CHART_API_CHART_CAMERA_ONLY
+    return run(launch);
+#else
+    namespace setup = chart_api::chart::setup;
+    if (!launch.profile || launch.smoke || launch.vulkanSmoke) return run(launch);
+    auto& profile = *launch.profile;
+    chart_api::chart::JobRequest request;
+    request.configuration.storage = launch.storage;
+    setup::Overrides flags{.directory = launch.packsOverride};
+    const char* chartFile = std::getenv("BBN_CHART_FILE");
+    const bool skip = launch.skipSetup || launch.demo || (chartFile && *chartFile);
+    int step = setup::initialStep(profile, request, flags, launch.setup, skip);
+    for (;;) {
+        if (step >= 0 && !setup::boatWizard(profile, request, flags, step)) return 0;
+        if (profile.complete() && !flags.directory)
+            launch.storage.packDirectory = setup::path(profile.data.at("storage").value("packDirectory", ""));
+        const int result = run(launch);
+        if (result != reopenSettings) return result;
+        // The chart manager can record agreement to NOAA terms while the helm is running.
+        profile = setup::Profile::read(profile.file);
+        step = profile.complete() ? setup::settingsPage : setup::startPage;
+    }
+#endif
 } catch (const std::exception& error) {
     std::fprintf(stderr, "%s\n", error.what());
     return 1;

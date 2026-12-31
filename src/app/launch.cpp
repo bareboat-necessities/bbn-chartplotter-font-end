@@ -1,6 +1,8 @@
 #include "app/launch.hpp"
 
+#ifdef CHART_API_CHART_CAMERA_ONLY
 #include <nlohmann/json.hpp>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -14,6 +16,7 @@ fs::path utf8Path(std::string_view text) {
     return std::u8string_view(reinterpret_cast<const char8_t*>(text.data()), text.size());
 }
 
+#ifdef CHART_API_CHART_CAMERA_ONLY
 fs::path viewerProfile() {
     fs::path base;
 #ifdef _WIN32
@@ -41,6 +44,7 @@ fs::path savedPacks(fs::path file) {
     if (!profile.contains("storage")) return {};
     return utf8Path(profile.at("storage").value("packDirectory", ""));
 }
+#endif
 } // namespace
 
 Launch parseLaunch(std::span<const std::string_view> args) {
@@ -61,18 +65,32 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         if (key == "--cache-dir") launch.storage.cacheDirectory = path();
         else if (key == "--packs-dir") launch.storage.packDirectory = path();
         else if (key == "--config") profile = path();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+        else if (input == "--setup") launch.setup = true;
+#endif
+        else if (input == "--skip-setup") launch.skipSetup = true;
         else if (input == "--no-radar") launch.radar = false;
         else if (input == "--demo") launch.demo = true;
         else if (input == "--smoke-test") launch.smoke = true;
         else if (input == "--vulkan-smoke-test") launch.vulkanSmoke = true;
         else throw std::invalid_argument("Unknown option: " + std::string(input));
     }
-    if (launch.storage.packDirectory.empty()) {
-        try {
+    if (launch.skipSetup && launch.setup) throw std::invalid_argument("Choose --setup or --skip-setup");
+    launch.packsOverride = !launch.storage.packDirectory.empty();
+    try {
+#ifdef CHART_API_CHART_CAMERA_ONLY
+        if (!launch.packsOverride)
             launch.storage.packDirectory = savedPacks(profile.empty() ? viewerProfile() : profile);
-        } catch (const std::exception& e) {
-            std::fprintf(stderr, "Cannot read viewer pack location, using cache defaults: %s\n", e.what());
-        }
+#else
+        namespace setup = chart_api::chart::setup;
+        auto loaded = setup::Profile::read(profile.empty() ? setup::defaultFile() : profile);
+        if (loaded.complete() && !launch.packsOverride)
+            launch.storage.packDirectory = setup::path(loaded.data.at("storage").value("packDirectory", ""));
+        launch.profile = std::move(loaded);
+#endif
+    } catch (const std::exception& e) {
+        if (launch.setup) throw;
+        std::fprintf(stderr, "Cannot read viewer profile, using cache defaults: %s\n", e.what());
     }
     return launch;
 }

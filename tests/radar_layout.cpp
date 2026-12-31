@@ -116,9 +116,8 @@ int main(int argc, char **argv) {
         key(SDLK_1);
         key(SDLK_r);
         key(SDLK_m);
-        key(SDLK_ESCAPE);
-        CHECK(app.state().mark && app.state().panel == Panel::none);
         app.render();
+        CHECK(app.state().mobActive && app.state().panel == Panel::none);
         app.snapshot(std::filesystem::path(argv[1]) / "chart-mob.png");
         resize.window.event = SDL_WINDOWEVENT_MINIMIZED;
         send(resize);

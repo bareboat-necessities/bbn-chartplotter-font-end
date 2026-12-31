@@ -1,6 +1,7 @@
 #include "app/helm.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <chart_api/chart/adapters/session.hpp>
+#include "chart/tools.hpp"
 #endif
 #include <cmath>
 
@@ -20,6 +21,15 @@ void Helm::startGps(std::string endpoint) {
             camera.fit(startup.home, camera.viewport());
         }
         awaitingFirstFix = true;
+    }
+    if (tools) {
+        tools->restore();
+        if (tools->mob.active()) {
+            model.mobActive = true;
+            show(Page::chart);
+            follow = false;
+            rebuild();
+        }
     }
 #endif
     gpsClient = std::make_unique<gpsd::Client>(std::move(endpoint), [] {

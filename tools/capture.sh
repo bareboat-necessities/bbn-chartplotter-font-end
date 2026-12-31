@@ -14,7 +14,7 @@ cleanup() {
     rmdir "$XDG_DATA_HOME/BBN/Chartplotter" "$XDG_DATA_HOME/BBN" "$XDG_DATA_HOME" 2>/dev/null || true
 }
 trap cleanup EXIT
-"$app" >"$out/frontend.log" 2>&1 &
+"$app" --skip-setup >"$out/frontend.log" 2>&1 &
 pid=$!
 window=$(timeout 15s xdotool search --sync --onlyvisible --all --pid "$pid" --name '^BBN Chartplotter Front End$')
 xdotool windowmove --sync "$window" 0 0 windowfocus --sync "$window" mousemove 2 470
