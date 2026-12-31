@@ -1,6 +1,6 @@
 add_library(helm-radar STATIC src/radar/client.cpp src/radar/state.cpp src/radar/spokes.cpp)
 target_include_directories(helm-radar PUBLIC src)
-target_link_libraries(helm-radar PUBLIC helm-network CHART_API::ChartEngine nlohmann_json::nlohmann_json Threads::Threads)
+target_link_libraries(helm-radar PUBLIC helm-network VesselDataService CHART_API::ChartEngine nlohmann_json::nlohmann_json Threads::Threads)
 option(HELM_RADAR_NETWORK "Enable Signal K over HTTP and WebSocket with libcurl" ${CURL_FOUND})
 if(HELM_RADAR_NETWORK)
     target_link_libraries(helm-radar PRIVATE CURL::libcurl)

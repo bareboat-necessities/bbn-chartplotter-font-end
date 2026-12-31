@@ -11,6 +11,7 @@
 namespace helm::vessel {
 using Clock = std::chrono::steady_clock;
 using Utc = std::chrono::system_clock;
+inline constexpr auto gpsSource = signalk_mini::FirstConnectorSourceId;
 using Q = signalk_mini::Quantity;
 using Event = signalk_mini::NavigationEvent;
 inline constexpr auto lifetime = std::chrono::seconds(5);
@@ -65,6 +66,13 @@ struct Update {
 };
 
 struct Mailbox;
+struct Sample {
+    std::chrono::microseconds time;
+    double value, longitude{};
+    signalk_mini::ReceiverId receiver;
+    uint64_t segment{};
+};
+
 class Subscription {
     friend class Service;
     std::weak_ptr<Mailbox> mailbox;
@@ -72,6 +80,8 @@ class Subscription {
 
   public:
     std::optional<Update> take();
+    std::optional<Sample> sample(Q, Utc::time_point,
+                                 std::chrono::milliseconds maxGap = std::chrono::seconds(2)) const;
     // Runs on the calling thread, outside the mailbox lock. Safe to unsubscribe inside.
     bool poll(const std::function<void(const Update&)>& consume) {
         auto update = take();

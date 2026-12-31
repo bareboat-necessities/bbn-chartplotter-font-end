@@ -155,3 +155,22 @@ Native SDL captures from the touch regression:
 ![Connections at 800×480 in Day mode](connections/connections-wide-Day.png)
 ![Source selection in Dusk mode](connections/connections-sources-Dusk.png)
 ![Connections at 360×640 in Night mode](connections/connections-portrait-Night.png)
+
+## Measurement history
+
+Each subscription can query a selected measurement at a UTC time with
+`reader.sample(Q::HeadingTrueDeg, when, std::chrono::seconds(1))`. The last
+argument bounds the distance between adjacent samples. Unknown UTC uses
+the wall time corresponding to monotonic receipt. Queries outside recorded
+coverage return no value. Receiver changes, loss, missed events and time
+resets break continuity. Bearings cross north by the short arc and longitude
+wraps across the antimeridian. Codes and counts require exact observations.
+
+The history limits each series to 4,096 points. Heading and attitude retain
+two minutes, position and ground motion ten minutes, and other quantities
+thirty minutes. Radar retains a separate two-second series for its existing
+time-stamped Signal K feed. A delayed sweep uses an interpolated position
+and heading when available. Supplied scanner bearings remain authoritative.
+Chart + Gauges and Chart + Data read the same apparent wind speed, and
+the numeric depth is the transducer reading in metres. Missing readings
+display as unavailable.

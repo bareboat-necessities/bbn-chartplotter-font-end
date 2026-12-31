@@ -81,6 +81,26 @@ int main() {
     nav["updates"][0]["timestamp"] = "1970-01-01T00:01:40.500Z";
     delta(live, nav, "A", 100000);
     CHECK(live.nav.gps && live.nav.heading && live.nav.course && live.nav.fixMs == 100500);
+    {
+        State delayed = s;
+        delayed.nav = {};
+        delayed.nav.forward = delayed.nav.starboard = 0;
+        for (int i : {0, 1}) {
+            nav["updates"][0]["timestamp"] = i ? "1970-01-01T00:01:41Z" : "1970-01-01T00:01:40Z";
+            auto& values = nav["updates"][0]["values"];
+            values[0]["value"]["latitude"] = i ? 42.2 : 42.0;
+            values[1]["value"] = (i ? 1. : 359.) * std::numbers::pi / 180;
+            delta(delayed, nav, "A", 101000);
+        }
+        Observation mid;
+        mid.spoke.unixMillis = 100500;
+        normalize(mid, delayed, now, 101100);
+        CHECK(mid.spoke.bearing == 0 && mid.spoke.antenna);
+        CHECK(std::abs(mid.spoke.antenna->latitude - 42.1) < .00001);
+        mid.spoke.bearing = 123;
+        normalize(mid, delayed, now, 101100);
+        CHECK(mid.spoke.bearing == 123);
+    }
     auto original = o.spoke.antenna;
     o.spoke.derivedAntenna = false;
     normalize(o, s, now, 100100);

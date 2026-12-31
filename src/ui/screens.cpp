@@ -46,7 +46,10 @@ const char* gpsLabel(const State& model) {
     if (!model.gps) return "Simulated data";
     switch (model.gps->status) {
     case gpsd::Status::searching: return "Searching for GPSD";
-    case gpsd::Status::valid: return "GPSD";
+    case gpsd::Status::valid:
+        if (model.readings && model.readings->data[vessel::Q::Position].source != vessel::gpsSource)
+            return "GNSS";
+        return "GPSD";
     case gpsd::Status::noFix: return "No GPS fix";
     case gpsd::Status::stale: return "Stale GPS fix";
     case gpsd::Status::ambiguous: return "Multiple GPSD sources";

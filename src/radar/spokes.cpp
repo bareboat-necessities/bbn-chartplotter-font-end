@@ -149,32 +149,39 @@ void normalize(Observation &obs, const State &state, RadarTime now, std::int64_t
         const auto age = std::max(0ms, std::chrono::milliseconds(wall - t));
         row.deadline = std::min(row.deadline, now + navLife - age);
     };
-    if (!nav.heading || !aligned(nav.headingMs)) return;
-    const auto h = *nav.heading;
+    if (!nav.heading || !liveTime) return;
+    const auto stamp = std::chrono::milliseconds(*row.unixMillis);
+    const auto angle = nav.headings.at(stamp, 2*clockTolerance, vessel::Q::HeadingTrueDeg);
+    const auto headingTime = angle ? *row.unixMillis : nav.headingMs;
+    if (!aligned(headingTime)) return;
+    const auto h = angle ? angle->value * std::numbers::pi / 180 : *nav.heading;
     if (!row.bearing) {
         const auto n = state.source.slots;
         row.bearing = (row.angle + unsigned(std::lround(h * n / (2 * std::numbers::pi)))) % n;
         row.derivedBearing = true;
-        limit(nav.headingMs);
+        limit(headingTime);
     }
-    if (!row.antenna && nav.gps && nav.forward && nav.starboard && aligned(nav.positionMs)) {
+    const auto position = nav.positions.at(stamp, 2*clockTolerance, vessel::Q::Position);
+    const auto positionTime = position ? *row.unixMillis : nav.positionMs;
+    if (!row.antenna && nav.gps && nav.forward && nav.starboard && aligned(positionTime)) {
+        const auto gps = position ? GeoPosition{position->value, position->longitude} : *nav.gps;
         const auto distance = std::hypot(*nav.forward, *nav.starboard);
         const auto bearing = h + std::atan2(*nav.starboard, *nav.forward);
 #ifdef CHART_API_CHART_CAMERA_ONLY
         // Local tangent plane for small GPS offsets in the lightweight build.
-        const double lat = nav.gps->latitude * std::numbers::pi / 180;
+        const double lat = gps.latitude * std::numbers::pi / 180;
         const double f = 1 - .00669437999014 * std::sin(lat) * std::sin(lat);
         const double k = distance * 180 / std::numbers::pi * std::sqrt(f) / 6378137;
-        row.antenna = GeoPosition{nav.gps->latitude + k * std::cos(bearing) * f / .99330562000986,
-                                  std::remainder(nav.gps->longitude + k * std::sin(bearing) / std::cos(lat), 360.)};
+        row.antenna = GeoPosition{gps.latitude + k * std::cos(bearing) * f / .99330562000986,
+                                  std::remainder(gps.longitude + k * std::sin(bearing) / std::cos(lat), 360.)};
 #else
         auto point =
-            geodesicDirect({nav.gps->longitude, nav.gps->latitude}, bearing * 180 / std::numbers::pi, distance);
+            geodesicDirect({gps.longitude, gps.latitude}, bearing * 180 / std::numbers::pi, distance);
         row.antenna = GeoPosition{point.latitude, point.longitude};
 #endif
         row.derivedAntenna = true;
-        limit(nav.positionMs);
-        limit(nav.headingMs);
+        limit(positionTime);
+        limit(headingTime);
     }
 }
 

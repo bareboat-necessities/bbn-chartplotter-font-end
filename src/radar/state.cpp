@@ -73,11 +73,12 @@ void fixQuality(Navigation &nav, const Json &value, std::int64_t t) {
     nav.fixInvalid = !valid;
     if (nav.fixInvalid) {
         nav.gps.reset();
+        nav.positions = {};
         nav.course.reset();
         ++nav.originEpoch;
     }
 }
-void navigation(Navigation &nav, std::string path, const Json &value, std::int64_t t) {
+void navigation(Navigation &nav, std::string path, const Json &value, std::int64_t t, const std::string& source) {
     if ((path == "navigation.position" || path == "navigation.courseOverGroundTrue") &&
         (nav.fixInvalid || (t && t < nav.fixRecoveredMs)))
         return;
@@ -88,7 +89,12 @@ void navigation(Navigation &nav, std::string path, const Json &value, std::int64
             auto lat = value.value("latitude", 999.), lon = value.value("longitude", 999.);
             if (std::abs(lat) <= 85 && std::abs(lon) <= 180) nav.gps = GeoPosition{lat, lon};
         }
-        if (!nav.gps) ++nav.originEpoch;
+        if (!nav.gps || nav.positionSource != source) {
+            nav.positions = {};
+            ++nav.originEpoch;
+        }
+        nav.positionSource = source;
+        if (nav.gps) nav.positions.add({std::chrono::milliseconds(t), nav.gps->latitude, nav.gps->longitude}, navLife);
     }
     auto angle = [&](auto &a, auto &time) {
         if (t && t < time) return;
@@ -96,9 +102,14 @@ void navigation(Navigation &nav, std::string path, const Json &value, std::int64
         a.reset();
         if (t && value.is_number() && value >= 0 && value <= 2 * std::numbers::pi) a = value.get<double>();
     };
-    if (path == "navigation.headingTrue") {
+    if (path == "navigation.headingTrue" && (!t || t >= nav.headingMs)) {
         angle(nav.heading, nav.headingMs);
-        if (!nav.heading) ++nav.headingEpoch;
+        if (!nav.heading || nav.headingSource != source) {
+            nav.headings = {};
+            ++nav.headingEpoch;
+        }
+        nav.headingSource = source;
+        if (nav.heading) nav.headings.add({std::chrono::milliseconds(t), *nav.heading * 180 / std::numbers::pi}, navLife);
     }
     if (path == "navigation.courseOverGroundTrue") angle(nav.course, nav.courseMs);
 }
@@ -227,7 +238,7 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
                     put(state.alarms, path.substr(notification.size()),
                         v.is_null() || v.value("state", "") == "normal");
                 } else if (!meta && validClock && path.starts_with("navigation."))
-                    navigation(state.nav, path, v, time);
+                    navigation(state.nav, path, v, time, update.value("$source", ""));
             }
         }
     }

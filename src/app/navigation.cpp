@@ -50,7 +50,10 @@ void Helm::connect(const vessel::Preferences& profile) {
 }
 
 void Helm::refreshGps() {
-    if (auto update = readings.take()) receive(gpsd::adapt(*update->snapshot, gpsd::Clock::now()));
+    if (auto update = readings.take()) {
+        model.readings = update->snapshot;
+        receive(gpsd::adapt(*model.readings, gpsd::Clock::now()));
+    }
     if (model.gps && model.gps->expire(gpsd::Clock::now())) receive(*model.gps);
 }
 
@@ -78,6 +81,7 @@ void Helm::receive(gpsd::Report report) {
     }
     model.gps = std::move(report);
     updateSpeed();
+    updateWind();
     ui.invalidate();
 }
 

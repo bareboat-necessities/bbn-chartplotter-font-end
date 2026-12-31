@@ -5,7 +5,6 @@
 namespace helm::vessel {
 using Store = signalk_mini::ModelStore<double>;
 using Selection = signalk_mini::NavigationState<double>;
-inline constexpr auto gpsSource = signalk_mini::FirstConnectorSourceId;
 inline std::uint64_t micros(Time time) {
     return std::chrono::duration_cast<std::chrono::microseconds>(time.monotonic.time_since_epoch()).count();
 }

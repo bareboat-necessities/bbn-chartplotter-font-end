@@ -1,5 +1,6 @@
 #pragma once
 #include <chart_api/chart/radar.hpp>
+#include "vessel_data/api/history.hpp"
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <deque>
@@ -37,6 +38,8 @@ struct Navigation {
     std::int64_t fixMs{};          // Order quality messages independently of GPS samples.
     std::int64_t fixRecoveredMs{}; // Earliest position and course after a lost fix.
     bool fixInvalid{};
+    vessel::Series headings, positions;
+    std::string headingSource, positionSource;
 };
 struct Observation {
     RadarSpoke spoke;

@@ -6,6 +6,7 @@
 #include "chart/vessel.hpp"
 #include "ui/connections/editor.hpp"
 #include <uwd/circular_gauge.hpp>
+#include <uwd/wind_instrument.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <uwd/vulkan_renderer.hpp>
 #endif
@@ -36,6 +37,16 @@ struct State {
     Panel panel = Panel::none;
     Instruments boat; // Demo data only.
     std::optional<gpsd::Report> gps;
+    std::shared_ptr<const vessel::Snapshot> readings;
+    std::optional<double> depth() const {
+        if (!gps) return boat.depth;
+        return readings ? readings->value(vessel::Q::DepthTransducerM) : std::nullopt;
+    }
+    std::optional<double> wind(vessel::Q q) const {
+        if (!equipment.windSensor) return {};
+        if (!gps) return q == vessel::Q::ApparentWindKn ? boat.windSpeed : boat.windAngle;
+        return readings ? readings->value(q) : std::nullopt;
+    }
     std::optional<chart::GeoPosition> position() const {
         return gps ? gps->fix.position : std::optional{boat.position};
     }
@@ -106,6 +117,8 @@ class Helm {
     void connect(const vessel::Preferences&);
     vessel::Subscription readings;
     uwd::CircularGauge* speedGauge{};
+    uwd::WindAngleGauge* windGauge{};
+    void updateWind();
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     bool needsClock() const;
