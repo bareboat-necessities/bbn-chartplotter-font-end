@@ -91,9 +91,8 @@ void Helm::show(Page page) {
         scope.save();
         scope.sheet = radar::Sheet::main;
         scope.confirmation.reset();
+        if (model.gps && follow && model.position()) centerOnFix();
     }
-    if (model.page == Page::radar && page != Page::radar && model.gps && follow && model.position())
-        (void)engine->navigation().centerOnBoat();
     model.page = page;
     model.panel = Panel::none;
 }
@@ -109,7 +108,7 @@ void Helm::open(Panel panel) {
 void Helm::reset() {
     if (model.gps && model.page != Page::radar) {
         follow = true;
-        if (model.position()) (void)engine->navigation().centerOnBoat();
+        if (model.position()) centerOnFix();
     } else {
         engine->actions().restore(initial, engine->actions().viewport());
     }

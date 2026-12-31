@@ -90,6 +90,7 @@ class Helm {
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     void refreshGps();
+    void centerOnFix();
     void updateSpeed();
     radar::Display scope;
     bool vulkan{};

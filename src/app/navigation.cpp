@@ -38,21 +38,21 @@ void Helm::refreshGps() {
     if (model.gps && model.gps->expire(gpsd::Clock::now())) receive(*model.gps);
 }
 
+void Helm::centerOnFix() {
+    if (!engine->navigation().centerOnBoat() || !awaitingFirstFix) return;
+    auto live = view();
+    live.metersPerPixel = initialScale;
+    engine->actions().restore(live, engine->actions().viewport());
+    awaitingFirstFix = false;
+}
+
 void Helm::receive(gpsd::Report report) {
     report.expire(gpsd::Clock::now());
     auto &nav = engine->navigation();
     if (!model.gps) nav.setFreshness(gpsd::lifetime).value();
     if (report.status == gpsd::Status::valid && !nav.update(report.fix)) report = {gpsd::Status::noFix};
     if (report.status == gpsd::Status::valid) {
-        if (follow && model.page != Page::radar) {
-            (void)nav.centerOnBoat();
-            if (awaitingFirstFix) {
-                auto live = view();
-                live.metersPerPixel = initialScale;
-                engine->actions().restore(live, engine->actions().viewport());
-            }
-        }
-        awaitingFirstFix = false;
+        if (follow && model.page != Page::radar) centerOnFix();
     } else {
         nav.clearFix().value();
     }

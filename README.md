@@ -25,13 +25,17 @@ If you run the viewer with `--cache-dir DIR`, pass the same option to the helm.
 The helm reads the pack directory from the viewer's completed setup profile.
 Use `--config FILE` to select another profile or `--packs-dir DIR` to override
 the pack directory. Without a custom pack directory, both use `packs` inside
-the cache. To open a specific chart, set `BBN_CHART_FILE` to its local path.
+the cache.
 
-Before a GPS fix, the live chart opens north-up at the viewer's saved position
+By default, before a GPS fix the chart opens north-up at the viewer's saved position
 and scale, the latest installed pack, or the world overview. The first fix
 centers the chart on the boat unless you have panned. Zoom out to the world
 map to see outlines of cached coverage. Zoom in for local detail. Coverage
 outlines indicate available data and do not establish navigable water.
+
+To open a specific chart, set `BBN_CHART_FILE` to its local path. This skips
+the viewer's startup view. Until a fix arrives the camera starts at the demo
+location, so you may need to zoom out and pan to the chart.
 
 ### GPSD
 

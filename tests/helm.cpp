@@ -98,8 +98,9 @@ void cachedStartup(SDL_Window* window) {
     fs::create_directories(cache / "noaa");
     std::ofstream(cache / "noaa/catalog-v1.txt") << "NOAA-ENC-COVERAGE-1 0\n";
     std::ofstream(cache / "last-noaa-view") << "NOAA-INTERACTIVE-VIEW-2\n100 200 123 15 10 0\n";
-    {
-        Helm app(window, "test-mode", storage);
+    for (bool radar : {false, true}) {
+        Fixture f{window, {window, "test-mode", storage}};
+        auto& app = f.app;
         app.startGps("off");
         const auto saved = app.view();
         CHECK(saved.center.x == 100 && saved.center.y == 200 && saved.metersPerPixel == 123);
@@ -108,7 +109,12 @@ void cachedStartup(SDL_Window* window) {
         report.expires = gpsd::Clock::now() + gpsd::lifetime;
         report.fix.position = chart_api::chart::GeoPosition{42, -71};
         report.fix.fix = chart_api::chart::FixQuality::standard;
+        if (radar) f.key(SDLK_4);
         app.receive(report);
+        if (radar) {
+            CHECK(app.state().page == Page::radar && app.view() == saved);
+            f.key(SDLK_1);
+        }
         CHECK(app.view().center != saved.center && app.view().metersPerPixel == initialScale);
     }
     fs::remove(cache / "last-noaa-view");
