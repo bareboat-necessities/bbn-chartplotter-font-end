@@ -30,8 +30,27 @@ struct Surface : api::Presentation {
             return label && label->text == name;
         });
     }
+    // Pango can wrap a phrase between annotations. Read the left-aligned
+    // body lines in order, omitting the repeated heading and button labels.
+    std::string body() const {
+        std::string text;
+        bool heading = true;
+        for (const auto &item : batch.upsert) {
+            const auto *label = std::get_if<OverlayAnnotation>(&item.geometry);
+            if (!label || !label->leftAligned)
+                continue;
+            if (heading) {
+                heading = false;
+                continue;
+            }
+            if (!text.empty())
+                text += ' ';
+            text += label->text;
+        }
+        return text;
+    }
     bool mentions(std::string_view words) const {
-        return std::ranges::any_of(batch.upsert, [&](auto &item) {
+        return body().find(words) != std::string::npos || std::ranges::any_of(batch.upsert, [&](const auto &item) {
             auto label = std::get_if<OverlayAnnotation>(&item.geometry);
             return label && label->text.find(words) != std::string::npos;
         });
@@ -400,13 +419,22 @@ void chartedRoute(const std::filesystem::path &folder, Point size) {
     user.tap("Auto route");
     user.wait();
     user.tap("Cautions");
-    require(user.surface.mentions("First words") && !user.surface.mentions("Last words"), "The test note is too short");
+    // Even the final two words can fall on different lines or pages.
+    const auto first = user.surface.body();
+    require(first.starts_with("First words") && first.find("Last words") == std::string::npos,
+            "The test note is too short");
+    auto note = first;
     int pages = 1;
-    for (; pages < 20 && !user.surface.mentions("Last words"); ++pages)
+    for (; pages < 20; ++pages) {
         user.tap("Next");
-    require(pages > 1 && pages < 20 && !user.surface.mentions("First words"), "The end of a long note is out of reach");
-    user.tap("Next");
-    require(user.surface.mentions("First words"), "A long note does not start over");
+        const auto page = user.surface.body();
+        if (page == first)
+            break;
+        note += ' ' + page;
+    }
+    require(pages > 1 && pages < 20, "A long note does not start over");
+    require(note.find("Last words") != std::string::npos && note.find("HARBOUR") != std::string::npos,
+            "The end of a long note is out of reach");
     user.tap("chevron-left-google");
     // An unresolved rule is different from missing chart coverage.
     harbour(database, Edition::unknown);
