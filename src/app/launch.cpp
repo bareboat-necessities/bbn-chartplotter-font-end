@@ -54,18 +54,27 @@ Launch parseLaunch(std::span<const std::string_view> args) {
     for (size_t i = 0; i < args.size(); ++i) {
         const auto input = args[i];
         const auto key = input.substr(0, input.find('='));
+        auto argument = [&]() -> std::string_view {
+            if (key != input) return input.substr(key.size() + 1);
+            if (i + 1 < args.size() && !args[i + 1].starts_with("--")) return args[++i];
+            return {};
+        };
         auto path = [&]() {
-            std::string_view value;
-            if (key != input)
-                value = input.substr(key.size() + 1);
-            else if (i + 1 < args.size() && !args[i + 1].starts_with("--"))
-                value = args[++i];
+            const auto value = argument();
             if (value.empty()) throw std::invalid_argument(std::string(key) + " requires a path");
             return utf8Path(value);
         };
         if (key == "--cache-dir") launch.storage.cacheDirectory = path();
         else if (key == "--packs-dir") launch.storage.packDirectory = path();
         else if (key == "--config") profile = path();
+        else if (input == "--fullscreen") launch.fullscreen = true;
+        else if (key == "--page") {
+            const auto page = argument();
+            if (page == "chart") launch.page = Page::chart;
+            else if (page == "gauges") launch.page = Page::gauges;
+            else if (page == "data" || page == "numeric") launch.page = Page::data;
+            else throw std::invalid_argument("--page requires chart, gauges, data or numeric");
+        }
 #ifndef CHART_API_CHART_CAMERA_ONLY
         else if (input == "--setup") launch.setup = true;
 #endif

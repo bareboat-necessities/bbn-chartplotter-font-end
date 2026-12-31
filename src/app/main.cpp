@@ -23,14 +23,20 @@ int run(const helm::Launch& launch) {
         ~Cleanup() { SDL_Quit(); }
     } cleanup;
     unsigned flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+    SDL_Rect bounds{0, 0, 800, 480};
+    if (launch.fullscreen) {
+        flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        // On X11 without a window manager, SDL can keep the requested window size.
+        if (SDL_GetDisplayBounds(0, &bounds)) throw std::runtime_error(SDL_GetError());
+    }
 #ifndef CHART_API_CHART_CAMERA_ONLY
     const bool checkVulkan = launch.vulkanSmoke;
     if (!launch.smoke) flags |= SDL_WINDOW_VULKAN;
     if (checkVulkan) std::fputs("Creating SDL Vulkan window\n", stderr);
 #endif
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("BBN Chartplotter Front End", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 800,
-                         480, flags),
+        SDL_CreateWindow("BBN Chartplotter Front End", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                         bounds.w, bounds.h, flags),
         SDL_DestroyWindow);
     if (!window) throw std::runtime_error(SDL_GetError());
     SDL_SetWindowMinimumSize(window.get(), 360, 480);

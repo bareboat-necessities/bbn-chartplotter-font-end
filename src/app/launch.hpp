@@ -8,6 +8,8 @@
 #include <string_view>
 
 namespace helm {
+enum class Page { home, chart, gauges, data, radar };
+
 // Session-only hardware choices. GPS is always part of the helm.
 struct Equipment {
     bool autopilot{true}, windSensor{true}, speedThroughWater{true}, compass{true}, attitude{true};
@@ -22,6 +24,8 @@ struct Launch {
 #endif
     bool setup{}, skipSetup{}, packsOverride{};
     Equipment equipment;
+    Page page = Page::home;
+    bool fullscreen{};
     bool demo{}, smoke{}, vulkanSmoke{};
 };
 

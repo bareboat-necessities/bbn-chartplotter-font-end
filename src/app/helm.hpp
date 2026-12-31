@@ -17,7 +17,6 @@
 namespace helm {
 namespace chart = chart_api::chart;
 
-enum class Page { home, chart, gauges, data, radar };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
 enum class Panel { none, modes, pilot, anchor, settings, power, sleeping, mob, clearMob };

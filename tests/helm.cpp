@@ -180,6 +180,38 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
 }
 #endif
 
+void startupOptions(SDL_Window* window) {
+    using namespace std::literals;
+    const auto defaults = parseLaunch({});
+    CHECK(!defaults.fullscreen && defaults.page == Page::home);
+    CHECK(parseLaunch(std::array{"--fullscreen"sv}).page == Page::home);
+    CHECK(parseLaunch(std::array{"--page=numeric"sv}).page == Page::data);
+
+    auto checkPage = [&](const Launch& launch, Page page, bool fullscreen) {
+        CHECK(launch.fullscreen == fullscreen);
+        Fixture f{window, {window, "test-mode", launch}};
+        CHECK(f.app.render());
+        CHECK(f.app.state().page == page);
+        CHECK(!f.app.layout().chart.empty());
+        CHECK(f.app.layout().instruments.empty() == (page == Page::chart));
+        f.key(SDLK_ESCAPE);
+        CHECK(f.app.state().page == Page::home);
+    };
+    checkPage(parseLaunch(std::array{"--page"sv, "chart"sv}), Page::chart, false);
+    checkPage(parseLaunch(std::array{"--fullscreen"sv, "--page=gauges"sv}), Page::gauges, true);
+    checkPage(parseLaunch(std::array{"--page"sv, "data"sv, "--demo"sv, "--no-wind"sv}), Page::data, false);
+
+    for (auto option : {"--page"sv, "--page="sv, "--page=unknown"sv, "--fullscreen=false"sv}) {
+        bool rejected = false;
+        try {
+            parseLaunch(std::array{option});
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        CHECK(rejected);
+    }
+}
+
 void noRadar(SDL_Window* window) {
     using namespace std::literals;
     const auto launch = parseLaunch(std::array{"--demo"sv, "--no-radar"sv});
@@ -686,6 +718,7 @@ int main(int argc, char** argv) try {
     }
 #endif
     chartStorage();
+    startupOptions(window.get());
     noRadar(window.get());
     hardwareOptions(window.get());
 #ifndef CHART_API_CHART_CAMERA_ONLY
