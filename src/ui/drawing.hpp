@@ -4,7 +4,7 @@
 #include <uwd/controls/control.hpp>
 
 namespace helm {
-// Depot owns gesture capture, activation and keyboard focus. These two views
+// Depot owns button gestures, activation and keyboard focus. These two views
 // supply the helm artwork and the names reported by the controls.
 using Artwork = std::function<void(uwd::Painter&, uwd::Rect, const uwd::Theme&)>;
 

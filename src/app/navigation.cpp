@@ -15,9 +15,7 @@ void Helm::startGps(std::string endpoint) {
         const auto startup = chart::sdl::plan(options).settings;
         auto& camera = engine->actions();
         if (startup.savedHome) {
-            auto saved = *startup.savedHome;
-            saved.rotation = saved.tilt = 0;
-            camera.restore(saved, camera.viewport());
+            camera.restore(*startup.savedHome, camera.viewport());
         } else {
             camera.fit(startup.home, camera.viewport());
         }

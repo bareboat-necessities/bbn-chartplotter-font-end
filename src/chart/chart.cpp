@@ -1,6 +1,8 @@
 #include "ui/drawing.hpp"
 
+#include <chart_api/chart/camera.hpp>
 #include <array>
+#include <numbers>
 #include <cmath>
 
 namespace helm {
@@ -16,26 +18,6 @@ constexpr ChartColors colors[]{{rgb(0xd8eef5), rgb(0x86cfde), rgb(0x5cb7cf), rgb
                                 rgb(0x9bb2c1), rgb(0xe1e6ed), rgb(0xffb8e4), rgb(0x294f7d)},
                                {rgb(0x142b3c), rgb(0x1a4255), rgb(0x205266), rgb(0x493d39), rgb(0x826459),
                                 rgb(0x356075), rgb(0x93b4bf), rgb(0xde8198), rgb(0x24778c)}};
-
-class Bay final : public Illustration {
-  public:
-    Bay(Artwork draw, std::function<void(Point)> drag, std::function<void(double, Point)> zoom)
-        : Illustration(std::move(draw)), drag(std::move(drag)), zoom(std::move(zoom)) {}
-
-  private:
-    std::function<void(Point)> drag;
-    std::function<void(double, Point)> zoom;
-    bool on_gesture(const Gesture& event) override {
-        using Kind = Gesture::Kind;
-        switch (event.kind) {
-        case Kind::drag_begin:
-        case Kind::drag: drag(event.delta); return true;
-        case Kind::pinch: zoom(event.scale, event.position); return true;
-        case Kind::wheel: zoom(std::exp2(event.delta.y * .5), event.position); return true;
-        default: return false;
-        }
-    }
-};
 
 // Two imaginary shores in local coordinates relative to the simulated boat.
 // Fill horizontal strips so adjacent sections have no antialiasing seams.
@@ -187,7 +169,7 @@ void drawBay(Painter& p, Rect r, const State& state, chart::Rendering& map, doub
 
 void Helm::addChart() {
     const Rect r = area.chart;
-    ui.add<Bay>(
+    auto& surface = ui.add<Illustration>(
           [this](Painter& p, Rect b, const Theme&) {
               if (!vulkan && model.page == Page::radar) {
                   p.box(b, 0, ui.theme().panel);
@@ -204,9 +186,9 @@ void Helm::addChart() {
                   p.box({q.x - 24, q.y + 31, 48, 23}, 5, rgb(0xb32333));
                   p.text("MOB", {q.x, q.y + 42}, 14, rgb(0xffffff), Align::center, true);
               }
-          },
-          [this](Point delta) { pan(delta); }, [this](double factor, Point anchor) { zoom(factor, anchor); })
-        .set_bounds(r);
+          });
+    surface.set_bounds(r);
+    surface.set_touch_enabled(false);
 
     const float size = 48 * area.scale;
     for (int i = 0; i < 3; ++i) {
@@ -214,12 +196,15 @@ void Helm::addChart() {
         const char* label = i == 0 ? "Reset view" : i == 1 ? "Zoom in" : "Zoom out";
         ui.add<HelmButton>(
               label,
-              [i](Painter& p, Rect b, const Theme& t) {
+              [this, i](Painter& p, Rect b, const Theme& t) {
                   p.box(b.inset(2), 9, t.panel);
                   const auto [x, y] = middle(b);
                   if (i == 0) {
-                      p.text("N", {x, y - 8}, 12, t.text);
-                      p.triangle({x, y + 1}, {x - 5, y + 12}, {x + 5, y + 12}, t.blue);
+                      const auto [right, up] = ::chart::viewBasis(view());
+                      const float north = float(std::atan2(right.y, up.y) * 180 / std::numbers::pi);
+                      p.text("N", polar({x, y}, 11, north), 12, t.text);
+                      p.triangle(polar({x, y}, 3, north), polar({x, y}, 13, north - 155),
+                                 polar({x, y}, 13, north + 155), t.blue);
                   } else {
                       p.line({x - 7, y}, {x + 7, y}, 2.2f, t.text);
                       if (i == 1) p.line({x, y - 7}, {x, y + 7}, 2.2f, t.text);

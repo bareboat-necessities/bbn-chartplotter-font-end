@@ -68,10 +68,9 @@ else()
     FetchContent_MakeAvailable(chart_api)
 endif()
 FetchContent_MakeAvailable(uwd)
-include(cmake/uwd-hold-drag.cmake)
 
 add_library(helm STATIC src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
-    src/chart/chart.cpp src/chart/composition.cpp
+    src/chart/chart.cpp src/chart/composition.cpp src/chart/input.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
 include(cmake/network.cmake)
