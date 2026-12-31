@@ -64,6 +64,7 @@ with contextlib.ExitStack() as stack:
             body = json.dumps(reply).encode()
             blocked.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
             blocked.close()
+    check()  # UDP listener is bound, including on Windows.
     conn.sendall(line("GPRMC,123519,A,4800.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))
     wind.sendto(line("IIMWV,315.0,R,12.2,N,A"), destination)
     check()

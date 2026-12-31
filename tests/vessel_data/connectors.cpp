@@ -31,6 +31,12 @@ int main(int argc, char** argv) try {
         } while (Clock::now() < end);
         throw std::runtime_error("Timed out waiting for selected readings");
     };
+    // A TCP accept may happen before the service binds its UDP socket.
+    wait([](const Snapshot& s) {
+        for (const auto& channel : s.connections)
+            if (channel.id == 12) return channel.connected;
+        return false;
+    });
     wait([](const Snapshot& s) {
         return s.value(Q::Position) == 48 && s.value(Q::SpeedOverGroundKn) == 8.5 &&
                s.data[Q::Position].source == 11 &&
