@@ -18,6 +18,10 @@ struct Mailbox {
     Playback state;
     std::condition_variable_any control;
     std::optional<std::chrono::microseconds> seek;
+    std::condition_variable_any testRequested;
+    uint64_t probeSequence{};
+    std::optional<Input> request;
+    ProbeResult probe;
     bool pending{};
     bool commit(Snapshot, Time);
     void event(const Event&);

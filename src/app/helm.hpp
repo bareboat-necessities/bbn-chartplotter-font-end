@@ -41,7 +41,7 @@ struct State {
     std::shared_ptr<const vessel::Snapshot> readings;
     std::optional<double> depth() const {
         if (!gps) return boat.depth;
-        return readings ? readings->value(vessel::Q::DepthTransducerM) : std::nullopt;
+        return readings ? readings->depth() : std::nullopt;
     }
     std::optional<double> wind(vessel::Q q) const {
         if (!equipment.windSensor) return {};

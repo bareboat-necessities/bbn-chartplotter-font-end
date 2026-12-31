@@ -337,6 +337,8 @@ bool Helm::render() {
             std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
         ui.invalidate();
     }
+    if (model.panel == Panel::connections && (editor.testing || editor.page == ConnectionEditor::Page::preview))
+        ui.invalidate();
     if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
         scope->tick(*engine, static_cast<int>(model.mode));
         if (scope->rebuild) rebuild();
@@ -389,6 +391,8 @@ int Helm::timeout() const {
             std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
         if (wait < 0 || ms < wait) wait = ms;
     };
+    if (model.panel == Panel::connections && (editor.testing || editor.page == ConnectionEditor::Page::preview))
+        limit(radar::Clock::now() + std::chrono::milliseconds(500));
     if (model.page == Page::radar) limit(scope->nextTick);
     if (needsClock()) limit(clockRefresh);
     if (!model.replay && model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);

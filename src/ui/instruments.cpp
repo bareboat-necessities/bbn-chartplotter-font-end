@@ -14,7 +14,8 @@ void Helm::addInstruments() {
     if (model.page == Page::data) {
         ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
               p.box(b, 0, t.panel);
-              constexpr const char* labels[]{"SOG", "COG", "DEPTH", "APP WIND"};
+              auto correction = model.readings ? model.readings->depthOffsetCm() : 0;
+              const char* labels[]{"SOG", "COG", correction < 0 ? "BELOW KEEL" : correction > 0 ? "SURFACE" : "DEPTH", "APP WIND"};
               constexpr const char* units[]{"kn", "°T", "m", "kn"};
               auto speed = model.speed(), course = model.course();
               const auto depth = model.depth(), wind = model.wind(vessel::Q::ApparentWindKn);

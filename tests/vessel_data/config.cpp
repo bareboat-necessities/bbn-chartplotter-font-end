@@ -18,11 +18,25 @@ int main() {
     constexpr auto device = "/dev/ttyUSB0";
 #endif
     config.inputs.push_back({{12, Protocol::nmea0183, Transport::serial, device, 4800}, false});
+    config.inputs.front().input.depthOffsetCm = -150;
     CHECK(config.save(file));
     auto saved = Preferences::load(file);
     CHECK(saved && saved->device == config.device && saved->inputs.size() == 2);
     auto options = saved->options("off", {});
     CHECK(options.inputs.size() == 1 && options.inputs[0].priority == 75 && options.endpoint == "off");
+    Snapshot s;
+    auto& depth = s.data.selected[signalk_mini::index_of(Q::DepthTransducerM)];
+    depth.valid = true;
+    depth.value = 8.5;
+    depth.source = 11;
+    s.connections.push_back({.id = 11, .depthOffsetCm = options.inputs[0].depthOffsetCm});
+    CHECK(s.depth() == 7.0 && s.value(Q::DepthTransducerM) == 8.5);
+    depth.source = 12;
+    CHECK(s.depth() == 8.5);
+    s.connections.push_back({.id = 12, .depthOffsetCm = 50});
+    CHECK(s.depth() == 9);
+    depth.valid = false;
+    CHECK(!s.depth());
     config.inputs[1].input.id = 11;
     CHECK(!config.save(file));
     CHECK(Preferences::load(file)->inputs.size() == 2);
