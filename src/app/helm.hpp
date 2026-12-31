@@ -45,21 +45,25 @@ struct State {
     }
     std::optional<chart::GeoPosition> mark;
     int radius = 50, heading = boat.cog;
-    bool soundings = true;
+    bool soundings = true, mobActive{};
 };
 
 struct Layout {
-    uwd::Rect body, chart, instruments, modeButton;
+    uwd::Rect body, chart, instruments, modeButton, mobButton;
     bool compact = false, portrait = false;
     float scale = 1;
 };
 
 inline constexpr double initialScale = 20; // Projected metres per logical pixel.
 
+struct Launch;
+
 class Helm {
   public:
     Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage = {},
          bool radarEnabled = true);
+    Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch);
+    bool settingsRequested() const { return settings; }
     ~Helm();
     void startGps(std::string endpoint);
     void receive(gpsd::Report report);
@@ -72,6 +76,9 @@ class Helm {
     const Layout& layout() const { return area; }
     chart::View view() const { return engine->actions().view(); }
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    bool nightShadowVisible() const {
+        return vulkan && !area.chart.empty() && engine->layers().status(chart::Layer::nightShadow).effective;
+    }
     chart::RadarStatus radarStatus() const {
         return scope ? engine->radar().status(scope->registeredId) : chart::RadarStatus{};
     }
@@ -93,10 +100,11 @@ class Helm {
     uwd::CircularGauge* speedGauge{};
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
+    bool needsClock() const;
     void refreshGps();
     void centerOnFix();
     void updateSpeed();
-    bool hidden{};
+    bool hidden{}, settings{}, canSetup{};
     std::optional<radar::Display> scope;
     bool vulkan{};
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -104,6 +112,13 @@ class Helm {
     VkRenderPass pass{};
     std::exception_ptr drawError;
     void attach();
+    struct Tools;
+    std::unique_ptr<Tools> tools;
+    void requestMob();
+    void launchRoutes();
+    void updateTools();
+    bool toolInput(SDL_Event);
+    bool chartBusy() const;
 #endif
     void addRadar();
     void rebuild();

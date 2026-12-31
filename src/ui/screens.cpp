@@ -264,21 +264,20 @@ void Helm::addHeader() {
           [this] { open(model.panel == Panel::modes ? Panel::none : Panel::modes); })
         .set_bounds(mode);
 
-    const float mobWidth = compact ? 84 : 110 * s;
     ui.add<HelmButton>(
           "MOB",
           [=, this](Painter& p, Rect b, const Theme& t) {
               const auto red = model.mode == Mode::day    ? rgb(0xcd2d39)
                                : model.mode == Mode::dusk ? rgb(0xb22838)
                                                           : rgb(0x942233);
-              p.box(b.inset(3 * s), 8 * s, red, model.mark ? t.text : Color{}, 2 * s);
+              p.box(b.inset(3 * s), 8 * s, red, (model.mobActive || model.mark) ? t.text : Color{}, 2 * s);
               const float size = compact ? 23 : 34 * s;
               p.icon(Icon::mob, {b.x + 9 * s, y - size / 2, size, size}, t.text);
               p.text("MOB", {b.right() - (compact ? 8 : 12) * s, y}, (compact ? 15 : 18) * s, t.text,
                      Align::right, true);
           },
           [this] { open(Panel::mob); })
-        .set_bounds({w - mobWidth, 0, mobWidth, h});
+        .set_bounds(area.mobButton);
 
     if (model.page == Page::radar) return;
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
@@ -290,8 +289,9 @@ void Helm::addHeader() {
           p.text(left, {12 * s, cy}, 12 * s, t.muted, Align::left, false, w * .32f);
           p.text(gpsLabel(model), {w / 2, cy}, 12 * s, model.position() ? t.muted : t.amber,
                  Align::center, false, w * .35f);
-          p.text(model.mark ? "MOB ACTIVE" : "Offline charts", {w - 14 * s, cy}, 12 * s,
-                 model.mark ? t.red : t.muted, Align::right, model.mark.has_value());
+          const bool marked = model.mobActive || model.mark;
+          p.text(marked ? "MOB ACTIVE" : "Offline charts", {w - 14 * s, cy}, 12 * s,
+                 marked ? t.red : t.muted, Align::right, marked);
       }).set_bounds({0, area.body.bottom(), w, 40 * s});
 }
 
@@ -403,7 +403,14 @@ void Helm::addPanel() {
         button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
     } else if (panel == Panel::settings) {
         const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
-        auto& toggle = button({full.x, y - 15, full.width, 50}, text(), {});
+        Rect toggleBox{full.x, y - 15, full.width, 50};
+#ifndef CHART_API_CHART_CAMERA_ONLY
+        if (canSetup && !chartBusy()) {
+            toggleBox.width = left.width;
+            button({right.x, toggleBox.y, right.width, 50}, "Setup wizard", [this] { settings = true; });
+        }
+#endif
+        auto& toggle = button(toggleBox, text(), {});
         toggle.on_tap = [this, &toggle, text] {
             auto options = engine->options().snapshot();
             options.display.soundings = !model.soundings;

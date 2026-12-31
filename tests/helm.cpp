@@ -1,5 +1,9 @@
 #include "app/helm.hpp"
 #include "app/launch.hpp"
+#ifndef CHART_API_CHART_CAMERA_ONLY
+#include "ui/marks.hpp"
+#include <chart_api/chart/console.hpp>
+#endif
 #include <chart_api/chart/camera.hpp>
 #include <array>
 #include <cmath>
@@ -75,6 +79,98 @@ struct Fixture {
     }
 };
 
+#ifndef CHART_API_CHART_CAMERA_ONLY
+// Run with a Vulkan window under Xvfb. Exercise the boundary between Depot
+// controls in the window and tools drawn in the engine's smaller viewport.
+void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = cache;
+    storage.navigationDatabase = cache / "routes.sqlite";
+    std::filesystem::create_directories(cache);
+    CHECK(!::chart::readManOverboard(cache));
+    {
+        Fixture f{window, {window, cache / "mode", storage, false}};
+        f.app.startGps("off");
+        f.key(SDLK_1);
+        f.app.render();
+        auto routes = [&] {
+            for (const auto& child : f.app.controls().children())
+                if (child->readout() == "Routes") return true;
+            return false;
+        };
+        CHECK(routes());
+        const auto chart = f.app.layout().chart;
+        const ::chart::Point viewport{chart.width, chart.height};
+        for (int i = 0; i < 5; ++i) f.key(SDLK_MINUS);
+        f.app.render();
+        CHECK(::chart::nightShadowStrength(f.app.view(), viewport) > 0);
+        CHECK(f.app.nightShadowVisible());
+        f.app.snapshot(cache / "world.png");
+        for (int i = 0; i < 8; ++i) f.key(SDLK_PLUS);
+        f.app.render();
+        CHECK(::chart::nightShadowStrength(f.app.view(), viewport) == 0);
+        CHECK(!f.app.nightShadowVisible());
+        f.app.snapshot(cache / "local.png");
+        f.click(31, 134); // Ruler
+        f.app.render();
+        CHECK(!routes());
+        f.key(SDLK_ESCAPE);
+        f.app.render();
+        CHECK(routes());
+        f.click(50, 80); // Routes
+        f.app.render();
+        CHECK(!routes());
+        f.click(200, 130);
+        f.click(380, 130);
+        f.key(SDLK_RETURN);
+        f.app.render();
+        // A press sliding off the header must not create a mark.
+        f.mouse(SDL_MOUSEBUTTONDOWN, 750, 24);
+        f.mouse(SDL_MOUSEBUTTONUP, 610, 24);
+        f.app.render();
+        CHECK(!f.app.state().mobActive);
+        f.click(750, 24);
+        f.app.render();
+        CHECK(f.app.state().page == Page::chart && f.app.state().mobActive);
+        auto mark = ::chart::readManOverboard(cache);
+        CHECK(mark && !mark->position);
+        f.click(310, 130);
+        f.app.render();
+        auto placed = ::chart::readManOverboard(cache);
+        CHECK(placed && placed->position && placed->pressed == mark->pressed);
+        f.key(SDLK_PAUSE);
+        f.app.render();
+        CHECK(::chart::readManOverboard(cache) == placed);
+    }
+    {
+        Fixture f{window, {window, cache / "mode", storage, false}};
+        f.app.startGps("off");
+        f.app.render();
+        CHECK(f.app.state().mobActive && f.app.state().page == Page::chart);
+        f.key(SDLK_ESCAPE);
+        f.app.render();
+        CHECK(::chart::readManOverboard(cache));
+        f.key(SDLK_RETURN);
+        f.app.render();
+        CHECK(!f.app.state().mobActive && !::chart::readManOverboard(cache));
+
+        // A changing fix between down and up must not move the emergency mark.
+        gpsd::Report report{gpsd::Status::valid};
+        report.expires = gpsd::Clock::now() + gpsd::lifetime;
+        report.fix.position = chart_api::chart::GeoPosition{42, -71};
+        report.fix.fix = chart_api::chart::FixQuality::standard;
+        f.app.receive(report);
+        f.mouse(SDL_MOUSEBUTTONDOWN, 750, 24);
+        report.fix.position->latitude = 43;
+        f.app.receive(report);
+        f.mouse(SDL_MOUSEBUTTONUP, 750, 24);
+        f.app.render();
+        const auto mark = ::chart::readManOverboard(cache);
+        CHECK(mark && mark->position && mark->position->latitude == 42);
+    }
+}
+#endif
+
 void noRadar(SDL_Window* window) {
     using namespace std::literals;
     const auto launch = parseLaunch(std::array{"--demo"sv, "--no-radar"sv});
@@ -95,6 +191,18 @@ void chartStorage() {
     std::ofstream("test-profile.json") << R"({"setup":{"completed":true},"storage":{"packDirectory":"saved packs"}})";
     const auto saved = parseLaunch(std::array{"--config=test-profile.json"sv});
     CHECK(saved.storage.packDirectory == "saved packs");
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(saved.profile && saved.profile->complete() && !saved.packsOverride);
+    CHECK(parseLaunch(std::array{"--setup"sv}).setup);
+    CHECK(parseLaunch(std::array{"--skip-setup"sv}).skipSetup);
+    bool rejected = false;
+    try {
+        parseLaunch(std::array{"--setup"sv, "--skip-setup"sv});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+#endif
     CHECK(saved.storage.cacheDirectory.empty());
     const auto custom = parseLaunch(std::array{"--demo"sv, "--cache-dir"sv, "viewer cache"sv,
                                               "--config"sv, "test-profile.json"sv, "--packs-dir=other"sv});
@@ -463,7 +571,14 @@ void gps(Fixture& f) {
 }
 } // namespace
 
-int main() try {
+int main(int argc, char** argv) try {
+    unsigned flags = SDL_WINDOW_RESIZABLE;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (argc == 3 && std::string_view(argv[1]) == "--chart-tools") {
+        chart_api::chart::initializeRuntime();
+        flags |= SDL_WINDOW_VULKAN;
+    }
+#endif
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
     CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
@@ -471,8 +586,14 @@ int main() try {
         ~Cleanup() { SDL_Quit(); }
     } cleanup;
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("Test", 0, 0, 800, 480, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
+        SDL_CreateWindow("Test", 0, 0, 800, 480, flags), SDL_DestroyWindow);
     CHECK(window);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (flags & SDL_WINDOW_VULKAN) {
+        chartTools(window.get(), argv[2]);
+        return 0;
+    }
+#endif
     chartStorage();
     noRadar(window.get());
 #ifndef CHART_API_CHART_CAMERA_ONLY

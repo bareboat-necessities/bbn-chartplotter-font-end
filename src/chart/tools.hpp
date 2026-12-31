@@ -1,0 +1,33 @@
+#pragma once
+#include "app/helm.hpp"
+#include "ui/man_overboard.hpp"
+#include "ui/route/planner.hpp"
+#include <chart_api/chart/tools/pack_manager.hpp>
+#include <chart_api/chart/tools/profile.hpp>
+
+namespace helm {
+// All chart tools use coordinates local to the active chart viewport.
+struct Helm::Tools {
+    ::chart::ManOverboard mob;
+    ::chart::route::Tap placement;
+    std::optional<::chart::widgets::PointerOwner> helmPress;
+    ::chart::app::RoutePlanner planner;
+    chart::MeasureTool ruler;
+    chart::PackManager packs;
+    bool framing{}, forceFrame{}, busy{};
+    std::filesystem::path cache;
+    std::optional<::chart::ManOverboardMark> saved;
+    ::chart::ManOverboardMark last;
+    bool persistent{}, pending{};
+    gpsd::Clock::time_point retry{};
+    ::chart::navigation::Snapshot vessel;
+
+    Tools(chart::Engine&, const chart::setup::Profile*);
+    ~Tools();
+    void restore();
+    void save(bool closing = false);
+    void tick(const State&);
+    std::optional<std::chrono::milliseconds> wait() const;
+    bool planInput(chart::Engine&, const SDL_Event&, chart::Point size);
+};
+} // namespace helm

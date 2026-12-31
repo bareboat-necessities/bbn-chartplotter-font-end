@@ -19,11 +19,18 @@ offline charts remain independent of radar.
 server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.
 
-### Offline charts
+### Setup wizard
 
-Install charts with [BBN Chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter)
-under the same user account. The helm reuses the viewer's cache and installed
-packs offline. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
+The full application opens setup on first use. Choose **Settings → Setup wizard** or press **F6** to change a section later. Use `--setup` to walk through all five steps or `--skip-setup` to bypass setup and chart repair for this run. A completed viewer profile also works here.
+
+1. **Welcome aboard.** Choose the language and units.
+2. **My boat.** Tap a measurement on the picture to enter it. Leave anything unknown blank. The trash key on the keypad clears a value. **Routes** holds the cruising speed and clearance margins. The profile stores dimensions in metres and cruising speed in knots. The routing planner can use the boat without replacing existing named routing profiles. Clearance margins alone do not account for tide, datum or survey uncertainty.
+3. **GPS antenna.** Place the antenna on the boat. Enter the length and beam first, then drag the marker on the hull or enter the distances from the bow or stern and from the centerline. The switch beside the number selects the side. **Center** sets both offsets to zero and **Clear** removes them. The GPS fix stays at the antenna. Positive offsets in the profile point forward and to starboard from the middle of the overall length.
+   - Tap **Elevation** for the vertical distance from the waterline to the antenna, and select **Above waterline** or **Below waterline**. Enter 0 for an antenna at the waterline. Clear the number if you do not know it. The profile and navigation API store `antennaElevationMeters` in metres, positive above the waterline and negative below. An absent value means unknown.
+4. **Charts.** Select, import, install or update packs with the [engine’s chart manager](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/setup.md). Download and verification are part of this step.
+5. **All set.** Review the settings, choose a starting view and tap **Start Chartplotter**.
+
+Setup saves unfinished selections in the shared profile. The helm uses the same cache as the viewer and runs installed charts offline. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
 `~/.cache/chartplotter`. On Windows it is `%LOCALAPPDATA%\bbn-chartplotter\cache`.
 
 If you run the viewer with `--cache-dir DIR`, pass the same option to the helm.
@@ -35,7 +42,7 @@ the cache.
 Before a GPS fix the chart opens at the viewer's saved position, scale, rotation
 and tilt. Without a saved view it shows the latest installed pack or the world
 overview. The first fix centers the chart on the boat unless you have panned.
-Zoom out to the world map to see outlines of cached coverage. Zoom in for
+Zoom out to the world map to see outlines of cached coverage and the shadow on the night side of Earth. The shadow follows the sun and fades as you zoom in. Zoom in for
 local detail. Coverage outlines indicate available data and do not establish
 navigable water.
 
@@ -82,7 +89,8 @@ the camera and readings.
 | Rotate | Drag left or right with three fingers or the right mouse button | **Q** or **E** |
 | Tilt | Drag up or down with three fingers or the right mouse button | **W** or **S** |
 | Level, return north-up and recenter | Tap the north arrow | **R** |
-| Mark the current position | Tap the red **MOB** button | **M** |
+| Open the route editor | Chart → Routes | **Ctrl+Alt+Q** |
+| Mark a person overboard | Tap the red **MOB** button | **M**, **Ctrl+Space** or **Pause** |
 | Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
 
 The display mode applies to every workspace. The app saves it in the `mode`
@@ -90,10 +98,19 @@ file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
 or unrecognized preferences start in Day. **Settings** also lets you hide
 chart soundings for this session.
 
-**MOB** records the first current position in memory. No alert is sent.
-Without a fix the panel reports that no position was recorded. Dismissing
-or reopening the panel leaves the original mark intact until cleared or exit. To remove it, open MOB, choose **Clear mark...** and confirm with
-**Clear MOB**. **Autopilot** stays in standby while you adjust a demo
+### Routes and measurement
+
+On **Chart**, tap **Routes**, then tap the chart to add waypoints. Tap the last point or press **Enter** to finish. Use **More** to save the draft or edit the boat, and **Check** to review the route. The ruler can also turn a measurement into a route with **Make route**. The engine draws the points and legs and performs the checks. See the [route editor guide](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/user-guide.md#plan-a-route) for gestures and guidance.
+
+### Man overboard
+
+**MOB** opens the chart and records the first position and time. Repeated presses show the same mark. A lost or stale fix up to two minutes old is labelled with its age. With no usable fix, tap the chart to place the mark. **Move mark** corrects a position. **Show** brings it back into view. **End** asks for confirmation before deleting it. A live session saves the mark in the cache and restores it after a restart. Demo mode leaves live marks alone.
+
+**No distress alert is sent.** Keep watch on the person. Wind and current can carry them away from the mark. The direct line ignores land, depth and hazards.
+
+### Other controls
+
+**Autopilot** stays in standby while you adjust a demo
 heading. **Anchor Watch** shows the current center and lets you change
 the radius in 5 m steps from 5 to 500 m. The watch stays inactive.
 **Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
@@ -117,10 +134,9 @@ Each release includes `SHA256SUMS`. Check your download with
 
 ## Build
 
-Use CMake 3.25 or newer and a C++20 compiler. CMake downloads the pinned sources
-on first configure and verifies their SHA-256 hashes. To use local checkouts,
-add `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter` and
-`-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot` to the configure command.
+Use CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
+
+The front end uses public headers under `chart_api/` and exported CMake targets. It provides the boat and GPS pages to the engine wizard. The same engine controls handle pack selection, installation, measurement and waypoint overlays in both applications. To use a local widgets checkout, pass `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot`.
 
 ### Debian 13 (amd64 or arm64)
 
@@ -153,7 +169,7 @@ micromamba create -y -p C:\helm-env -f tools/windows-environment.yml
 
 - `src/app` owns the SDL event loop, state and chart navigation updates.
 - `src/chart` owns chart interaction and Vulkan composition.
-- `src/ui` owns shared controls, Home, instrument layout, panels and themes.
+- `src/ui` owns Home, boat and GPS setup, MOB, route editing and guidance, instrument layout, panels and themes.
 - `src/navigation` owns the GPSD stream and fix validation.
 - `src/network` provides discovery and UTC parsing for multiple data sources.
 - `src/radar` owns Signal K radar, controls, registration and the scope.

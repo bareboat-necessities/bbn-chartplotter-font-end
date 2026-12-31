@@ -1,4 +1,5 @@
 #include "ui/drawing.hpp"
+#include "app/launch.hpp"
 
 #include <uwd/software_renderer.hpp>
 
@@ -6,6 +7,7 @@
 #include <cstdlib>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <SDL_vulkan.h>
+#include "chart/tools.hpp"
 #endif
 #include <fstream>
 #include <stdexcept>
@@ -22,6 +24,8 @@ Layout arrange(Rect screen, Page page) {
     a.compact = w < 640;
     a.portrait = h > w || w < 570;
     a.modeButton = a.compact ? Rect{w - 175, 0, 90, 48} : Rect{w - 238 * s, 0, 116 * s, 48 * s};
+    const float mobWidth = a.compact ? 84 : 110 * s;
+    a.mobButton = {w - mobWidth, 0, mobWidth, 48 * s};
     a.body = {0, 48 * s, w, h - 88 * s};
     if (page == Page::home || page == Page::radar) return a;
     a.chart = a.body;
@@ -41,6 +45,9 @@ Layout arrange(Rect screen, Page page) {
 } // namespace
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage, bool radarEnabled)
+    : Helm(window, std::move(preference), Launch{.storage = std::move(storage), .radar = radarEnabled}) {}
+
+Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)) {
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
@@ -48,20 +55,36 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
             if (saved == modeNames[i]) model.mode = static_cast<Mode>(i);
     }
     chart::EngineOptions options;
-    options.storage = std::move(storage);
+    options.storage = launch.storage;
     options.network.offline = true;
-    if (radarEnabled) {
+    if (auto file = std::getenv("BBN_CHART_FILE"); file && *file) options.charts.localInputs.emplace_back(file);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    // The embedding API defaults this layer off. The engine computes the
+    // sun position and fades its shadow out as the chart zooms in.
+    options.display.nightShadow = true;
+    const auto* profile = launch.profile ? &*launch.profile : nullptr;
+    if (profile && profile->complete()) {
+        chart::JobRequest job;
+        job.configuration = options;
+        profile->apply(job, {.network = true, .directory = true});
+        options = std::move(job.configuration);
+    }
+#endif
+    if (launch.radar) {
         auto radarPrefs = this->preference;
         radarPrefs += ".radar";
         scope.emplace().load(radarPrefs);
     }
-    if (auto file = std::getenv("BBN_CHART_FILE"); file && *file) options.charts.localInputs.emplace_back(file);
     options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_VULKAN) attach();
 #endif
     engine->start().value();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (vulkan) tools = std::make_unique<Tools>(*engine, profile);
+    canSetup = tools && profile;
+#endif
     engine->actions().centerOn(model.boat.position).value();
     initial = view();
     initial.metersPerPixel = initialScale;
@@ -71,6 +94,9 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::~Helm() {
     gpsClient.reset();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    tools.reset();
+#endif
     if (scope) scope->visibility(*engine, false);
     engine->rendering().detach();
     engine->shutdown();
@@ -90,6 +116,14 @@ void Helm::select(Mode mode) {
 
 void Helm::show(Page page) {
     if (page == Page::radar && !scope) return;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools && page != Page::chart && model.page == Page::chart) {
+        tools->planner.cancel();
+        tools->ruler.cancel();
+        tools->packs.hide();
+        tools->placement.cancel();
+    }
+#endif
     if (model.page == Page::radar && page != model.page) {
         scope->save();
         scope->sheet = radar::Sheet::main;
@@ -101,6 +135,12 @@ void Helm::show(Page page) {
 }
 
 void Helm::open(Panel panel) {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::mob && tools) {
+        requestMob();
+        return;
+    }
+#endif
     if (panel == Panel::mob && !model.mark) {
         refreshGps();
         model.mark = model.position();
@@ -127,6 +167,9 @@ void Helm::reset() {
 
 void Helm::pan(Point delta) {
     follow = false;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools) tools->framing = false;
+#endif
     engine->actions().panByPixels({delta.x, delta.y});
     engine->processEvents();
     ui.invalidate();
@@ -200,6 +243,9 @@ bool Helm::handle(const SDL_Event& event) {
         }
         if (event.window.event == SDL_WINDOWEVENT_EXPOSED) ui.invalidate();
     }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools && toolInput(event)) return true;
+#endif
     if (event.type == SDL_KEYDOWN) {
         const auto key = event.key.keysym.sym;
         const bool arrow = key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN;
@@ -226,10 +272,20 @@ bool Helm::handle(const SDL_Event& event) {
     return true;
 }
 
+bool Helm::needsClock() const {
+    if (model.gps) return true;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    // Demo charts also need a fresh sun position when left at world scale.
+    return nightShadowVisible();
+#else
+    return false;
+#endif
+}
+
 bool Helm::render() {
     if (hidden) return false;
     refreshGps();
-    if (model.gps && gpsd::Clock::now() >= clockRefresh) {
+    if (needsClock() && gpsd::Clock::now() >= clockRefresh) {
         auto utc = std::chrono::system_clock::now();
         clockRefresh = gpsd::Clock::now() + std::chrono::duration_cast<gpsd::Clock::duration>(
             std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
@@ -240,6 +296,9 @@ bool Helm::render() {
         if (scope->rebuild) rebuild();
         ui.invalidate();
     }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools) updateTools();
+#endif
     const bool changed = ui.update(ReadingClock::now());
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (vulkan) {
@@ -285,9 +344,12 @@ int Helm::timeout() const {
         if (wait < 0 || ms < wait) wait = ms;
     };
     if (model.page == Page::radar) limit(scope->nextTick);
-    if (model.gps) limit(clockRefresh);
+    if (needsClock()) limit(clockRefresh);
     if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+        if (auto delay = tools->wait()) limit(radar::Clock::now() + *delay);
+#endif
         if (auto deadline = engine->rendering().nextDeadline()) limit(*deadline);
     }
     return wait;

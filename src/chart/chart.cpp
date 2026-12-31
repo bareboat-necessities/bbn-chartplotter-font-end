@@ -178,7 +178,7 @@ void Helm::addChart() {
               }
               auto& map = engine->rendering();
               if (!vulkan) drawBay(p, b, model, map, view().metersPerPixel, 48 * area.scale);
-              if (model.mark) {
+              if (!vulkan && model.mark) {
                   Painter::Clip clip(p, b);
                   const auto pt = map.geoToScreen(*model.mark);
                   const Point q{float(pt.x), float(pt.y)};
@@ -190,6 +190,17 @@ void Helm::addChart() {
     surface.set_bounds(r);
     surface.set_touch_enabled(false);
 
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools && model.page == Page::chart) {
+        if (chartBusy()) return;
+        ui.add<HelmButton>(
+              "Routes", [](Painter& p, Rect b, const Theme& t) {
+                  p.box(b.inset(2), 9, t.panel, t.border, 1);
+                  p.text("Routes", middle(b), 15, t.text, Align::center, true);
+              }, [this] { launchRoutes(); })
+            .set_bounds({r.x + 9, r.y + 9, 86 * area.scale, 48 * area.scale});
+    }
+#endif
     const float size = 48 * area.scale;
     for (int i = 0; i < 3; ++i) {
         const float y = i == 0 ? r.y + 9 : r.bottom() - 9 - (3 - i) * size;
