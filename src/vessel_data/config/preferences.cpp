@@ -24,7 +24,7 @@ bool Preferences::valid() const {
         gpsd.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]") !=
             std::string::npos ||
         !text(device, 127) || device.find_first_of("\"\\") != std::string::npos || !text(remote, 512) ||
-        remote.find_first_of("@?#\\ ") != std::string::npos ||
+        (remoteEnabled && remote.empty()) || remote.find_first_of("@?#\\ ") != std::string::npos ||
         (!remote.empty() && !remote.starts_with("http://") && !remote.starts_with("https://")))
         return false;
     std::array<bool, 256> used{};
@@ -60,10 +60,10 @@ Options Preferences::options(std::string endpoint, std::string pin) const {
     result.device = pin.empty() ? device : std::move(pin);
     result.recovery = std::chrono::milliseconds(recoveryMs);
     for (const auto& e : inputs) {
-        if (!e.enabled || e.input.protocol == Protocol::nmea0183) continue;
+        if (!e.enabled) continue;
         result.inputs.push_back(e.input);
     }
-    // Mini #91: keep NMEA and remote configuration inert until verified.
+    if (remoteEnabled) result.signalk = remote;
     return result;
 }
 
@@ -78,6 +78,7 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
     j.at("gpsd").get_to(p.gpsd);
     j.at("device").get_to(p.device);
     j.at("remote").get_to(p.remote);
+    p.remoteEnabled = j.value("remoteEnabled", false);
     p.recoveryMs = integer(j, "recoveryMs", 0, 60000);
     for (const auto& v : j.at("inputs")) {
         Input c{static_cast<uint8_t>(integer(v, "id", 11, 199)),
@@ -114,6 +115,7 @@ bool Preferences::save(const fs::path& path) const try {
     Json j = {
         {"version", 1},   {"gpsd", gpsd}, {"device", device}, {"remote", remote}, {"recoveryMs", recoveryMs},
         {"inputs", items}};
+    j["remoteEnabled"] = remoteEnabled;
     auto tmp = path;
     tmp += ".tmp";
     std::ofstream out(tmp);

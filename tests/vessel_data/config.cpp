@@ -37,6 +37,18 @@ int main() {
     CHECK(s.depth() == 9);
     depth.valid = false;
     CHECK(!s.depth());
+    config.inputs[1].enabled = true;
+    config.remote = "http://127.0.0.1:3000/signalk";
+    CHECK(config.options({}, {}).signalk.empty());
+    config.remoteEnabled = true;
+    CHECK(config.save(file));
+    auto hybrid = Preferences::load(file)->options("off", {});
+    CHECK(hybrid.signalk == config.remote && hybrid.inputs.size() == 2);
+    CHECK(hybrid.inputs[1].protocol == Protocol::nmea0183);
+    config.remote = "https://user:secret@example.invalid/signalk";
+    CHECK(!config.save(file));
+    config.remote.clear();
+    config.remoteEnabled = false;
     config.inputs[1].input.id = 11;
     CHECK(!config.save(file));
     CHECK(Preferences::load(file)->inputs.size() == 2);
