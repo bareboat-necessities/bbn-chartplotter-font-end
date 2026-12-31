@@ -3,7 +3,7 @@
 [Helm plan #5](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/pull/5) ·
 [Engine plan #360](https://github.com/bareboat-necessities/bbn-chartplotter/pull/360) ·
 [Engine implementation #362](https://github.com/bareboat-necessities/bbn-chartplotter/pull/362) ·
-[SDK contract and timings](https://github.com/bareboat-necessities/bbn-chartplotter/blob/ba1be9c3c005bc998a1c6ad94dd6d0748910b1bb/docs/facade/radar.md)
+[SDK contract and timings](https://github.com/bareboat-necessities/bbn-chartplotter/blob/5fce2daac58d86f6874cb18fa3369eecc1beaabc/docs/facade/radar.md)
 
 **Experimental.** The helm starts with simulated instruments, clock and MOB. Radar can connect to real equipment when you select a server. Do not use this demo for navigation or emergencies. Transmitting can expose people to RF energy. Verify the scanner, installation and safe operating conditions on the vessel before enabling commands.
 
@@ -41,7 +41,7 @@ Mayara 3.20.0 supplied sparse emulated returns at 42.3344° N, 70.995° W. The e
 
 ## Build
 
-The [default build](../../README.md#build) uses the lightweight camera and supports the PPI. It disables chart overlay and split. Both builds use chart_api contract v1 from engine commit `ba1be9c3c005bc998a1c6ad94dd6d0748910b1bb`, verified with SHA-256 in CMake. The full build requires the [engine build dependencies](https://github.com/bareboat-necessities/bbn-chartplotter/blob/ba1be9c3c005bc998a1c6ad94dd6d0748910b1bb/docs/facade/getting-started.md) and a Vulkan device.
+The [default build](../../README.md#build) uses the lightweight camera and supports the PPI. It disables chart overlay and split. Both builds use chart_api contract v1 from engine `main` commit `5fce2daac58d86f6874cb18fa3369eecc1beaabc`, verified with SHA-256 in CMake. The full build requires the [engine build dependencies](https://github.com/bareboat-necessities/bbn-chartplotter/blob/5fce2daac58d86f6874cb18fa3369eecc1beaabc/docs/facade/getting-started.md) and a Vulkan device.
 
 ```sh
 cmake -S . -B full -G Ninja -DHELM_FULL_CHART=ON -DHELM_RADAR_NETWORK=ON
