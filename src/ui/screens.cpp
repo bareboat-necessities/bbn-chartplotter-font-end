@@ -1,4 +1,4 @@
-#include "drawing.hpp"
+#include "ui/drawing.hpp"
 
 #include <uwd/controls/button.hpp>
 
@@ -332,7 +332,7 @@ void Helm::addPanel() {
               break;
           case Panel::settings:
               title = "Display preferences";
-              note = "Depth labels on the placeholder chart";
+              note = "Chart depth labels";
               break;
           case Panel::power:
               title = "Power Off";
@@ -385,7 +385,10 @@ void Helm::addPanel() {
         const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
         auto& toggle = button({full.x, y - 15, full.width, 50}, text(), {});
         toggle.on_tap = [this, &toggle, text] {
-            model.soundings = !model.soundings;
+            auto options = engine->options().snapshot();
+            options.display.soundings = !model.soundings;
+            if (vulkan && !engine->options().apply(options)) return;
+            model.soundings = options.display.soundings;
             toggle.set_text(text());
         };
         button(left, "Display Mode", [this] { open(Panel::modes); });

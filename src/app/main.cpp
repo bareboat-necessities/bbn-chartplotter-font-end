@@ -1,11 +1,15 @@
-#include "helm.hpp"
+#include "app/helm.hpp"
 
+#include <chart_api/chart/console.hpp>
 #include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
 
 int main(int argc, char** argv) try {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    chart_api::chart::initializeRuntime();
+#endif
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
     if (SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(SDL_GetError());
