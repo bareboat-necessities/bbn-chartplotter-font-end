@@ -59,11 +59,10 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
         if (buffer.size() > gpsd::DefaultMaxRecordLength) break;
         tick();
     }
-    if (received) {
-        auto time = options.clock();
-        model.disconnect(time);
-        publish(time);
-    }
+    // Even an incomplete TPV can identify a device for this WATCH.
+    auto time = options.clock();
+    model.disconnect(time);
+    if (received) publish(time);
     return received;
 }
 } // namespace
