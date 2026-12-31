@@ -22,6 +22,6 @@ class TrafficLog {
     std::unordered_map<int32_t, std::shared_ptr<const Target>> live;
     void flush(TrafficFeed&, const TrafficFeed::Table&);
     void apply(const TargetChange&);
-    TrafficUpdate since(uint64_t& cursor, bool reset=false) const;
+    TrafficUpdate since(uint64_t& cursor, bool reset = false) const;
 };
 } // namespace helm::vessel

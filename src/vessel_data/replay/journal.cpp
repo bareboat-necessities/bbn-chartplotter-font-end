@@ -68,6 +68,7 @@ bool Recorder::append(const Mailbox& box, Time time) try {
                  {"status", int(frame.status)},
                  {"endpoint", frame.endpoint},
                  {"device", frame.device},
+                 {"depthOffsetCm", frame.depthOffsetCm()},
                  {"selected", std::move(samples)},
                  {"events", std::move(notices)},
                  {"reset", traffic.reset},
@@ -129,6 +130,11 @@ std::optional<Frame> readFrame(std::istream& in) {
         if (i == signalk_mini::index_of(Q::Position))
             require(std::abs(m.value) <= 90 && std::abs(m.longitude_deg) <= 180);
     }
+    auto correction = j.value("depthOffsetCm", 0);
+    require(correction >= -1000 && correction <= 1000);
+    if (correction && view.data[Q::DepthTransducerM].valid)
+        view.connections.push_back(
+            {.id = view.data[Q::DepthTransducerM].source, .depthOffsetCm = correction});
     require((view.status == Status::valid) == view.data[Q::Position].valid);
     require(j.at("events").is_array() && j.at("events").size() <= Selection::EventLimit);
     for (auto& a : j.at("events")) {
