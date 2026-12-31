@@ -84,6 +84,14 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     if (vulkan) tools = std::make_unique<Tools>(*engine, profile);
     canSetup = tools && profile;
 #endif
+    vesselData.start({.mode = vessel::Mode::demo});
+    const auto demo = vesselData.snapshot();
+    using vessel::Q;
+    const auto& position = demo->data[Q::Position];
+    model.boat = {{position.value, position.longitude_deg}, demo->value(Q::SpeedOverGroundKn).value(),
+                  demo->value(Q::DepthTransducerM).value(), demo->value(Q::ApparentWindKn).value(),
+                  demo->value(Q::ApparentWindDeg).value(), int(demo->value(Q::CourseTrueDeg).value())};
+    model.heading = model.boat.cog;
     engine->actions().centerOn(model.boat.position).value();
     initial = view();
     initial.metersPerPixel = initialScale;
@@ -92,7 +100,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
 }
 
 Helm::~Helm() {
-    gpsClient.reset();
+    vesselData.stop();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     tools.reset();
 #endif

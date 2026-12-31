@@ -6,7 +6,7 @@
 #include <cmath>
 
 namespace helm {
-void Helm::startGps(std::string endpoint) {
+void Helm::startGps(std::string endpoint, std::string device) {
     receive({});
 #ifndef CHART_API_CHART_CAMERA_ONLY
     // Until a fix arrives, show the viewer's cached session, latest pack or
@@ -32,17 +32,17 @@ void Helm::startGps(std::string endpoint) {
         }
     }
 #endif
-    gpsClient = std::make_unique<gpsd::Client>(std::move(endpoint), [] {
+    vesselData.start({.endpoint = std::move(endpoint), .device = std::move(device)}, [] {
         SDL_Event event{};
         event.type = SDL_USEREVENT;
         SDL_PushEvent(&event);
     });
+    readings = vesselData.subscribe();
+    refreshGps();
 }
 
 void Helm::refreshGps() {
-    if (gpsClient) {
-        if (auto report = gpsClient->take()) receive(std::move(*report));
-    }
+    if (auto update = readings.take()) receive(gpsd::adapt(*update->snapshot, gpsd::Clock::now()));
     if (model.gps && model.gps->expire(gpsd::Clock::now())) receive(*model.gps);
 }
 

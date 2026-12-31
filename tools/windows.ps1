@@ -20,6 +20,9 @@ $env:PKG_CONFIG_PATH = "$lib\lib\pkgconfig;$lib\share\pkgconfig"
 $env:CMAKE_PREFIX_PATH = $lib
 $env:CC = 'cl'
 $env:CXX = 'cl'
+cmake -S src/vessel_data -B headless -G Ninja -DCMAKE_BUILD_TYPE=Release "-DPython3_EXECUTABLE=$prefix/python.exe"
+cmake --build headless --parallel 4
+ctest --test-dir headless --no-tests=error --output-on-failure
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHELM_FULL_CHART=ON -DHELM_RADAR_NETWORK=ON `
     "-DPython3_EXECUTABLE=$prefix/python.exe" "-DOPENSSL_ROOT_DIR=$lib" "-DPKG_CONFIG_EXECUTABLE=$lib/bin/pkg-config.exe"
 cmake --build build --parallel 4

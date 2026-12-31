@@ -14,6 +14,14 @@ with socket.socket() as server:
             if app.stdout.readline().strip() != b"ok":
                 raise RuntimeError("Missing GPSD client acknowledgement")
 
+        # This device never supplies coordinates. Its identity belongs only
+        # to this WATCH, even when the daemon disconnects immediately.
+        with server.accept()[0] as conn:
+            conn.settimeout(5)
+            with conn.makefile("rb") as stream:
+                if not stream.readline().startswith(b"?WATCH="):
+                    raise RuntimeError("Expected initial watch request")
+                conn.sendall(b'{"class":"TPV","device":"old","mode":3,"speed":2}\n')
         for attempt in range(2):
             with server.accept()[0] as conn:
                 conn.settimeout(5)
@@ -25,7 +33,7 @@ with socket.socket() as server:
                     conn.sendall(b'PV","mode":3,"lat":42,"lon":-71}\r\n')
                     check()
                     if not attempt:
-                        conn.sendall(b'{"class":"TPV","mode":1}\r\n')
+                        conn.sendall(b'{"class":"TPV","mode":1}\r\n' * 300)
                         check()
             if not attempt:
                 check()

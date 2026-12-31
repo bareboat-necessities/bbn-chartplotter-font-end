@@ -1,0 +1,75 @@
+#pragma once
+#include <signalk_mini/navigation.hpp>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace helm::vessel {
+using Clock = std::chrono::steady_clock;
+using Utc = std::chrono::system_clock;
+using Q = signalk_mini::Quantity;
+using Event = signalk_mini::NavigationEvent;
+inline constexpr auto lifetime = std::chrono::seconds(5);
+enum class Status { searching, noFix, valid, stale, disconnected, ambiguous, disabled };
+enum class Mode { live, demo };
+struct Time {
+    Clock::time_point monotonic;
+    Utc::time_point utc;
+    static Time now() { return {Clock::now(), Utc::now()}; }
+};
+struct Options {
+    Mode mode = Mode::live;
+    std::string endpoint, device;
+    std::function<Time()> clock = Time::now;
+};
+struct Snapshot {
+    Mode mode = Mode::live;
+    Status status = Status::searching;
+    std::string endpoint, device;
+    signalk_mini::NavigationSnapshot data;
+    Clock::time_point captured{};
+    std::optional<double> value(Q q) const {
+        if (!data[q].valid) return {};
+        return data[q].value;
+    }
+};
+struct Update {
+    std::shared_ptr<const Snapshot> snapshot;
+    std::vector<Event> events;
+    std::uint64_t missed{};
+};
+
+struct Mailbox;
+class Subscription {
+    friend class Service;
+    std::weak_ptr<Mailbox> mailbox;
+    std::uint64_t generation{}, cursor{};
+
+  public:
+    std::optional<Update> take();
+    // Runs on the calling thread, outside the mailbox lock. Safe to unsubscribe inside.
+    bool poll(const std::function<void(const Update&)>& consume) {
+        auto update = take();
+        if (update) consume(*update);
+        return update.has_value();
+    }
+};
+
+class Service {
+    std::shared_ptr<Mailbox> mailbox;
+    std::jthread worker;
+
+  public:
+    ~Service();
+    // Serialize lifecycle calls on the application thread. Wake only signals pending data.
+    void start(Options, std::function<void()> wake = {});
+    void cancel();
+    void stop();
+    std::shared_ptr<const Snapshot> snapshot() const;
+    Subscription subscribe() const;
+};
+} // namespace helm::vessel

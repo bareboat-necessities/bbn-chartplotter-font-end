@@ -3,7 +3,7 @@
 #include <chart_api/chart/engine.hpp>
 #include "app/launch.hpp"
 #include "radar/display.hpp"
-#include "navigation/gpsd.hpp"
+#include "chart/vessel.hpp"
 #include <uwd/circular_gauge.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <uwd/vulkan_renderer.hpp>
@@ -22,9 +22,9 @@ inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
 enum class Panel { none, modes, pilot, anchor, settings, power, sleeping, mob, clearMob };
 
 struct Instruments {
-    chart::GeoPosition position{38.234333333, -74.536333333};
-    double sog = 6.4, depth = 8.2, windSpeed = 12.6, windAngle = 42;
-    int cog = 38;
+    chart::GeoPosition position{};
+    double sog{}, depth{}, windSpeed{}, windAngle{};
+    int cog{};
     bool operator==(const Instruments&) const = default;
 };
 
@@ -64,7 +64,7 @@ class Helm {
     bool settingsRequested() const { return settings; }
     bool prepareToClose();
     ~Helm();
-    void startGps(std::string endpoint);
+    void startGps(std::string endpoint, std::string device = {});
     void receive(gpsd::Report report);
     bool handle(const SDL_Event& event); // False requests application exit.
     bool render();
@@ -95,7 +95,8 @@ class Helm {
     uwd::Sdl2Input input{ui};
     std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> frame{nullptr, SDL_FreeSurface};
 
-    std::unique_ptr<gpsd::Client> gpsClient;
+    vessel::Service vesselData;
+    vessel::Subscription readings;
     uwd::CircularGauge* speedGauge{};
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
