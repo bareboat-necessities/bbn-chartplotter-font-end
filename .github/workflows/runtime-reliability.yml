@@ -44,7 +44,7 @@ jobs:
             cmake ninja-build libsdl2-dev libcurl4-openssl-dev nlohmann-json3-dev libavahi-client-dev valgrind libc6-dbg
       - name: Build application and chart API fixtures
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DHELM_FULL_CHART=OFF \
             -DCMAKE_CXX_COMPILER=clang++-18 -DFRONTEND_SANITIZER=${{ matrix.sanitizer }}
           cmake --build build --parallel 4
       - name: Detect memory errors, leaks and undefined behavior

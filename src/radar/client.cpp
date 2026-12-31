@@ -1,3 +1,4 @@
+#include "network/discovery.hpp"
 #include "client.hpp"
 #include <algorithm>
 #include <cmath>
@@ -291,7 +292,8 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
     if (sel.root == "mdns") {
         s.connection = "Finding Mayara servers";
         publish();
-        s.roots = servers(cancelled);
+        s.roots = network::discover("_mayara-http._tcp", cancelled);
+        for (auto &root : s.roots) root.insert(0, "http://");
         s.connection = s.roots.empty() ? "No servers found" : "Select server";
         publish();
         while (!cancelled()) std::this_thread::sleep_for(50ms);

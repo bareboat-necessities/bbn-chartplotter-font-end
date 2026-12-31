@@ -10,7 +10,7 @@ jobs:
   build:
     name: MSVC ${{ matrix.architecture }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -20,35 +20,50 @@ jobs:
             platform: x64
           - architecture: arm64
             runner: windows-11-arm
-            platform: ARM64
+            platform: arm64ec
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
-      - name: Configure Visual Studio
-        run: >
-          cmake -S . -B build -A ${{ matrix.platform }}
-          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DSDL_FORCE_STATIC_VCRT=ON
-      - name: Build
-        run: cmake --build build --config Release --parallel 4
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --timeout 60
-      - name: Package and smoke-test the extracted ZIP
+      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        id: deps
+        env:
+          CONDA_SUBDIR: win-64
+        with:
+          environment-file: tools/windows-environment.yml
+          init-shell: none
+          cache-downloads: true
+          post-cleanup: none
+      - name: Build and test the full chart SDK and helm
         shell: pwsh
         run: |
-          $app = "bbn-chartplotter-front-end"
-          $exe = "chartplotter-front-end.exe"
-          $archive = "$app-windows-${{ matrix.architecture }}-$env:GITHUB_RUN_NUMBER.zip"
-          New-Item -ItemType Directory -Path $app
-          Copy-Item "build/Release/$exe", LICENSE -Destination $app
-          Copy-Item build/_deps/sdl2-src/LICENSE.txt "$app/SDL2-LICENSE.txt"
-          Compress-Archive -Path $app -DestinationPath $archive
+          ./tools/windows.ps1 '${{ steps.deps.outputs.environment-path }}' '${{ matrix.platform }}'
+      - name: Smoke-test the relocated ZIP outside the build environment
+        shell: pwsh
+        run: |
           $test = Join-Path $env:RUNNER_TEMP "extracted"
-          Expand-Archive -LiteralPath $archive -DestinationPath $test
-          Set-Location $test
+          $layout = Resolve-Path build/radar-layout.exe
+          Expand-Archive -Path "bbn-chartplotter-front-end-windows-*.zip" -DestinationPath $test
+          Set-Location "$test/bbn-chartplotter-front-end"
+          if (!(Test-Path share/chart_api/gebco-2026-medium.nc)) { throw "Missing chart assets" }
           $env:SDL_VIDEODRIVER = 'dummy'
-          & "./$app/$exe" --smoke-test
-          if ($LASTEXITCODE -ne 0) { throw "Packaged demo failed" }
+          & ./bin/chartplotter-front-end.exe --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "Packaged helm failed" }
+          Remove-Item Env:SDL_VIDEODRIVER
+          try {
+            & "$env:GITHUB_WORKSPACE/tools/test-windows-vulkan.ps1" $layout.Path '${{ matrix.platform }}'
+          } catch {
+            Start-Sleep -Seconds 3
+            Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'chartplotter-front-end.exe|radar-layout.exe' } |
+              Select-Object -First 2 -ExpandProperty Message
+            throw
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captures-windows-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/extracted/bbn-chartplotter-front-end/captures/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bbn-chartplotter-front-end-windows-${{ matrix.architecture }}

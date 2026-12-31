@@ -1,6 +1,6 @@
 #pragma once
 
-#include "helm.hpp"
+#include "app/helm.hpp"
 #include <uwd/controls/control.hpp>
 
 namespace helm {

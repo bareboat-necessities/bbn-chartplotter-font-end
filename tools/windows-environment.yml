@@ -1,0 +1,33 @@
+name: helm
+channels:
+  - conda-forge
+dependencies:
+  - libgdal-core >=3.10
+  - eccodes >=2.38
+  - geos >=3.10
+  - proj
+  - libcurl >=8.14
+  - libarchive
+  - libxml2-devel
+  - libpng
+  - zstd
+  - liblzma-devel
+  - openssl
+  - libsqlite
+  - nlohmann_json
+  - cairo
+  - pango
+  - librsvg >=2.52
+  - lua 5.4.*
+  - fribidi
+  - freetype
+  - fontconfig
+  - font-ttf-dejavu
+  - sdl2 >=2.0.18
+  - libvulkan-headers
+  - libvulkan-loader
+  - glslang
+  - spirv-tools
+  - pkg-config
+  - python >=3.11
+  - websockets >=14

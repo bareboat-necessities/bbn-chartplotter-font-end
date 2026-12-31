@@ -28,7 +28,7 @@ jobs:
     name: Trixie ${{ matrix.architecture }}
     runs-on: ${{ matrix.runner }}
     container: debian:trixie
-    timeout-minutes: 25
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -46,13 +46,16 @@ jobs:
           test "$(dpkg --print-architecture)" = '${{ matrix.architecture }}'
           apt-get update
           apt-get install -y --no-install-recommends build-essential ca-certificates cmake file git \
-            libsdl2-dev libcurl4-openssl-dev nlohmann-json3-dev libavahi-client-dev python3-websockets ninja-build ffmpeg xauth xdotool xvfb
+            libsdl2-dev libcurl4-openssl-dev nlohmann-json3-dev libavahi-client-dev python3-websockets ninja-build ffmpeg xauth xdotool xvfb \
+            fonts-dejavu-core glslang-tools pkg-config libgdal-dev libeccodes-dev libarchive-dev liblzma-dev \
+            libcairo2-dev libgeos-dev libproj-dev liblua5.4-dev libpng-dev libpango1.0-dev libfribidi-dev \
+            librsvg2-dev libsqlite3-dev libssl-dev libvulkan-dev libxml2-dev libzstd-dev mesa-vulkan-drivers
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
       - name: Build and test
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHELM_FULL_CHART=ON -DHELM_RADAR_NETWORK=ON
           cmake --build build --parallel 4
           ctest --test-dir build --output-on-failure --timeout 60
       - name: Build, install and smoke-test the Debian package
@@ -67,7 +70,12 @@ jobs:
           test "$(dpkg-deb -f "$package" Architecture)" = '${{ matrix.architecture }}'
           grep -Fq libsdl2-2.0-0 <<< "$(dpkg-deb -f "$package" Depends)"
           apt-get install -y --no-install-recommends "./$package"
+          test -s /usr/lib/bbn-chartplotter-front-end/chart_api/gebco-2026-medium.nc
           SDL_VIDEODRIVER=dummy /usr/bin/chartplotter-front-end --smoke-test
+          timeout 60s xvfb-run -a /usr/bin/chartplotter-front-end --vulkan-smoke-test
+          mkdir -p build/captures
+          timeout 120s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' build/radar-layout build/captures
+          for view in radar-ppi radar-overlay radar-split; do test -s build/captures/$view.png; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bbn-chartplotter-front-end-trixie-${{ matrix.architecture }}
@@ -75,7 +83,7 @@ jobs:
           if-no-files-found: error
       - name: Record the installed application
         run: |
-          timeout 90s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' \
+          timeout 180s xvfb-run -a -s '-screen 0 1280x800x24 -noreset' \
             bash tools/capture.sh /usr/bin/chartplotter-front-end
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -126,8 +134,8 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
 
           tag="v$version"
-          printf '%s\n' 'Offline helm demo with simulated data. Do not use for navigation or emergencies.' '' \
-            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run chartplotter-front-end.exe.' '' \
+          printf '%s\n' 'Vulkan charts, radar overlay and split view. Automatic GPSD. Experimental. Do not use for navigation or emergencies.' '' \
+            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run bin/chartplotter-front-end.exe. Arm requires Windows 11 and the [Arm64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.arm64.exe).' '' \
             "[Source]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) · [Build and tests]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" > notes.md
 
           # A retry can complete an interrupted draft. Keep published assets immutable.
