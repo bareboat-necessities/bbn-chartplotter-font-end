@@ -3,6 +3,10 @@
 #include <uwd/software_renderer.hpp>
 
 #include <cstdio>
+#include <cstdlib>
+#ifndef CHART_API_CHART_CAMERA_ONLY
+#include <SDL_vulkan.h>
+#endif
 #include <fstream>
 #include <stdexcept>
 
@@ -19,7 +23,7 @@ Layout arrange(Rect screen, Page page) {
     a.portrait = h > w || w < 570;
     a.modeButton = a.compact ? Rect{w - 175, 0, 90, 48} : Rect{w - 238 * s, 0, 116 * s, 48 * s};
     a.body = {0, 48 * s, w, h - 88 * s};
-    if (page == Page::home) return a;
+    if (page == Page::home || page == Page::radar) return a;
     a.chart = a.body;
     if (page == Page::chart) return a;
     a.instruments = a.body;
@@ -45,7 +49,15 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference)
     }
     chart::EngineOptions options;
     options.network.offline = true;
+    auto radarPrefs = this->preference;
+    radarPrefs += ".radar";
+    scope.load(radarPrefs);
+    if (auto file = std::getenv("BBN_CHART_FILE")) options.charts.localInputs.emplace_back(file);
+    options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_VULKAN) attach();
+#endif
     engine->start().value();
     engine->actions().centerOn(model.boat.position).value();
     initial = view();
@@ -54,7 +66,16 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference)
     rebuild();
 }
 
+Helm::~Helm() {
+    scope.visibility(*engine, false);
+    engine->rendering().detach();
+    engine->shutdown();
+}
+
 void Helm::select(Mode mode) {
+    auto options = engine->options().snapshot();
+    options.portrayal.palette = static_cast<chart::Palette>(mode);
+    (void)engine->options().apply(options);
     model.mode = mode;
     model.panel = Panel::none;
     std::ofstream file(preference);
@@ -64,6 +85,11 @@ void Helm::select(Mode mode) {
 }
 
 void Helm::show(Page page) {
+    if (model.page == Page::radar && page != model.page) {
+        scope.save();
+        scope.sheet = radar::Sheet::main;
+        scope.confirmation.reset();
+    }
     model.page = page;
     model.panel = Panel::none;
 }
@@ -75,6 +101,10 @@ void Helm::open(Panel panel) {
 
 void Helm::reset() {
     engine->actions().restore(initial, engine->actions().viewport());
+    if (model.page == Page::radar) {
+        auto antenna = scope.secondary ? scope.secondary->origin : scope.origin;
+        if (antenna) (void)engine->actions().centerOn(*antenna);
+    }
     engine->processEvents();
     ui.invalidate();
 }
@@ -113,6 +143,7 @@ bool Helm::shortcut(SDL_Keycode key) {
         if (key == SDLK_1) show(Page::chart);
         if (key == SDLK_2) show(Page::gauges);
         if (key == SDLK_3) show(Page::data);
+        if (key == SDLK_4) show(Page::radar);
         if (!area.chart.empty()) {
             switch (key) {
             case SDLK_PLUS:
@@ -136,6 +167,14 @@ bool Helm::handle(const SDL_Event& event) {
     bool resized = false;
     if (event.type == SDL_WINDOWEVENT) {
         resized = event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
+        if (event.window.event == SDL_WINDOWEVENT_MINIMIZED || event.window.event == SDL_WINDOWEVENT_HIDDEN) {
+            scope.hidden = true;
+            scope.visibility(*engine, false);
+        }
+        if (event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_SHOWN) {
+            scope.hidden = false;
+            resized = true;
+        }
         if (event.window.event == SDL_WINDOWEVENT_EXPOSED) ui.invalidate();
     }
     if (event.type == SDL_KEYDOWN) {
@@ -151,13 +190,33 @@ bool Helm::handle(const SDL_Event& event) {
     if (!input.handle(event) && event.type == SDL_KEYDOWN && !shortcut(event.key.keysym.sym)) return false;
 
     // Replace the controls only after Depot has finished dispatching the gesture.
-    if (resized || before.page != model.page || before.panel != model.panel || before.mode != model.mode)
+    if (scope.rebuild || resized || before.page != model.page || before.panel != model.panel ||
+        before.mode != model.mode)
         rebuild();
     return true;
 }
 
 bool Helm::render() {
-    if (!ui.update(ReadingClock::now())) return false;
+    if (scope.hidden) return false;
+    if (model.page == Page::radar && radar::Clock::now() >= scope.nextTick) {
+        scope.tick(*engine, static_cast<int>(model.mode));
+        if (scope.rebuild) rebuild();
+        ui.invalidate();
+    }
+    const bool changed = ui.update(ReadingClock::now());
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (vulkan) {
+        auto& render = engine->rendering();
+        engine->processEvents();
+        render.update().value();
+        if (!changed && !render.needsFrame()) return false;
+        auto result = render.renderFrame();
+        if (drawError) std::rethrow_exception(drawError);
+        if (!result) throw std::runtime_error(result.error().message);
+        return result.value();
+    }
+#endif
+    if (!changed) return false;
     auto* surface = SDL_GetWindowSurface(window);
     if (!surface) throw std::runtime_error(SDL_GetError());
     if (!frame || frame->w != surface->w || frame->h != surface->h) {
@@ -172,8 +231,27 @@ bool Helm::render() {
     return true;
 }
 
+void Helm::snapshot(const std::filesystem::path& path) {
+    auto saved = engine->rendering().snapshot(path);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (drawError) std::rethrow_exception(drawError);
+#endif
+    if (!saved) throw std::runtime_error(saved.error().message);
+}
+
 int Helm::timeout() const {
-    return sdl2_wait_timeout(ui.next_wakeup(), ReadingClock::now());
+    if (scope.hidden) return -1;
+    int wait = sdl2_wait_timeout(ui.next_wakeup(), ReadingClock::now());
+    auto limit = [&](auto when) {
+        int ms = static_cast<int>(std::clamp<std::int64_t>(
+            std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
+        if (wait < 0 || ms < wait) wait = ms;
+    };
+    if (model.page == Page::radar) limit(scope.nextTick);
+    if (vulkan) {
+        if (auto deadline = engine->rendering().nextDeadline()) limit(*deadline);
+    }
+    return wait;
 }
 
 void Helm::rebuild() {
@@ -181,18 +259,41 @@ void Helm::rebuild() {
     while (!ui.children().empty()) ui.remove(*ui.children().back());
     int width, height;
     SDL_GetWindowSize(window, &width, &height);
-    input.fit_window(window, width);
+    int fw = width, fh = height;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (vulkan) {
+        SDL_Vulkan_GetDrawableSize(window, &fw, &fh);
+    } else
+#endif
+    {
+        auto* surface = SDL_GetWindowSurface(window);
+        if (!surface) throw std::runtime_error(SDL_GetError());
+        fw = surface->w;
+    }
+    input.fit_window(window, fw);
+    scope.rebuild = false;
     ui.set_theme(palette(model.mode));
     area = arrange(ui.bounds(), model.page);
+    const bool radarPage = model.page == Page::radar;
+    if (radarPage) {
+        scope.layout(area.body);
+        area.chart = scope.chart;
+    }
+    scope.visibility(*engine, radarPage && model.panel != Panel::sleeping);
+    ui.set_background_visible(!vulkan || model.page == Page::home || area.chart.empty());
     if (model.page == Page::home)
         addHome();
     else {
         const chart::Point size{double(width), double(height)};
-        engine->rendering().resize({size, size}).value();
+        if (!vulkan) engine->rendering().resize({size, size}).value();
         const auto r = area.chart;
-        engine->rendering().setViewport({r.x, r.y, r.width, r.height}).value();
+        if (!r.empty()) {
+            if (vulkan) engine->rendering().update().value();
+            engine->rendering().setViewport({r.x, r.y, r.width, r.height}).value();
+        }
         engine->processEvents();
-        addChart();
+        if (!r.empty()) addChart();
+        if (radarPage) addRadar();
         if (!area.instruments.empty()) addInstruments();
     }
     if (model.panel != Panel::none) {

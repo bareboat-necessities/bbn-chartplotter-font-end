@@ -49,7 +49,7 @@ std::string positionText(chart::GeoPosition position) {
                   position.longitude >= 0 ? 'E' : 'W');
     return text;
 }
-constexpr std::array titles{"BBN Chartplotter", "Chart", "Chart + Gauges", "Chart + Data"};
+constexpr std::array titles{"BBN Chartplotter", "Chart", "Chart + Gauges", "Chart + Data", "Radar"};
 constexpr std::array launchers{"Chart",        "Chart + Gauges", "Chart + Data", "Autopilot",
                                "Anchor Watch", "Display Mode",   "Settings",     "Power Off"};
 constexpr std::array hints{"Full screen", "Split display", "Compact instruments"};
@@ -151,7 +151,7 @@ void Helm::addHome() {
         const float h = primary ? split - r.y - r.height * (narrow ? .13f : .19f)
                                 : (r.bottom() - split) / (narrow ? 2 : 1);
         const int row = narrow && i >= 6 ? 1 : 0;
-        const float x = center + step * (primary ? i - 1 : !narrow ? i - 5 : row ? i - 6.5f : i - 4);
+        const float x = center + step * (primary ? i - 1 : !narrow ? i - 5 : row ? i - 7 : i - 4);
         const float y = primary ? split - h : split + h * row;
         const float side = std::min(h * (primary ? .59f : .53f), step * (primary ? .74f : .56f));
         auto& button = ui.add<HelmButton>(
@@ -174,6 +174,22 @@ void Helm::addHome() {
             });
         button.set_bounds({x - step / 2, y, step, h});
     }
+    const float left = narrow ? r.width * 2 / 3 : r.width - 122 * area.scale;
+    const float top = narrow ? split + (r.bottom() - split) / 2 : r.y + 12;
+    ui.add<HelmButton>(
+          "Radar",
+          [](Painter& p, Rect b, const Theme& t) {
+              p.box(b.inset(4), 9, t.face, t.blue, 1);
+              const auto center = middle(b);
+              Point q{center.x - 29, center.y};
+              p.ring(q, 12, 1.4, t.blue);
+              p.ring(q, 6, 1, t.blue);
+              p.line(q, polar(q, 12, 50), 2, t.blue);
+              p.disc(polar(q, 8, 270), 2, t.green);
+              p.text("Radar", {center.x + 13, center.y}, 15, t.text);
+          },
+          [this] { show(Page::radar); })
+        .set_bounds({left, top, r.width - left, narrow ? r.bottom() - top : 54});
 }
 
 void Helm::addHeader() {
@@ -183,6 +199,10 @@ void Helm::addHeader() {
     const bool compact = area.compact;
     const bool home = model.page == Page::home;
     const auto title = titles[static_cast<int>(model.page)];
+    if (vulkan)
+        ui.add<Illustration>([](Painter& p, Rect b, const Theme& t) {
+              p.box(b, 0, t.background);
+          }).set_bounds({0, 0, w, h});
     auto& homeButton = ui.add<HelmButton>(
         "Home",
         [=](Painter& p, Rect b, const Theme& t) {
@@ -200,9 +220,12 @@ void Helm::addHeader() {
         [this] { show(Page::home); });
     homeButton.set_bounds({0, 0, mode.x - (compact ? 74 : 153 * s), h});
 
-    ui.add<Illustration>([=](Painter& p, Rect b, const Theme& t) {
+    ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
           p.disc({b.x + 8 * s, y}, 4 * s, t.amber);
-          p.text("DEMO", {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
+          p.text(model.page == Page::radar && !scope.selection.root.empty()
+                     ? (scope.data.source.replay ? "REPLAY" : "RADAR")
+                     : "DEMO",
+                 {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
           if (!compact) p.text("14:32", {mode.x - 26 * s, y}, 16 * s, t.text, Align::right);
       }).set_bounds({homeButton.bounds().right(), 0, mode.x - homeButton.bounds().right(), h});
 
@@ -238,7 +261,9 @@ void Helm::addHeader() {
           [this] { open(Panel::mob); })
         .set_bounds({w - mobWidth, 0, mobWidth, h});
 
+    if (model.page == Page::radar) return;
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
+          p.box(b, 0, t.background);
           const float cy = middle(b).y;
           const auto left = compact ? title
                             : home  ? "BBN  ·  Display selector"
