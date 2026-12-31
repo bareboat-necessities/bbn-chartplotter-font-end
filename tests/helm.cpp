@@ -1,5 +1,8 @@
 #include "app/helm.hpp"
-
+#include "app/launch.hpp"
+#include <chart_api/chart/camera.hpp>
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
@@ -25,16 +28,16 @@ struct Fixture {
         CHECK(app.handle(event));
     }
 
-    void mouse(Uint32 type, int x, int y, Uint32 ageMs = 0) {
+    void mouse(Uint32 type, int x, int y, Uint32 ageMs = 0, Uint8 button = SDL_BUTTON_LEFT) {
         SDL_Event event{};
         event.type = type;
         event.common.timestamp = SDL_GetTicks() - ageMs;
         if (type == SDL_MOUSEMOTION) {
-            event.motion.state = SDL_BUTTON_LMASK;
+            event.motion.state = SDL_BUTTON(button);
             event.motion.x = x;
             event.motion.y = y;
         } else {
-            event.button.button = SDL_BUTTON_LEFT;
+            event.button.button = button;
             event.button.x = x;
             event.button.y = y;
         }
@@ -72,6 +75,154 @@ struct Fixture {
     }
 };
 
+void noRadar(SDL_Window* window) {
+    using namespace std::literals;
+    const auto launch = parseLaunch(std::array{"--demo"sv, "--no-radar"sv});
+    CHECK(launch.demo && !launch.radar && parseLaunch({}).radar);
+    Fixture f{window, {window, "test-mode", launch.storage, launch.radar}};
+    CHECK(f.app.render());
+    for (const auto& child : f.app.controls().children()) CHECK(child->readout() != "Radar");
+    f.key(SDLK_4);
+    f.click(740, 80);
+    CHECK(f.app.state().page == Page::home);
+    f.key(SDLK_1);
+    f.key(SDLK_4);
+    CHECK(f.app.state().page == Page::chart);
+}
+
+void chartStorage() {
+    using namespace std::literals;
+    std::ofstream("test-profile.json") << R"({"setup":{"completed":true},"storage":{"packDirectory":"saved packs"}})";
+    const auto saved = parseLaunch(std::array{"--config=test-profile.json"sv});
+    CHECK(saved.storage.packDirectory == "saved packs");
+    CHECK(saved.storage.cacheDirectory.empty());
+    const auto custom = parseLaunch(std::array{"--demo"sv, "--cache-dir"sv, "viewer cache"sv,
+                                              "--config"sv, "test-profile.json"sv, "--packs-dir=other"sv});
+    CHECK(custom.demo && custom.storage.cacheDirectory == "viewer cache");
+    CHECK(custom.storage.packDirectory == "other");
+    std::ofstream("test-profile.json") << "{";
+    CHECK(parseLaunch(std::array{"--config=test-profile.json"sv}).storage.packDirectory.empty());
+    std::filesystem::remove("test-profile.json");
+}
+
+#ifndef CHART_API_CHART_CAMERA_ONLY
+void cachedStartup(SDL_Window* window) {
+    namespace fs = std::filesystem;
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = "test-viewer-cache";
+    const auto& cache = storage.cacheDirectory;
+    fs::create_directories(cache / "noaa");
+    std::ofstream(cache / "noaa/catalog-v1.txt") << "NOAA-ENC-COVERAGE-1 0\n";
+    std::ofstream(cache / "last-noaa-view") << "NOAA-INTERACTIVE-VIEW-2\n100 200 123 15 10 0\n";
+    for (bool radar : {false, true}) {
+        Fixture f{window, {window, "test-mode", storage}};
+        auto& app = f.app;
+        app.startGps("off");
+        const auto saved = app.view();
+        CHECK(saved.center.x == 100 && saved.center.y == 200 && saved.metersPerPixel == 123);
+        CHECK(saved.rotation == 15 && saved.tilt == 10 && !app.state().position());
+        gpsd::Report report{gpsd::Status::valid};
+        report.expires = gpsd::Clock::now() + gpsd::lifetime;
+        report.fix.position = chart_api::chart::GeoPosition{42, -71};
+        report.fix.fix = chart_api::chart::FixQuality::standard;
+        if (radar) f.key(SDLK_4);
+        app.receive(report);
+        if (radar) {
+            CHECK(app.state().page == Page::radar && app.view() == saved);
+            f.key(SDLK_1);
+        }
+        CHECK(app.view().center != saved.center && app.view().metersPerPixel == initialScale);
+    }
+    fs::remove(cache / "last-noaa-view");
+    fs::remove(cache / "noaa/catalog-v1.txt");
+    fs::remove(cache / "noaa");
+    {
+        Helm app(window, "test-mode", storage);
+        app.startGps("off");
+        CHECK(::chart::usesWorldOverview(app.view(), {800, 480}));
+    }
+    fs::remove(cache);
+}
+#endif
+
+void zoomRange(Fixture& f) {
+    auto& app = f.app;
+    const auto initial = app.view();
+    const auto r = app.layout().chart;
+    for (int i = 0; i < 16; ++i) f.key(SDLK_MINUS);
+    const auto world = app.view();
+    CHECK(::chart::usesWorldOverview(world, {r.width, r.height}));
+    CHECK(world.metersPerPixel == ::chart::worldWidth / std::max(r.width, r.height));
+    f.key(SDLK_MINUS);
+    CHECK(app.view() == world);
+    CHECK(app.render());
+    for (int i = 0; i < 24; ++i) f.key(SDLK_PLUS);
+    CHECK(app.view().metersPerPixel == ::chart::minimumViewMetresPerPixel);
+    f.key(SDLK_r);
+    CHECK(app.view() == initial);
+}
+
+void chartGestures(Fixture& f) {
+    auto& app = f.app;
+    const auto initial = app.view();
+    const auto r = app.layout().chart;
+    auto rightDrag = [&](int x, int y) {
+        f.mouse(SDL_MOUSEBUTTONDOWN, x, y, 0, SDL_BUTTON_RIGHT);
+        f.mouse(SDL_MOUSEMOTION, x + 80, y - 49, 0, SDL_BUTTON_RIGHT);
+        f.mouse(SDL_MOUSEBUTTONUP, x + 80, y - 49, 0, SDL_BUTTON_RIGHT);
+    };
+    rightDrag(765, 80); // Reset button.
+    CHECK(app.view() == initial);
+    rightDrag(200, 200);
+    CHECK(app.view().rotation == 18 && app.view().tilt == 11.25);
+    CHECK(app.view().center == initial.center);
+    f.click(765, 80);
+    CHECK(app.view() == initial);
+    f.key(SDLK_e);
+    f.key(SDLK_e, true);
+    f.key(SDLK_q);
+    f.key(SDLK_w);
+    f.key(SDLK_w, true);
+    f.key(SDLK_s);
+    CHECK(app.view().rotation == 15 && app.view().tilt == 5);
+    for (int i = 0; i < 20; ++i) f.key(SDLK_w, true);
+    CHECK(app.view().tilt == ::chart::maximumViewTilt);
+    f.key(SDLK_r);
+    CHECK(app.view() == initial);
+
+    f.touch(SDL_FINGERDOWN, .25f, .5f, 1);
+    f.touch(SDL_FINGERDOWN, .5f, .5f, 2);
+    f.touch(SDL_FINGERDOWN, .75f, .5f, 3);
+    for (int i = 1; i <= 3; ++i) f.touch(SDL_FINGERMOTION, .25f * i + .125f, .375f, i);
+    auto oriented = app.view();
+    CHECK(std::abs(oriented.rotation - 22.5) < .001);
+    CHECK(std::abs(oriented.tilt - 90.0 * 60 / r.height) < .001);
+    CHECK(oriented.center == initial.center && oriented.metersPerPixel == initialScale);
+    CHECK(app.render());
+    f.touch(SDL_FINGERUP, .875f, .375f, 3);
+    CHECK(app.view() == oriented);
+    // Translate the remaining pair in two events. Their original separation is restored.
+    f.touch(SDL_FINGERMOTION, .25f, .375f, 1);
+    f.touch(SDL_FINGERMOTION, .5f, .375f, 2);
+    const auto moved = app.view();
+    CHECK(std::abs(moved.metersPerPixel - initialScale) < .001 && moved.center != oriented.center);
+    CHECK(moved.rotation == oriented.rotation && moved.tilt == oriented.tilt);
+    f.touch(SDL_FINGERUP, .5f, .375f, 2);
+    f.touch(SDL_FINGERMOTION, .3f, .375f, 1);
+    const auto panned = app.view();
+    CHECK(panned.center != moved.center && panned.metersPerPixel == moved.metersPerPixel);
+
+    SDL_Event lost{};
+    lost.type = SDL_WINDOWEVENT;
+    lost.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+    CHECK(app.handle(lost));
+    f.touch(SDL_FINGERMOTION, .4f, .4f);
+    f.touch(SDL_FINGERUP, .4f, .4f);
+    CHECK(app.view() == panned);
+    f.key(SDLK_r);
+    CHECK(app.view() == initial);
+}
+
 void navigation(Fixture& f) {
     auto& app = f.app;
     const auto& state = app.state();
@@ -88,6 +239,8 @@ void navigation(Fixture& f) {
     CHECK(state.page == Page::chart && area.chart == area.body);
     const auto initial = app.view();
     CHECK(initial.metersPerPixel == initialScale);
+    zoomRange(f);
+    chartGestures(f);
     // Age the initial press past Depot's long-press deadline without sleeping.
     f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200, 600);
     app.render();
@@ -143,6 +296,7 @@ void navigation(Fixture& f) {
     CHECK(app.view().metersPerPixel < moved.metersPerPixel);
     f.click(325, 80);
     CHECK(app.view() == initial);
+    zoomRange(f);
     f.key(SDLK_RIGHT);
     CHECK(app.view().center != initial.center);
     f.key(SDLK_r);
@@ -235,6 +389,8 @@ void demos(Fixture& f) {
     f.mouse(SDL_MOUSEMOTION, 225, 230);
     f.mouse(SDL_MOUSEBUTTONUP, 225, 230);
     f.key(SDLK_PLUS);
+    f.key(SDLK_e);
+    f.key(SDLK_w);
     CHECK(f.app.view() == before);
     f.key(SDLK_AC_BACK);
     CHECK(state.mark && state.panel == Panel::none);
@@ -292,8 +448,11 @@ void gps(Fixture& f) {
     report.fix.position->longitude += 1;
     f.app.receive(report);
     CHECK(f.app.view() == panned && state.position() != first);
+    f.key(SDLK_e);
+    f.key(SDLK_w);
     f.key(SDLK_r);
     CHECK(f.app.view() != panned);
+    CHECK(f.app.view().rotation == 0 && f.app.view().tilt == 0);
     f.key(SDLK_m);
     CHECK(state.mark == first);
     f.key(SDLK_ESCAPE);
@@ -314,6 +473,11 @@ int main() try {
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("Test", 0, 0, 800, 480, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
     CHECK(window);
+    chartStorage();
+    noRadar(window.get());
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    cachedStartup(window.get());
+#endif
     std::ofstream("test-mode") << "invalid";
     {
         Fixture f{window.get()};

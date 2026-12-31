@@ -1,6 +1,6 @@
 # BBN Chartplotter Front End
 
-[Download the latest binaries](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases/latest) · [All releases](https://github.com/bareboat-necessities/bbn-chartplotter-font-end/releases)
+[Download the latest binaries](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/releases/latest) · [All releases](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/releases)
 
 ## Run the helm
 
@@ -9,13 +9,39 @@ Release builds use the Vulkan chart engine, local chart coverage and the
 [radar scope, overlay and split views](docs/radar/README.md). Use **Radar**
 and choose **Overlay** or **Split**. Narrow displays use tabs. Radar starts
 with simulated returns until a server is selected. A Vulkan driver is required.
-Charts load offline from the engine's installed coverage. To open a specific
-chart, set `BBN_CHART_FILE` to a local chart path before launch. A graticule
-alone means there is no local coverage at this view. Chart packs are separate.
+
+Run `chartplotter-front-end --no-radar` to hide the Radar launcher, disable
+the **4** shortcut and skip radar connections and simulation. Saved radar
+settings stay untouched. This option also works with `--demo`. GPSD and
+offline charts remain independent of radar.
 
 **Experimental. Do not rely on this application for navigation or emergencies.** Selecting a radar
 server can connect to real equipment. The radar client starts read-only. Enabling
 and confirming a command can change scanner settings or start transmission.
+
+### Offline charts
+
+Install charts with [BBN Chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter)
+under the same user account. The helm reuses the viewer's cache and installed
+packs offline. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
+`~/.cache/chartplotter`. On Windows it is `%LOCALAPPDATA%\bbn-chartplotter\cache`.
+
+If you run the viewer with `--cache-dir DIR`, pass the same option to the helm.
+The helm reads the pack directory from the viewer's completed setup profile.
+Use `--config FILE` to select another profile or `--packs-dir DIR` to override
+the pack directory. Without a custom pack directory, both use `packs` inside
+the cache.
+
+Before a GPS fix the chart opens at the viewer's saved position, scale, rotation
+and tilt. Without a saved view it shows the latest installed pack or the world
+overview. The first fix centers the chart on the boat unless you have panned.
+Zoom out to the world map to see outlines of cached coverage. Zoom in for
+local detail. Coverage outlines indicate available data and do not establish
+navigable water.
+
+To open a specific chart, set `BBN_CHART_FILE` to its local path. This skips
+the viewer's startup view. Until a fix arrives the camera starts at the demo
+location, so you may need to zoom out and pan to the chart.
 
 ### GPSD
 
@@ -51,9 +77,11 @@ the camera and readings.
 | Return Home | Tap the grid or title at top left | **Home** |
 | Select Day, Dusk or Night | Tap the current mode in the header or Display Mode on Home | **D**, then **Tab** and **Enter** |
 | Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
-| Pan | Drag on the chart | Arrow keys |
+| Pan | Drag with one or two fingers or the left mouse button | Arrow keys |
 | Zoom | Pinch, scroll over the chart or tap **+** or **−** | **+** or **−** |
-| Recenter | Tap the north arrow | **R** |
+| Rotate | Drag left or right with three fingers or the right mouse button | **Q** or **E** |
+| Tilt | Drag up or down with three fingers or the right mouse button | **W** or **S** |
+| Level, return north-up and recenter | Tap the north arrow | **R** |
 | Mark the current position | Tap the red **MOB** button | **M** |
 | Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
 
@@ -93,10 +121,6 @@ Use CMake 3.25 or newer and a C++20 compiler. CMake downloads the pinned sources
 on first configure and verifies their SHA-256 hashes. To use local checkouts,
 add `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter` and
 `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot` to the configure command.
-
-For the pinned UI Widgets Depot version, CMake patches a build-directory copy
-of `ui.cpp` so chart drags can start after a stationary hold. The patch applies
-only to the matching source file and leaves local checkouts unchanged.
 
 ### Debian 13 (amd64 or arm64)
 

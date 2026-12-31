@@ -26,7 +26,7 @@ This design commit contains mockups and an implementation brief only.
 
 ## Implementation prompt
 
-Work in bareboat-necessities/bbn-chartplotter-font-end. Check out the head branch of this PR and continue the implementation here. Read README.md, CMakeLists.txt, src/main.cpp, tools/capture.sh and the workflows. Inspect the five reference images in docs/helm-workspaces/. Preserve existing work and keep the references separate from actual application captures.
+Work in bareboat-necessities/bbn-chartplotter-front-end. Check out the head branch of this PR and continue the implementation here. Read README.md, CMakeLists.txt, src/main.cpp, tools/capture.sh and the workflows. Inspect the five reference images in docs/helm-workspaces/. Preserve existing work and keep the references separate from actual application captures.
 
 Build the next runnable native C++20, SDL2 and UI Widgets Depot front end. Keep the existing software renderer and camera-only chart API for this task. Use real interactive UI components. Draw a deterministic, clearly labeled placeholder chart. Do not use screenshots as application backgrounds, embed HTML or add a web runtime.
 

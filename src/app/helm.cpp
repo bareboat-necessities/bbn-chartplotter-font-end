@@ -40,7 +40,7 @@ Layout arrange(Rect screen, Page page) {
 }
 } // namespace
 
-Helm::Helm(SDL_Window* window, std::filesystem::path preference)
+Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage, bool radarEnabled)
     : window(window), preference(std::move(preference)) {
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
@@ -48,11 +48,14 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference)
             if (saved == modeNames[i]) model.mode = static_cast<Mode>(i);
     }
     chart::EngineOptions options;
+    options.storage = std::move(storage);
     options.network.offline = true;
-    auto radarPrefs = this->preference;
-    radarPrefs += ".radar";
-    scope.load(radarPrefs);
-    if (auto file = std::getenv("BBN_CHART_FILE")) options.charts.localInputs.emplace_back(file);
+    if (radarEnabled) {
+        auto radarPrefs = this->preference;
+        radarPrefs += ".radar";
+        scope.emplace().load(radarPrefs);
+    }
+    if (auto file = std::getenv("BBN_CHART_FILE"); file && *file) options.charts.localInputs.emplace_back(file);
     options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -68,7 +71,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference)
 
 Helm::~Helm() {
     gpsClient.reset();
-    scope.visibility(*engine, false);
+    if (scope) scope->visibility(*engine, false);
     engine->rendering().detach();
     engine->shutdown();
 }
@@ -86,13 +89,13 @@ void Helm::select(Mode mode) {
 }
 
 void Helm::show(Page page) {
+    if (page == Page::radar && !scope) return;
     if (model.page == Page::radar && page != model.page) {
-        scope.save();
-        scope.sheet = radar::Sheet::main;
-        scope.confirmation.reset();
+        scope->save();
+        scope->sheet = radar::Sheet::main;
+        scope->confirmation.reset();
+        if (model.gps && follow && model.position()) centerOnFix();
     }
-    if (model.page == Page::radar && page != Page::radar && model.gps && follow && model.position())
-        (void)engine->navigation().centerOnBoat();
     model.page = page;
     model.panel = Panel::none;
 }
@@ -107,13 +110,15 @@ void Helm::open(Panel panel) {
 
 void Helm::reset() {
     if (model.gps && model.page != Page::radar) {
+        const auto camera = view();
+        orient(-camera.rotation, -camera.tilt);
         follow = true;
-        if (model.position()) (void)engine->navigation().centerOnBoat();
+        if (model.position()) centerOnFix();
     } else {
         engine->actions().restore(initial, engine->actions().viewport());
     }
     if (model.page == Page::radar) {
-        auto antenna = scope.secondary ? scope.secondary->origin : scope.origin;
+        auto antenna = scope->secondary ? scope->secondary->origin : scope->origin;
         if (antenna) (void)engine->actions().centerOn(*antenna);
     }
     engine->processEvents();
@@ -128,9 +133,8 @@ void Helm::pan(Point delta) {
 }
 
 void Helm::zoom(double factor, Point anchor) {
-    const double current = view().metersPerPixel;
-    const double next = std::clamp(current / factor, initialScale / 16, initialScale * 8);
-    engine->actions().zoomAt({anchor.x, anchor.y}, current / next);
+    awaitingFirstFix = false;
+    engine->actions().zoomAt({anchor.x, anchor.y}, factor);
     engine->processEvents();
     ui.invalidate();
 }
@@ -167,6 +171,10 @@ bool Helm::shortcut(SDL_Keycode key) {
             case SDLK_RIGHT: pan({-48, 0}); break;
             case SDLK_UP: pan({0, 48}); break;
             case SDLK_DOWN: pan({0, -48}); break;
+            case SDLK_q: orient(-15, 0); break;
+            case SDLK_e: orient(15, 0); break;
+            case SDLK_w: orient(0, 5); break;
+            case SDLK_s: orient(0, -5); break;
             case SDLK_r: reset(); break;
             }
         }
@@ -176,15 +184,18 @@ bool Helm::shortcut(SDL_Keycode key) {
 
 bool Helm::handle(const SDL_Event& event) {
     if (event.type == SDL_QUIT) return false;
+    if (event.type == SDL_APP_WILLENTERBACKGROUND) gesture = {};
     bool resized = false;
     if (event.type == SDL_WINDOWEVENT) {
         resized = event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
+        if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) gesture = {};
         if (event.window.event == SDL_WINDOWEVENT_MINIMIZED || event.window.event == SDL_WINDOWEVENT_HIDDEN) {
-            scope.hidden = true;
-            scope.visibility(*engine, false);
+            gesture = {};
+            hidden = true;
+            if (scope) scope->visibility(*engine, false);
         }
         if (event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_SHOWN) {
-            scope.hidden = false;
+            hidden = false;
             resized = true;
         }
         if (event.window.event == SDL_WINDOWEVENT_EXPOSED) ui.invalidate();
@@ -192,24 +203,31 @@ bool Helm::handle(const SDL_Event& event) {
     if (event.type == SDL_KEYDOWN) {
         const auto key = event.key.keysym.sym;
         const bool arrow = key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN;
-        if (event.key.repeat && !arrow) return true;
+        const bool orientation = key == SDLK_q || key == SDLK_e || key == SDLK_w || key == SDLK_s;
+        if (event.key.repeat && !arrow && !orientation) return true;
         // Without focus, Depot offers the key to each widget in insertion order.
         // Only activate the control that the keyboard user can see highlighted.
         const bool activate = key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE;
         if (activate && (!ui.focused() || !ui.focus_visible())) return true;
     }
     const auto before = model;
-    if (!input.handle(event) && event.type == SDL_KEYDOWN && !shortcut(event.key.keysym.sym)) return false;
+    if (!input.handle(event)) {
+        if (event.type == SDL_KEYDOWN) {
+            if (!shortcut(event.key.keysym.sym)) return false;
+        } else {
+            chartInput(event);
+        }
+    }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
-    if (scope.rebuild || resized || before.page != model.page || before.panel != model.panel ||
+    if ((scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
 }
 
 bool Helm::render() {
-    if (scope.hidden) return false;
+    if (hidden) return false;
     refreshGps();
     if (model.gps && gpsd::Clock::now() >= clockRefresh) {
         auto utc = std::chrono::system_clock::now();
@@ -217,9 +235,9 @@ bool Helm::render() {
             std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
         ui.invalidate();
     }
-    if (model.page == Page::radar && radar::Clock::now() >= scope.nextTick) {
-        scope.tick(*engine, static_cast<int>(model.mode));
-        if (scope.rebuild) rebuild();
+    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
+        scope->tick(*engine, static_cast<int>(model.mode));
+        if (scope->rebuild) rebuild();
         ui.invalidate();
     }
     const bool changed = ui.update(ReadingClock::now());
@@ -259,14 +277,14 @@ void Helm::snapshot(const std::filesystem::path& path) {
 }
 
 int Helm::timeout() const {
-    if (scope.hidden) return -1;
+    if (hidden) return -1;
     int wait = sdl2_wait_timeout(ui.next_wakeup(), ReadingClock::now());
     auto limit = [&](auto when) {
         int ms = static_cast<int>(std::clamp<std::int64_t>(
             std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
         if (wait < 0 || ms < wait) wait = ms;
     };
-    if (model.page == Page::radar) limit(scope.nextTick);
+    if (model.page == Page::radar) limit(scope->nextTick);
     if (model.gps) limit(clockRefresh);
     if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
@@ -277,6 +295,7 @@ int Helm::timeout() const {
 
 void Helm::rebuild() {
     speedGauge = nullptr;
+    gesture = {};
     ui.pointer_cancel();
     while (!ui.children().empty()) ui.remove(*ui.children().back());
     int width, height;
@@ -293,15 +312,15 @@ void Helm::rebuild() {
         fw = surface->w;
     }
     input.fit_window(window, fw);
-    scope.rebuild = false;
+    if (scope) scope->rebuild = false;
     ui.set_theme(palette(model.mode));
     area = arrange(ui.bounds(), model.page);
     const bool radarPage = model.page == Page::radar;
     if (radarPage) {
-        scope.layout(area.body);
-        area.chart = scope.chart;
+        scope->layout(area.body);
+        area.chart = scope->chart;
     }
-    scope.visibility(*engine, radarPage && model.panel != Panel::sleeping);
+    if (scope) scope->visibility(*engine, radarPage && !hidden && model.panel != Panel::sleeping);
     ui.set_background_visible(!vulkan || model.page == Page::home || area.chart.empty());
     if (model.page == Page::home)
         addHome();

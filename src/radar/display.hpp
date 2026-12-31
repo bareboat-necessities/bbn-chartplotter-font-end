@@ -21,7 +21,7 @@ struct Display {
     Sheet sheet = Sheet::main;
     Orientation orientation = Orientation::north;
     float opacity = .65f, ebl = 45, vrm = .5f;
-    bool rings = true, markers{}, showControls{}, hidden{}, rebuild{}, ack{};
+    bool rings = true, markers{}, showControls{}, rebuild{}, ack{};
     unsigned controlIndex{}, targetIndex{}, sourceIndex{};
     Intent zoneDraft;
     std::optional<Intent> confirmation;

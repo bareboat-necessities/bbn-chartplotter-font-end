@@ -41,7 +41,7 @@ std::string reading(const radar::State &s, const std::string &key) {
 } // namespace
 
 void Helm::addRadar() {
-    auto &d = scope;
+    auto &d = *scope;
     auto &s = d.data;
     const auto side = d.side;
     auto button = [&](std::string label, Rect r, std::function<void()> action, bool selected = false,
@@ -58,7 +58,7 @@ void Helm::addRadar() {
             },
             [this, action = std::move(action)] {
                 action();
-                scope.rebuild = true;
+                scope->rebuild = true;
             });
         btn.set_bounds(r);
         btn.set_enabled(enabled);
@@ -70,20 +70,20 @@ void Helm::addRadar() {
     };
     if (!d.scope.empty())
         ui.add<Illustration>([this](Painter &p, Rect b, const Theme &t) {
-              scope.draw(p, b, t, int(model.mode));
+              scope->draw(p, b, t, int(model.mode));
           }).set_bounds(d.scope);
     ui.add<Illustration>([](Painter &p, Rect b, const Theme &t) { p.box(b, 0, t.panel); }).set_bounds(side);
     if (d.sheet != Sheet::source && (!d.chart.empty() || !d.scope.empty())) {
         ui.add<Illustration>([this](Painter &p, Rect b, const Theme &t) {
-              auto &s = scope.data;
+              auto &s = scope->data;
               p.box(b, 0, t.background);
-              auto line = scope.status();
+              auto line = scope->status();
               if (!s.alarms.empty()) line += "  " + s.alarms.begin().value().value("message", "Alarm");
               if (!s.command.empty()) line += "  " + s.command;
               if (s.rejected || s.dropped) line += "  Drops " + std::to_string(s.dropped + s.rejected);
-              if (scope.view == ViewMode::overlay && !vulkan) line = "Overlay unavailable · camera only";
+              if (scope->view == ViewMode::overlay && !vulkan) line = "Overlay unavailable · camera only";
               if (model.mark) line = "MOB · " + line;
-              p.text(line, middle(b), 13, (!s.alarms.empty() || !scope.reason.empty()) ? t.amber : t.text,
+              p.text(line, middle(b), 13, (!s.alarms.empty() || !scope->reason.empty()) ? t.amber : t.text,
                      Align::center, false, b.width - 6);
           }).set_bounds({0, area.body.y, !area.compact && side.x > 0 ? side.x : area.body.width, 36});
     }

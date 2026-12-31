@@ -51,8 +51,8 @@ else()
     set(CHART_API_BUILD_TESTS ${BUILD_TESTING})
 endif()
 FetchContent_Declare(chart_api
-    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/5fce2daac58d86f6874cb18fa3369eecc1beaabc
-    URL_HASH SHA256=431c966204891075fcb013e716dc461b42d825d567d78aca7203573beab826cd)
+    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/be2503211a27e12f7f890a22164f6baae86caaa9
+    URL_HASH SHA256=128b27e18d50ccd3feeecf8cb9ee57149a5afb6ad061a5557689f3e6961f16b6)
 
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
@@ -68,15 +68,14 @@ else()
     FetchContent_MakeAvailable(chart_api)
 endif()
 FetchContent_MakeAvailable(uwd)
-include(cmake/uwd-hold-drag.cmake)
 
-add_library(helm STATIC src/app/helm.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
-    src/chart/chart.cpp src/chart/composition.cpp
+add_library(helm STATIC src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
+    src/chart/chart.cpp src/chart/composition.cpp src/chart/input.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
 include(cmake/network.cmake)
 include(cmake/radar.cmake)
-target_link_libraries(helm PUBLIC CHART_API::ChartEngine uwd::sdl2)
+target_link_libraries(helm PUBLIC CHART_API::ChartEngine uwd::sdl2 PRIVATE nlohmann_json::nlohmann_json)
 if(MSVC)
     target_compile_options(helm PRIVATE /utf-8)
 endif()

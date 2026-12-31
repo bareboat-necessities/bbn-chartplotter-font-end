@@ -11,6 +11,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <vector>
 
 namespace helm {
 namespace chart = chart_api::chart;
@@ -57,7 +58,8 @@ inline constexpr double initialScale = 20; // Projected metres per logical pixel
 
 class Helm {
   public:
-    Helm(SDL_Window* window, std::filesystem::path preference);
+    Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageOptions storage = {},
+         bool radarEnabled = true);
     ~Helm();
     void startGps(std::string endpoint);
     void receive(gpsd::Report report);
@@ -70,7 +72,9 @@ class Helm {
     const Layout& layout() const { return area; }
     chart::View view() const { return engine->actions().view(); }
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    chart::RadarStatus radarStatus() const { return engine->radar().status(scope.registeredId); }
+    chart::RadarStatus radarStatus() const {
+        return scope ? engine->radar().status(scope->registeredId) : chart::RadarStatus{};
+    }
 #endif
     const uwd::Ui& controls() const { return ui; }
 
@@ -87,11 +91,13 @@ class Helm {
 
     std::unique_ptr<gpsd::Client> gpsClient;
     uwd::CircularGauge* speedGauge{};
-    bool follow = true;
+    bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     void refreshGps();
+    void centerOnFix();
     void updateSpeed();
-    radar::Display scope;
+    bool hidden{};
+    std::optional<radar::Display> scope;
     bool vulkan{};
 #ifndef CHART_API_CHART_CAMERA_ONLY
     std::unique_ptr<uwd::VulkanRenderer> widgets;
@@ -110,6 +116,21 @@ class Helm {
     void open(Panel panel);
     void select(Mode mode);
     void reset();
+    struct Finger {
+        SDL_FingerID id;
+        uwd::Point position;
+    };
+    struct ChartGesture {
+        SDL_TouchID device{};
+        std::vector<Finger> fingers;
+        Uint8 button{};
+        uwd::Point mouse{};
+        std::optional<uwd::Point> start;
+    } gesture;
+    void chartInput(const SDL_Event& event);
+    void chartTouch(const SDL_TouchFingerEvent& event);
+    void orientDrag(uwd::Point motion);
+    void orient(double rotation, double tilt);
     void zoom(double factor, uwd::Point anchor);
     void pan(uwd::Point delta);
     bool shortcut(SDL_Keycode key);
