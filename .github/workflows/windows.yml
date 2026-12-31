@@ -77,6 +77,13 @@ jobs:
             Copy-Item $layout bin
             New-Item -ItemType Directory captures | Out-Null
             & ./bin/radar-layout.exe captures
+          } catch {
+            # Include the faulting module if the native process exited
+            # before it could report a renderer error.
+            Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'chartplotter-front-end.exe|radar-layout.exe' } |
+              Select-Object -First 2 -ExpandProperty Message
+            throw
           } finally {
             if ($null -ne $drivers) {
               $drivers.DeleteValue($env:VK_DRIVER_FILES, $false)

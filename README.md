@@ -74,7 +74,9 @@ to return. The operating system stays on.
 ## Install a release
 
 Choose **arm64** for a Raspberry Pi running 64-bit Debian Trixie or a
-Windows 11 on Arm device. Windows Arm uses Arm64EC with x64 dependency DLLs. Choose **amd64** for an Intel or AMD 64-bit PC.
+Windows 11 on Arm device. Windows Arm uses Arm64EC with x64 dependency DLLs
+and requires the [Visual C++ Redistributable for Arm64](https://aka.ms/vc14/vc_redist.arm64.exe).
+Choose **amd64** for an Intel or AMD 64-bit PC.
 
 - **Debian 13 Trixie** — download the matching `.deb`. From its directory, run
   `sudo apt install ./bbn-chartplotter-front-end_*.deb` with only that package

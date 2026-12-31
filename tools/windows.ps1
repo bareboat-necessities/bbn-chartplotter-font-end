@@ -9,6 +9,8 @@ if ($target -eq 'arm64ec') {
     Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=arm64 -host_arch=arm64'
     $env:CFLAGS = '/arm64EC'
     $env:CXXFLAGS = '/arm64EC'
+    # Leave headroom for emulated driver and shader compiler calls.
+    $env:LDFLAGS = '/STACK:8388608'
 } else {
     Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
 }
@@ -28,5 +30,5 @@ ctest --test-dir build --output-on-failure --timeout 90
 $app = 'bbn-chartplotter-front-end'
 cmake --install build --prefix $app --component helm-runtime
 Copy-Item LICENSE $app
-& "$prefix/python.exe" tools/package_helm.py $prefix $app
+& "$prefix/python.exe" tools/package_helm.py $prefix $app $target
 cmake -E tar cf "$app-windows-$arch-$($env:GITHUB_RUN_NUMBER).zip" --format=zip -- $app

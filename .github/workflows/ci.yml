@@ -135,7 +135,7 @@ jobs:
 
           tag="v$version"
           printf '%s\n' 'Vulkan charts, radar overlay and split view. Automatic GPSD. Experimental. Do not use for navigation or emergencies.' '' \
-            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run bin/chartplotter-front-end.exe. Arm requires Windows 11 (Arm64EC).' '' \
+            'Debian 13 Trixie: install the matching .deb with apt. Windows: extract the matching ZIP and run bin/chartplotter-front-end.exe. Arm requires Windows 11 and the [Arm64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.arm64.exe).' '' \
             "[Source]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) · [Build and tests]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" > notes.md
 
           # A retry can complete an interrupted draft. Keep published assets immutable.
