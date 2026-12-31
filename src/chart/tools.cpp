@@ -81,7 +81,15 @@ void Helm::Tools::tick(const State& model) {
         state.position = ::chart::navigation::Position{point->latitude, point->longitude};
         state.valid = true;
         state.courseTrue = model.course();
-        state.speedMetresPerSecond = model.speed().value_or(0) * 1852 / 3600;
+        if (auto speed = model.speed())
+            state.speedMetresPerSecond = *speed * 1852 / 3600;
+        else
+            state.speedMetresPerSecond.reset();
+        if (model.gps) {
+            state.headingTrue = model.gps->fix.headingTrue;
+            state.headingMagnetic = model.gps->fix.headingMagnetic;
+            state.variationEast = model.gps->fix.magneticVariation;
+        }
     } else {
         // Preserve the last fix and its age. MOB labels stale fixes and rejects
         // those older than the maximum age, including after disconnects.

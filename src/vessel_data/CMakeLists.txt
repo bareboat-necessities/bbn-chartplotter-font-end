@@ -12,8 +12,8 @@ FetchContent_Declare(ArduinoJson
     URL https://codeload.github.com/bblanchon/ArduinoJson/tar.gz/refs/tags/v7.4.3
     URL_HASH SHA256=a2a8a277fc3cd0404499199bf1468682ea3688f354be0eaf6af8648366911257)
 FetchContent_Declare(signalk_mini
-    URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/bd313d9961beed2883f16b20e4cc78d6aa649d2c
-    URL_HASH SHA256=3fd381cfe397ba0424aba228233502bdb8481299c7dfe50f9c4684796f8bc1f7)
+    URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/dbdab465e88c9094b9f3d49b21137e18319c02e7
+    URL_HASH SHA256=ca16c0fc5594fda60c2faf97cfd943300c3f87dba750da76611840dfa9fbebe6)
 set(SIGNALK_MINI_JSON ON)
 if(CURL_VERSION_STRING VERSION_GREATER_EQUAL "8.14" OR CURL_VERSION VERSION_GREATER_EQUAL "8.14")
     set(SIGNALK_MINI_CLIENT ON)

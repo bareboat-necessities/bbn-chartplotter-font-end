@@ -1,11 +1,11 @@
 # VesselDataService
 
-The helm embeds SignalK Mini at `62f2a496c7d2269b04dc39d4a219c599ceb291e2`
+The helm embeds SignalK Mini at `dbdab465e88c9094b9f3d49b21137e18319c02e7`
 and ArduinoJson 7.4.3. CMake checks both archive hashes. Their MIT notices
 are installed with the helm. No Signal K server or publisher is started.
-This first integration supports live GPSD and a fixed demonstration. Other
-live protocols affected by [Mini #91](https://github.com/bareboat-necessities/signalk-mini/issues/91)
-are not enabled.
+Local instruments work offline. NMEA 0183 and remote receivers use the
+revision tested in [Mini PR #92](https://github.com/bareboat-necessities/signalk-mini/pull/92).
+All additional receivers start disabled.
 
 ## Try it
 
@@ -89,9 +89,12 @@ Build with libevent development headers. The optional remote client requires
 libcurl 8.14+ with AsynchDNS and WebSocket support. The offline inputs
 remain usable if the loaded libcurl cannot stream Signal K.
 
-These inputs are opt-in for development. The shipping helm still uses
-GPSD or demo. Do not rely on the additional inputs for navigation until
-the compatibility checks below pass on the pinned revision.
+Choose **Settings → Connections and sources → Add** to enable a serial,
+TCP or UDP receiver. For Signal K choose **Next** from GPSD, enter a
+discovery URL such as `http://192.168.1.20:3000/signalk`, enable it and
+save. A remote source can run alongside local receivers. To stay offline
+leave Signal K disabled. To run remote-only, disable all local inputs
+including GPSD. The same choices are available in the C++ interface.
 
 ```cpp
 Options options;
@@ -109,8 +112,8 @@ service.start(options);
 
 Use COM names such as COM7 on Windows. Serial input requires permission to
 open the port. SeaTalk requires a suitable interface. Supply up to 16 local
-inputs with distinct IDs 11–199. The last two optional fields are priority
-(higher wins) and an independent motion override. UDP uses the sender address
+inputs with distinct IDs 11–199. The trailing fields are priority
+(higher wins), independent motion override and signed depth correction in cm. UDP uses the sender address
 and port as a peer identity. Use 0.0.0.0 to receive IPv4 broadcasts. The TCP
 connector is a client. NMEA lines including AIS require checksums. The
 registry has no transmit interface. Remote IDs start at 200. The client takes
@@ -125,9 +128,11 @@ cmake --build build-vessel --target mini-compatibility
 build-vessel/mini-compatibility
 ```
 
-This separate diagnostic returns nonzero at 62f2a49 for invalid VTG,
-same-tick invalid depth offset and delayed Signal K scalar updates. Keep
-parser fixes in Mini and re-run before enabling either path in the helm.
+CTest runs this regression on every supported platform. It failed with
+62f2a49 for invalid VTG, same-tick invalid depth offset and delayed Signal
+K scalar updates. All three pass at dbdab46. The loopback Signal K test
+also checks the REST snapshot, exactly one subscription per connection,
+reconnect and absence of echoed messages.
 
 ## Touch setup
 
@@ -159,8 +164,8 @@ take precedence over the saved endpoint and device. The version 1 JSON file
 is stored beside the display preferences as `mode.connections.json`. The
 helm checks addresses, IDs, ports, baud rates and file size, and renames a
 completed temporary file into place. No credentials are accepted. An invalid
-file is left untouched until a manual Save. NMEA and remote settings may be
-stored, but are excluded from the live profile pending Mini #91.
+file is left untouched until a manual Save. Signal K requires
+the explicit enable switch even if a URL was previously stored.
 
 Native SDL captures from the touch regression:
 
@@ -193,8 +198,7 @@ display as unavailable.
 In Settings → Connections add a receiver, select **AIS only**, choose
 Serial (typically 38400 baud), TCP client or UDP, set the endpoint,
 enable and save. This input passes only !AIVDM and !AIVDO to Mini.
-It cannot select a GPS or supply depth on a multiplexed stream. The
-general NMEA and remote Signal K gates still apply. No sentences are sent.
+It cannot select a GPS or supply depth on a multiplexed stream. No sentences are sent.
 
 Tap a target on the chart to inspect its identity, origin, speed (knots)
 and course (true degrees). A diamond indicates no direction report.

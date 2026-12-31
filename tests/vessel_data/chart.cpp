@@ -63,6 +63,21 @@ int main() {
     recovery.fix.sourceAge = lifetime + 1ms;
     nav.update(recovery.fix).value();
     CHECK(nav.snapshot().stale);
+    // Begin a separate receiver session. The earlier deliberately stale fix
+    // may share the same host millisecond as this fixture.
+    nav.clearFix().value();
+    model->selection.set_freshness(Q::FixQuality, 1500000);
+    CHECK(read("GPGGA,123523,4800.000,N,01131.000,E,4,08,0.9,30,M,0,M,,").fix.fix == FixQuality::enhanced);
+    time.monotonic += 1s;
+    auto enhanced = read("GPRMC,123524,A,4800.000,N,01131.000,E,5,84,311226,,,A");
+    CHECK(enhanced.fix.fix == FixQuality::enhanced);
+    time.monotonic += 1s;
+    auto standard = helm::gpsd::adapt(model->snapshot(time), time.monotonic);
+    CHECK(standard.fix.fix == FixQuality::standard && standard.fix.timestamp == enhanced.fix.timestamp);
+    CHECK(standard.fix.sourceAge == 1s);
+    standard.fix.timestamp = Utc::now();
+    nav.update(standard.fix).value();
+    CHECK(nav.snapshot().state.fix == FixQuality::standard && !nav.snapshot().stale);
     helm::TrafficLayer layer;
     auto& graphics = engine->overlays();
     auto first = std::make_shared<Target>();

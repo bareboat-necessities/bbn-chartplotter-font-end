@@ -30,7 +30,8 @@ with contextlib.ExitStack() as stack:
     device = ""
     if os.name == "posix":
         master, slave = os.openpty()
-        stack.callback(os.close, master)
+        unplug = stack.enter_context(contextlib.ExitStack())
+        unplug.callback(os.close, master)
         stack.callback(os.close, slave)
         device = os.ttyname(slave)
     ais = bind(socket.SOCK_STREAM)
@@ -79,6 +80,8 @@ with contextlib.ExitStack() as stack:
     check()
     if device:
         os.write(master,line("HCHDG,091.5,,,003.0,W"))
+        check()
+        unplug.close()
         check()
     with gps.accept()[0] as probe:
         probe.sendall(line("GPRMC,123522,A,4600.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))

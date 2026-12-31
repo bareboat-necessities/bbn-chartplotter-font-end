@@ -20,6 +20,7 @@ int integer(const Json& object, const char* key, int low, int high) {
 } // namespace
 
 bool Preferences::valid() const {
+    if (gpsPriority < 0 || gpsPriority > 1000 || remotePriority < 0 || remotePriority > 1000) return false;
     if (inputs.size() > 16 || recoveryMs < 0 || recoveryMs > 60000 || !text(gpsd, 256) ||
         gpsd.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]") !=
             std::string::npos ||
@@ -58,6 +59,8 @@ Options Preferences::options(std::string endpoint, std::string pin) const {
     Options result;
     result.endpoint = endpoint.empty() ? gpsd : std::move(endpoint);
     result.device = pin.empty() ? device : std::move(pin);
+    result.gpsPriority = gpsPriority;
+    result.remotePriority = remotePriority;
     result.recovery = std::chrono::milliseconds(recoveryMs);
     for (const auto& e : inputs) {
         if (!e.enabled) continue;
@@ -79,6 +82,8 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
     j.at("device").get_to(p.device);
     j.at("remote").get_to(p.remote);
     p.remoteEnabled = j.value("remoteEnabled", false);
+    if (j.contains("gpsPriority")) p.gpsPriority = integer(j, "gpsPriority", 0, 1000);
+    if (j.contains("remotePriority")) p.remotePriority = integer(j, "remotePriority", 0, 1000);
     p.recoveryMs = integer(j, "recoveryMs", 0, 60000);
     for (const auto& v : j.at("inputs")) {
         Input c{static_cast<uint8_t>(integer(v, "id", 11, 199)),
@@ -116,6 +121,8 @@ bool Preferences::save(const fs::path& path) const try {
         {"version", 1},   {"gpsd", gpsd}, {"device", device}, {"remote", remote}, {"recoveryMs", recoveryMs},
         {"inputs", items}};
     j["remoteEnabled"] = remoteEnabled;
+    j["gpsPriority"] = gpsPriority;
+    j["remotePriority"] = remotePriority;
     auto tmp = path;
     tmp += ".tmp";
     std::ofstream out(tmp);

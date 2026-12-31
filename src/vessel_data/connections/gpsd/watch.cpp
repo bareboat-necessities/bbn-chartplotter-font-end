@@ -9,6 +9,7 @@ using namespace std::chrono_literals;
 namespace {
 bool watch(std::stop_token stop, Model& model, const Options& options, const Publish& publish,
            const std::string& endpoint, const std::function<void()>& tick) {
+    auto& health = model.connections.front();
     Tcp socket;
     char request[256];
     if (!gpsd::make_watch_command(request, sizeof(request), options.device.c_str()) ||
@@ -17,10 +18,16 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
     while (!stop.stop_requested()) {
         auto rc = socket.poll();
         if (rc == CURLE_OK) break;
-        if (rc != CURLE_AGAIN) return false;
+        if (rc != CURLE_AGAIN) {
+            ++health.errors;
+            return false;
+        }
         tick();
         std::this_thread::sleep_for(20ms);
     }
+    // A new WATCH has a live socket but no fix from this daemon yet.
+    model.status = Status::searching;
+    health.connected = true;
     std::string_view pending(request);
     std::string buffer;
     bool received = false;
@@ -48,6 +55,8 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
             if (end == std::string::npos) break;
             auto time = options.clock();
             if (model.read(std::string_view(buffer).substr(start, end - start), time)) {
+                ++health.messages;
+                health.lastInputUs = micros(time);
                 model.endpoint = endpoint;
                 received = true;
                 deadline = Clock::now() + 15s;
@@ -61,6 +70,7 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
     }
     // Even an incomplete TPV can identify a device for this WATCH.
     auto time = options.clock();
+    health.connected = false;
     model.disconnect(time);
     if (received) publish(time);
     return received;

@@ -11,6 +11,7 @@ struct Preferences {
     std::string gpsd, device, remote;
     int recoveryMs{};
     bool remoteEnabled{};
+    int gpsPriority{}, remotePriority{};
     std::vector<Entry> inputs;
     static std::optional<Preferences> load(const std::filesystem::path&);
     bool save(const std::filesystem::path&) const;

@@ -41,9 +41,12 @@ int main() {
     config.remote = "http://127.0.0.1:3000/signalk";
     CHECK(config.options({}, {}).signalk.empty());
     config.remoteEnabled = true;
+    config.gpsPriority = 100;
+    config.remotePriority = 25;
     CHECK(config.save(file));
     auto hybrid = Preferences::load(file)->options("off", {});
     CHECK(hybrid.signalk == config.remote && hybrid.inputs.size() == 2);
+    CHECK(hybrid.gpsPriority == 100 && hybrid.remotePriority == 25);
     CHECK(hybrid.inputs[1].protocol == Protocol::nmea0183);
     config.remote = "https://user:secret@example.invalid/signalk";
     CHECK(!config.save(file));

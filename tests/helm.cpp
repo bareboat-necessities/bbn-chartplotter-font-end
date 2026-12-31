@@ -6,6 +6,7 @@
 #endif
 #include <chart_api/chart/camera.hpp>
 #include <array>
+#include <uwd/wind_instrument.hpp>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -213,6 +214,57 @@ void startupOptions(SDL_Window* window) {
         }
         CHECK(rejected);
     }
+}
+
+void liveInstruments(SDL_Window* window, int port) {
+    using namespace std::chrono_literals;
+    using vessel::Q;
+    vessel::Preferences p;
+    p.inputs.push_back({{11, vessel::Protocol::nmea0183, vessel::Transport::tcp,
+                         "127.0.0.1", port, 100, false, -150}, true});
+    CHECK(p.save("test-mode.connections.json"));
+    Fixture f{window};
+    f.app.startGps("off");
+    f.key(SDLK_2);
+    const auto& state = f.app.state();
+    auto wait = [&](auto ready) {
+        auto until = vessel::Clock::now() + 8s;
+        do {
+            f.app.render();
+            if (ready()) return;
+            SDL_Delay(10);
+        } while (vessel::Clock::now() < until);
+        CHECK(false);
+    };
+    wait([&] { return state.position() && state.depth() && state.wind(Q::ApparentWindKn); });
+    CHECK(state.position()->latitude == 48 && state.speed() == 8.5);
+    CHECK(state.gps->fix.headingMagnetic == 91.5 && !state.gps->fix.headingTrue);
+    CHECK(state.depth() == 11 && state.readings->value(Q::DepthTransducerM) == 12.5);
+    auto checkWind = [&] {
+        for (auto& child : f.app.controls().children()) {
+            if (auto* gauge = dynamic_cast<uwd::WindAngleGauge*>(child.get())) {
+                CHECK(gauge->speed_reading().value == state.wind(Q::ApparentWindKn));
+                return;
+            }
+        }
+        CHECK(false);
+    };
+    checkWind();
+    f.key(SDLK_3);
+    f.app.render();
+    CHECK(state.page == Page::data && std::abs(*state.wind(Q::ApparentWindKn) - 12.2) < .001);
+    std::puts("live");
+    std::fflush(stdout);
+    wait([&] { return !state.wind(Q::ApparentWindKn); });
+    CHECK(!state.wind(Q::ApparentWindDeg));
+    f.key(SDLK_2);
+    f.app.render();
+    checkWind();
+    wait([&] { return !state.position() && !state.depth(); });
+    CHECK(!state.speed() && !state.course() && !state.gps->fix.headingMagnetic);
+    f.key(SDLK_3);
+    f.app.render();
+    CHECK(!state.depth() && !state.speed() && !state.wind(Q::ApparentWindKn));
 }
 
 void voyage(SDL_Window* window) {
@@ -805,6 +857,10 @@ int main(int argc, char** argv) try {
         return 0;
     }
 #endif
+    if (argc == 3 && std::string_view(argv[1]) == "--sensors") {
+        liveInstruments(window.get(), std::stoi(argv[2]));
+        return 0;
+    }
     chartStorage();
     startupOptions(window.get());
     noRadar(window.get());

@@ -88,17 +88,15 @@ void Helm::addConnections() {
     });
     button(row(1, 2, 3), "Next", [&e, count] { e.index = (e.index + 1) % count; });
     if (e.page == Tab::sources) {
+        auto& priority = entry ? entry->input.priority : remote ? d.remotePriority : d.gpsPriority;
+        button(row(2, 0, 3), "-10", [&priority] { priority = std::max(0, priority - 10); });
+        label(row(2, 1, 3), [&priority] { return "Priority " + std::to_string(priority); });
+        button(row(2, 2, 3), "+10", [&priority] { priority = std::min(1000, priority + 10); });
         if (entry) {
-            button(row(2, 0, 3), "-10",
-                   [entry] { entry->input.priority = std::max(0, entry->input.priority - 10); });
-            label(row(2, 1, 3), [entry] { return "Priority " + std::to_string(entry->input.priority); });
-            button(row(2, 2, 3), "+10",
-                   [entry] { entry->input.priority = std::min(1000, entry->input.priority + 10); });
             button(row(3),
                    entry->input.independentMotion ? "Independent speed and course" : "Use motion from fix",
                    [entry] { entry->input.independentMotion = !entry->input.independentMotion; });
-        } else
-            label(row(2), [] { return "Default priority 0"; });
+        }
         button(row(4), "Recovery delay " + std::to_string(d.recoveryMs) + " ms",
                [&d] { d.recoveryMs = (d.recoveryMs + 500) % 5500; });
         if (entry) {
@@ -228,9 +226,9 @@ void Helm::addConnections() {
         }
         if (e.page == Tab::preview) {
             auto view = vesselData.snapshot();
-            if (view && entry)
+            if (view && !remote)
                 for (auto& health : view->connections) {
-                    if (health.id != entry->input.id) continue;
+                    if (health.id != (entry ? entry->input.id : gpsSource)) continue;
                     auto elapsed =
                         std::chrono::duration<double>(vessel::Clock::now() - view->captured).count();
                     double uptime = (view->data.now_us - health.startedUs) / 1e6 + elapsed;

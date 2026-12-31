@@ -56,6 +56,7 @@ struct Options {
     std::vector<Input> inputs;
     std::string signalk; // optional discovery URL
     std::chrono::milliseconds recovery{};
+    int gpsPriority{}, remotePriority{};
     std::function<Time()> clock = Time::now;
     std::filesystem::path record, replay;
     uint64_t limitBytes = 64ull << 20;
