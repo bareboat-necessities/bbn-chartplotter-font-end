@@ -127,6 +127,158 @@ void eventually(Fixture& f, auto check) {
     }
 }
 
+#ifdef HELM_GUIDANCE_FIXTURES
+// Use the same offline chart and routing service as the route console tests.
+void guidance(SDL_Window* window, const std::filesystem::path& cache) {
+    namespace api = chart_api::chart;
+    using ::chart::app::routeStatus;
+    using namespace std::chrono;
+    std::filesystem::create_directories(cache);
+    api::StorageOptions storage;
+    storage.cacheDirectory = cache;
+    storage.navigationDatabase = cache / "routes.sqlite";
+    storage.featureDatabase = cache / "features.sqlite";
+    chart_api::testing::harbour(storage.featureDatabase, chart_api::testing::Edition::one);
+    Fixture f{window, {window, cache / "mode", storage}};
+    f.key(SDLK_1);
+    auto& engine = GuidanceFixture::engine(f.app);
+    auto& routing = engine.routing();
+    auto live = [&] { return engine.navigation().snapshot().route; };
+    api::RoutingProfile boat{.lengthMeters = 10, .beamMeters = 3, .draftMeters = 2, .airDraftMeters = 14};
+    boat.name = "Boat";
+    boat.crossTrackLimitMeters = 20;
+    boat.cruisingSpeedKnots = 5;
+    routing.setActiveProfile(boat).value();
+    const auto result = routing.validate({{0, 0}, {0, .01}, {.01, .01}}, boat).waitForResult().value();
+    CHECK(result->hasValidatedRoute());
+    const auto& route = result->preferred();
+    CHECK(route.legs.size() == 2);
+    api::RouteDraft labels;
+    for (const auto p : route.waypoints) labels.points.push_back({p});
+    labels.points[1].name = "Channel East";
+    labels.points[2].name = "North Pier";
+    auto fix = [&](api::GeoPosition p, bool paint = true) {
+        gpsd::Report report{gpsd::Status::valid};
+        report.expires = gpsd::Clock::now() + gpsd::lifetime;
+        report.fix.position = p;
+        report.fix.fix = api::FixQuality::standard;
+        report.fix.horizontalAccuracyMeters = 0;
+        report.fix.courseOverGroundTrue = 90;
+        report.fix.speedOverGroundKnots = 5;
+        f.app.receive(report);
+        if (paint) f.app.render();
+    };
+    fix({0, 0});
+    routing.startGuidance(route.id, 0, labels).value();
+    fix({-.00008, .001});
+    CHECK(live()->target == "Channel East" && live()->destination == "North Pier");
+    CHECK(live()->side == api::TrackSide::starboard && live()->waypointEta && live()->destinationEta);
+    CHECK(::chart::app::routeClock(sys_days{2026y/May/2}, sys_days{2026y/May/3} + 2h + 5min) == "02:05 +1d");
+    f.tap("Guidance");
+    CHECK(f.app.state().panel == Panel::guidance);
+    auto parity = [&] {
+        f.app.render();
+        const auto s = *live();
+        std::vector<std::optional<double>> values;
+        for (const auto& child : f.app.controls().children())
+            if (auto gauge = dynamic_cast<const uwd::NumericDisplay*>(child.get()))
+                values.push_back(gauge->reading().value);
+        CHECK(values.size() == 3);
+        CHECK(values[0] == s.bearingTrue && values[2] == s.velocityMadeGoodKnots);
+        CHECK(values[1] == (s.distanceMeters ? std::optional{*s.distanceMeters / 1852.} : std::nullopt));
+    };
+    parity();
+    f.tap("Next");
+    f.tap("Cancel");
+    CHECK(live()->leg == 0);
+    f.tap("Next");
+    f.tap("Confirm next"); // Engine still requires arrival.
+    CHECK(live()->leg == 0);
+    f.tap("Pause");
+    CHECK(live()->suspended);
+    f.tap("Close");
+    f.key(SDLK_2);
+    f.tap("Guidance");
+    f.tap("Resume");
+    CHECK(!live()->suspended);
+    f.tap("Close");
+    f.key(SDLK_3);
+    f.key(SDLK_F10);
+    CHECK(f.app.state().panel == Panel::guidance && live()->leg == 0);
+    f.key(SDLK_m);
+    f.app.render();
+    CHECK(f.app.state().mobActive && !f.find("Guidance"));
+    f.key(SDLK_ESCAPE);
+    f.app.render();
+    f.key(SDLK_RETURN);
+    f.app.render();
+    CHECK(!f.app.state().mobActive && live()->leg == 0);
+    f.tap("Guidance");
+    gpsd::Report stale{gpsd::Status::valid};
+    stale.expires = gpsd::Clock::now() - 1s;
+    stale.fix = engine.navigation().snapshot().state;
+    f.app.receive(stale);
+    parity();
+    CHECK(routeStatus(*live()) == "Fix lost" && !live()->waypointEta && !live()->destinationEta);
+    fix({-.0002, .002});
+    CHECK(routeStatus(*live()) == "Recheck passage");
+    fix({-.0004, .002});
+    CHECK(routeStatus(*live()) == "Off track");
+    fix({-.00008, .002});
+    parity();
+    CHECK(live()->waypointEta);
+    f.tap("Close");
+
+    auto resize = [&](int w, int h) {
+        SDL_SetWindowSize(window, w, h);
+        SDL_Event event{};
+        event.type = SDL_WINDOWEVENT;
+        event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+        CHECK(f.app.handle(event));
+        f.app.render();
+        CHECK(f.app.layout().body.width == w);
+    };
+    for (const std::string mode : {"Day", "Dusk", "Night"}) {
+        f.key(SDLK_d);
+        f.tap(mode);
+        std::string name = mode;
+        name[0] = char(std::tolower(name[0]));
+        const auto base = "guidance-" + name;
+        fix({-.00008, .002});
+        f.tap("Guidance");
+        f.app.render();
+        f.app.snapshot(cache / (base + "-800x480.png"));
+        resize(360, 640);
+        fix({-.00008, .002});
+        f.app.snapshot(cache / (base + "-360x640.png"));
+        f.tap("Close");
+        resize(800, 480);
+    }
+    fix({0, .002});
+    fix(route.legs[0].end);
+    CHECK(routeStatus(*live()) == "Arrived");
+    f.tap("Guidance");
+    f.tap("Next");
+    f.tap("Confirm next");
+    CHECK(live()->leg == 1 && live()->target == "North Pier");
+    f.tap("Stop");
+    f.tap("Cancel");
+    CHECK(live()->leg == 1);
+    f.tap("Stop");
+    // A confirmation cannot survive a new activation, even of the same route.
+    routing.stopGuidance();
+    fix({0, 0}, false);
+    routing.startGuidance(route.id, 0, labels).value();
+    f.app.render();
+    CHECK(!f.find("Confirm stop") && f.app.state().panel == Panel::guidance);
+    fix({-.0005, .0102});
+    CHECK(routeStatus(*live()) == "Missed");
+    f.tap("Stop");
+    f.tap("Confirm stop");
+    CHECK(!live() && !f.find("Guidance") && f.find("Routes"));
+}
+#endif
+
 void storageFailures(SDL_Window* window, const std::filesystem::path& cache) {
     namespace fs = std::filesystem;
     const auto path = cache / "man-overboard";

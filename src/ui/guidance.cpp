@@ -5,6 +5,7 @@
 #include "chart/tools.hpp"
 #include "ui/drawing.hpp"
 #include "ui/route/guidance.hpp"
+#include <uwd/circular_gauge.hpp>
 #include <uwd/controls/button.hpp>
 #include <uwd/numeric_display.hpp>
 #include <format>
@@ -26,8 +27,9 @@ void Helm::refreshGuidance() {
                            t.route->calculated != next->calculated;
     t.route = std::move(next);
     const bool panel = model.panel == Panel::guidance || model.panel == Panel::nextLeg || model.panel == Panel::stopRoute;
-    const bool button = t.route && !t.mob.active() && !t.ruler.open() && !t.packs.open() &&
-                        (!t.planner.open() || t.planner.onConsole());
+    const bool editing = model.page == Page::chart && (t.ruler.open() || t.packs.open() ||
+                         (t.planner.open() && !t.planner.onConsole()));
+    const bool button = t.route && !t.mob.active() && !editing;
     const bool toggle = std::exchange(t.guidanceButton, button) != button;
     if (panel && (!button || changed || paused)) {
         // A captured confirmation belongs to one activation and one leg.
@@ -91,8 +93,8 @@ void Helm::addGuidance() {
         };
         auto minutesLeft = leg.waypointTtg ? std::format("{} min", ceil<minutes>(*leg.waypointTtg).count()) : "—";
         auto remaining = leg.remainingMeters ? ::chart::MeasureTool::distanceText(*leg.remainingMeters) : "—";
-        center(std::format("TTG {}  ·  ETA {} UTC", minutesLeft, time(leg.waypointEta)), 188, 16, theme.text);
-        auto end = std::format("{}  ·  ETA {} UTC", remaining, time(leg.destinationEta));
+        center(std::format("TTG {}  ·  WPT ETA {} UTC", minutesLeft, time(leg.waypointEta)), 188, 16, theme.text);
+        auto end = std::format("{} left  ·  ETA {} UTC", remaining, time(leg.destinationEta));
         if (narrow) {
             center(leg.destination, 215, 15, theme.muted);
             center(end, 237, 16, theme.blue);
@@ -109,15 +111,32 @@ void Helm::addGuidance() {
         center(note, height - 74, 14, theme.amber);
     }).set_bounds({x, y, width, height});
 
-    const float w = (width - 16) / 3;
+    // A true-bearing dial supplements the numerical readout on wide screens.
+    CircularGauge* dial = nullptr;
+    if (!narrow) {
+        dial = &ui.add<CircularGauge>();
+        dial->set_range(0, 360);
+        dial->set_major_labels({"N", "E", "S", "W"});
+        auto style = dial->style();
+        style.start_bearing = 0;
+        style.end_bearing = 360;
+        style.major_ticks = 5;
+        style.ring_width = .022f;
+        style.accent = &Theme::blue;
+        dial->set_style(style);
+        dial->set_bounds({x + 8, y + 62, 86, 75});
+    }
+    const float start = x + 8 + (narrow ? 0 : 88);
+    const float w = (x + width - 8 - start) / 3;
     auto& bearing = ui.add<BearingDisplay>("BRG", "°T");
     auto& distance = ui.add<NumericDisplay>("Leg", "NM", 2);
     auto& vmg = ui.add<NumericDisplay>("VMG", "kn", 1);
-    bearing.set_bounds({x + 8, y + 62, w - 2, 75});
-    distance.set_bounds({x + 9 + w, y + 62, w - 2, 75});
-    vmg.set_bounds({x + 10 + 2 * w, y + 62, w - 2, 75});
-    t.updateGuidance = [&t, &bearing, &distance, &vmg] {
+    bearing.set_bounds({start, y + 62, w - 2, 75});
+    distance.set_bounds({start + 1 + w, y + 62, w - 2, 75});
+    vmg.set_bounds({start + 2 + 2 * w, y + 62, w - 2, 75});
+    t.updateGuidance = [&t, dial, &bearing, &distance, &vmg] {
         const auto& current = *t.route;
+        if (dial) dial->set_reading(Reading<double>::measured(current.bearingTrue));
         bearing.set_value(current.bearingTrue);
         distance.set_value(current.distanceMeters ? std::optional{*current.distanceMeters / 1852.} : std::nullopt);
         vmg.set_value(current.velocityMadeGoodKnots);

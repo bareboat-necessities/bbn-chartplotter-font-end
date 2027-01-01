@@ -1,4 +1,5 @@
 #include "../src/ui/route/planner.hpp"
+#include "../src/ui/route/guidance.hpp"
 #include <chart_api/testing/harbour.hpp>
 #include <filesystem>
 #include <iostream>
@@ -410,6 +411,30 @@ void chartedRoute(const std::filesystem::path &folder, Point size) {
     user.tap("chevron-left-google");
     user.tap("Use route");
     require(user.surface.shows("Cautions") && user.surface.shows("Start guidance"), "The rules are gone after a check");
+    // The console and the helm dashboard share one activation. Dashboard
+    // actions must also update the planner while its console is hidden.
+    api::NavigationState fix;
+    fix.position = user.planner.draft().points.front().position;
+    fix.fix = api::FixQuality::standard;
+    fix.speedOverGroundKnots = 5;
+    fix.courseOverGroundTrue = 90;
+    engine->navigation().update(fix).value();
+    user.tap("Start guidance");
+    auto route = engine->navigation().snapshot().route;
+    require(route && user.planner.onConsole() && user.surface.mentions(route->target) &&
+            user.surface.mentions(app::routeStatus(*route)), "Console does not describe the active leg");
+    engine->routing().suspendGuidance().value();
+    user.planner.refreshGuidance(*engine);
+    user.draw();
+    require(user.surface.mentions("Paused"), "Console ignored dashboard pause");
+    engine->navigation().clearFix().value();
+    user.planner.refreshGuidance(*engine);
+    user.draw();
+    require(user.surface.mentions("Fix lost"), "Console kept stale guidance");
+    engine->routing().stopGuidance();
+    user.planner.refreshGuidance(*engine);
+    user.draw();
+    require(!user.planner.onConsole() && user.surface.shows("Start guidance"), "Console ignored dashboard stop");
     // A note that is longer than the page continues on the next one.
     harbour(database, Edition::longNote);
     engine->processEvents();

@@ -179,6 +179,7 @@ available readings, units, depth references and data quality indicators.
 | Tilt | Drag up or down with three fingers or the right mouse button | **W** or **S** |
 | Level, return north-up and recenter | Tap the north arrow | **R** |
 | Open the route editor | Chart → Routes | **Ctrl+Alt+Q** |
+| View the active leg | Tap **Guidance** in a chart layout | **F10** |
 | Mark a person overboard | Tap the red **MOB** button | **M** outside text entry, **Ctrl+Space** or **Pause** |
 | Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
 
@@ -190,6 +191,10 @@ chart soundings for this session.
 ### Routes and measurement
 
 On **Chart**, tap **Routes**, then tap the chart to add waypoints. Tap the last point or press **Enter** to finish. Use **More** to save the draft or edit the boat, and **Check** to review the route. The ruler can also turn a measurement into a route with **Make route**. The engine draws the points and legs and performs the checks. See the [route editor guide](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/user-guide.md#plan-a-route) for gestures and guidance.
+
+Once guidance starts, tap **Guidance** in any chart layout to see the next waypoint,
+cross-track error, closing speed, arrival estimates and available clearances.
+See [active route instruments](docs/guidance/README.md) for controls, units and loss of fix.
 
 ### Man overboard
 
