@@ -213,6 +213,7 @@ class Helm {
         std::unique_ptr<radar::AlarmStream> stream;
         std::map<std::string, int64_t> stamps;
         std::set<std::string> active;
+        bool overflow{};
     };
     std::map<std::string, Scanner> scanners;
     void monitorScanners();

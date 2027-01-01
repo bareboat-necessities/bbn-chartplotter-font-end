@@ -70,6 +70,9 @@ int main(int argc, char** argv) {
     CHECK(app.handle(e));
     wait([&] { return has({Condition::radar, root + "/A/other"}) &&
                        !has({Condition::monitoring, root + "/A"}); });
+    wait([&] { return has({Condition::monitoring, root + "/B"}); });
+    CHECK(has({Condition::radar, root + "/B/guard"}));
+    CHECK(!has({Condition::radar, root + "/A/test512"}));
     CHECK(ringing() && app.topAlarm()->started == started);
     auto resolved = [&] {
         int n = 0;

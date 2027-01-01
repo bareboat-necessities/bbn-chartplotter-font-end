@@ -204,12 +204,12 @@ std::optional<Notification> notification(const Json& update, const Json& item, c
     auto state = value.is_null() ? "normal" : value.value("state", "");
     const auto stamp = value.contains("timestamp") ? timestamp(value.at("timestamp")) :
                                                      timestamp(update.value("timestamp", ""));
-    if (state.empty() || stamp > wall + clockTolerance.count() ||
-        (!stamp && (value.contains("timestamp") || update.contains("timestamp")))) return {};
-    // A cached active alarm may be long-lived. Only a current explicit clear
-    // can retire it. Missing keys on reconnect have no meaning.
-    if (state == "normal" && (!stamp || wall - stamp > 30000)) return {};
-    return Notification{name, state, value.is_null() ? name : value.value("message", name), stamp ? stamp : wall};
+    if (state.empty()) return {};
+    // A cached active alarm may be long-lived. A missing or fast source
+    // clock must neither suppress it nor prevent later trustworthy clears.
+    const bool trusted = stamp > 0 && stamp <= wall + clockTolerance.count();
+    if (state == "normal" && (!trusted || wall - stamp > 30000)) return {};
+    return Notification{name, state, value.is_null() ? name : value.value("message", name), trusted ? stamp : wall};
 }
 
 void delta(State &state, const Json &msg, const std::string &id, std::int64_t wall, bool useCompass) {

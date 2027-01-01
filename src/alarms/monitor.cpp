@@ -71,9 +71,21 @@ void Helm::monitorScanners() {
         // Drain in order, even on disconnect. A clear and a recurrence can
         // both arrive between helm ticks. Never diff an incomplete snapshot.
         for (const auto& n : update.changes) {
-            if (!scanner.stamps.contains(n.name) && scanner.stamps.size() >= 512) continue;
-            auto& last = scanner.stamps[n.name];
-            if (n.stamp < last || (n.clear() && n.stamp == last)) continue;
+            // Keep recent clears for ordering, but never evict an open alarm.
+            auto& stamps = scanner.stamps;
+            if (!stamps.contains(n.name) && stamps.size() >= 512) {
+                auto oldest = stamps.end();
+                for (auto i = stamps.begin(); i != stamps.end(); ++i)
+                    if (!scanner.active.contains(i->first) &&
+                        (oldest == stamps.end() || i->second < oldest->second)) oldest = i;
+                if (oldest == stamps.end()) {
+                    if (!n.clear()) scanner.overflow = true;
+                    continue;
+                }
+                stamps.erase(oldest);
+            }
+            auto& last = stamps[n.name];
+            if (n.stamp < last || (n.stamp == last && (n.clear() || !scanner.active.contains(n.name)))) continue;
             last = n.stamp;
             Key key{Condition::radar, source + "/" + n.name};
             if (n.clear()) {
@@ -87,7 +99,10 @@ void Helm::monitorScanners() {
             }
         }
         Key monitoring{Condition::monitoring, source};
-        if (selected && update.status == radar::Monitoring::live)
+        if (scanner.overflow)
+            alarmService.report({monitoring, Severity::warning, id + " · radar monitoring unavailable · alarm limit",
+                                 Status::unavailable});
+        else if (selected && update.status == radar::Monitoring::live)
             alarmService.resolve(monitoring);
         else if (!scanner.active.empty() || (selected && update.status == radar::Monitoring::lost))
             alarmService.report({monitoring, Severity::notice, id + " · radar monitoring unavailable",
@@ -96,7 +111,7 @@ void Helm::monitorScanners() {
             alarmService.resolve(monitoring);
         if (!selected) {
             scanner.stream.reset();
-            if (scanner.active.empty()) scanners.erase(current);
+            if (scanner.active.empty() && !scanner.overflow) scanners.erase(current);
         }
     }
 }

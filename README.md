@@ -488,7 +488,10 @@ hidden. These never open spokes or issue commands. Replay and simulation are exc
 A disconnect or deselection leaves scanner alarms open and marks monitoring
 unavailable. Reselect the original channel to receive its clears. Only a newer
 explicit normal or null notification (UTC within 30 seconds, at most 0.5 s ahead)
-clears an alarm. Check scanner clocks and verify conditions at the scanner if
+clears an alarm. Active alarms with missing or excessively fast timestamps use
+the local receipt time. The helm retains up to 512 alarm names per channel,
+replacing old clears first. If more alarms are active, a monitoring warning
+stays on for the rest of the run. Check scanner clocks and verify conditions at the scanner if
 notifications are missing. A connected stream cannot prove the scanner is transmitting
 or detect all silent upstream failures.
 Alarms and acknowledgements are local to this run. A restored MOB alarms again.

@@ -26,6 +26,11 @@ int main() {
     CHECK(!notification(update, clear, "A", wall + 30001));
     CHECK(!notification(update, clear, "A", wall - 501));
     CHECK(!notification(Json::object(), clear, "A", wall));
+    auto active = clear;
+    active["value"] = {{"state", "alarm"}};
+    auto fast = notification(update, active, "A", wall - 1000);
+    CHECK(fast && !fast->clear() && fast->stamp == wall - 1000);
+    CHECK(notification(update, clear, "A", wall)->stamp > fast->stamp);
     clear["value"] = {{"state", "normal"}, {"timestamp", "2024-01-01T00:00:00Z"}};
     CHECK(!notification(update, clear, "A", wall));
     State s;
