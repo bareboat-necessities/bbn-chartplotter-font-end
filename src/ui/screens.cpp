@@ -376,7 +376,7 @@ void Helm::addPanel() {
     const float extra = panel == Panel::settings ? 56.f : 0.f;
     const Rect card{x - w / 2, y - 123 - extra, w, 246 + extra};
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
-          const bool alert = panel == Panel::mob || panel == Panel::clearMob;
+          const bool alert = panel == Panel::mob || panel == Panel::clearMob || panel == Panel::pauseWatch;
           p.box(b, 16, t.panel, alert ? t.red : t.border, alert ? 3 : 1.5f);
           const char* title = "";
           std::string note;
@@ -391,6 +391,11 @@ void Helm::addPanel() {
               title = "Anchor Watch  ·  Radius";
               note = "Requires live GNSS and the full chart";
               value = std::to_string(model.radius) + " m";
+              break;
+          case Panel::pauseWatch:
+              title = "Pause anchor watch?";
+              note = "Setup stops GNSS and all helm alarms.";
+              value = "Watch resumes after setup.";
               break;
           case Panel::settings:
               title = "Settings";
@@ -453,6 +458,13 @@ void Helm::addPanel() {
             });
         }
         button(full, panel == Panel::pilot ? "Close" : "Close  ·  Watch unavailable", close);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    } else if (panel == Panel::pauseWatch) {
+        button(left, "Cancel", close, Button::Style::primary);
+        button(right, "Pause & enter", [this] {
+            if (canSetup && watch.guard() && !chartBusy()) settings = true;
+        }, Button::Style::danger);
+#endif
     } else if (panel == Panel::settings) {
         button({right.x, y - 125, right.width, 48}, "Alarm limits", [this] { open(Panel::limits); });
         button({full.x, y - 125, left.width, 48}, "Instruments", [this] { open(Panel::instruments); });
@@ -466,7 +478,7 @@ void Helm::addPanel() {
 #ifndef CHART_API_CHART_CAMERA_ONLY
         if (canSetup && !chartBusy()) {
             toggleBox.width = left.width;
-            button({right.x, toggleBox.y, right.width, 50}, "Setup wizard", [this] { settings = true; });
+            button({right.x, toggleBox.y, right.width, 50}, "Setup wizard", [this] { requestSetup(); });
         }
 #endif
         auto& toggle = button(toggleBox, text(), {});

@@ -33,7 +33,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, limits, limitKeypad };
+enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, pauseWatch, limits, limitKeypad };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -90,12 +90,13 @@ class Helm {
     void startGps(std::string endpoint, std::string device = {});
     void receive(gpsd::Report report);
     bool handle(const SDL_Event& event); // False requests application exit.
-    void monitor();
+    void monitor(alarms::Clock::time_point now = alarms::Clock::now());
     bool render();
     void snapshot(const std::filesystem::path&);
     int timeout() const;
 
     const State& state() const { return model; }
+    const alarms::Service& events() const { return alarmService; }
     const alarms::Entry* topAlarm() const { return alarmService.first(); }
     const Layout& layout() const { return area; }
     chart::Vessel vesselGeometry() const { return engine->navigation().snapshot().vessel; }
@@ -183,7 +184,8 @@ class Helm {
     void addAnchorChart();
     void drawGuard();
     void locateGuard();
-    void monitorAnchor();
+    void monitorAnchor(alarms::Clock::time_point now);
+    void requestSetup();
     std::unique_ptr<uwd::VulkanRenderer> widgets;
     VkRenderPass pass{};
     std::exception_ptr drawError;
