@@ -54,6 +54,8 @@ double age(const Snapshot& s, uint64_t tick, Clock::time_point now) {
     return (s.data.now_us - std::min(tick, s.data.now_us)) / 1e6 + elapsed(s, now);
 }
 std::string condition(const Preferences& p, size_t i, const Snapshot* s, Clock::time_point now) {
+    if (!i && p.gpsd == "off" && (!s || s->gpsStatus == Status::disabled || s->mode != vessel::Mode::live))
+        return "Disabled";
     if (i >= 2 && !p.inputs[i - 2].enabled) return "Disabled";
     if (i == 1 || (i >= 2 && p.inputs[i - 2].input.protocol == Protocol::nmea0183)) return "Setup only";
     if (!s || s->mode != vessel::Mode::live) return "Offline";
@@ -165,18 +167,6 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
 }
 } // namespace
 
-void Helm::connectionBack() {
-    if (editor.page == Tab::keypad) {
-        editor.page = Tab::list;
-        editor.changed = true;
-    } else if (!editor.back())
-        open(Panel::settings);
-    else {
-        editor.draft = sensors;
-        if (editor.index >= sensors.inputs.size() + 2) editor.index = 0;
-    }
-}
-
 void Helm::addOverview() {
     auto& e = editor;
     e.now = Clock::now();
@@ -189,16 +179,9 @@ void Helm::addOverview() {
     auto edit = [this, &e](size_t i) {
         e.index = i;
         e.draft = sensors;
-        e.visit(Tab::list);
+        e.begin(i);
     };
-    auto add = [this, &e, edit] {
-        if (sensors.inputs.size() >= 16) return;
-        edit(sensors.inputs.size() + 2);
-        uint8_t next = 11;
-        while (std::ranges::any_of(sensors.inputs, [next](auto& item) { return item.input.id == next; }))
-            ++next;
-        e.draft.inputs.push_back({{next, Protocol::ubx, Transport::tcp, "127.0.0.1", 10110}, false});
-    };
+    auto add = [&e] { e.visit(Tab::add, e.focus); };
     float right = frame.right() - 10;
     auto tool = [&](std::string label, float width, auto fn, Style style = Style::plain) {
         right -= width;
@@ -323,6 +306,7 @@ void Helm::addOverview() {
         buttons.set_padding(0);
         detail.set_size(buttons, 50);
         action(buttons, "View details", [&e] { e.visit(Tab::details, e.focus); });
+        action(buttons, "Menu", [&e] { e.visit(Tab::menu, e.focus); });
         action(buttons, "Edit", [edit, i] { edit(i); }, Style::primary);
     }
     info(detail, [this, i, ais, &e](Painter& p, Rect b, const Theme& t) {

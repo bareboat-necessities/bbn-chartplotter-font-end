@@ -117,6 +117,9 @@ class Helm {
     ConnectionEditor editor;
     ReceiverEvents receiverEvents;
     void addOverview();
+
+    void saveConnections();
+    void reviewConnections();
     void connectionBack();
     bool configError{}, liveSession{};
     void addConnections();

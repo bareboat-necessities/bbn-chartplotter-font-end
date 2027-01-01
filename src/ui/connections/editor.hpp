@@ -5,7 +5,21 @@
 
 namespace helm {
 struct ConnectionEditor {
-    enum class Page { readings, devices, check, details, list, sources, keypad };
+    enum class Page {
+        readings,
+        devices,
+        check,
+        details,
+        add,
+        network,
+        form,
+        ports,
+        baud,
+        protocol,
+        menu,
+        confirm,
+        advanced
+    };
     Page page{};
     struct Location {
         Page page;
@@ -16,14 +30,16 @@ struct ConnectionEditor {
     float offset{};
     int focus{-1};
     uwd::ScrollView* list{};
-    vessel::Preferences draft;
+    vessel::Preferences draft, pending;
+    void begin(size_t);
     size_t index{}; // GPSD, Signal K, then local inputs
-    bool changed{}, upper{}, testing{};
-    std::string message, buffer;
-    std::function<void(std::string)> accept;
+    bool changed{}, testing{}, removing{}, activating{}, reconnect{};
+    std::string message, port, host, gpsPort;
+    bool automatic{};
     vessel::Q quantity{vessel::Q::Count};
     vessel::Clock::time_point now{};
     void visit(Page next, int row = -1) {
+        message.clear();
         history.push_back({page, list ? list->offset() : 0, row});
         page = next;
         offset = 0;

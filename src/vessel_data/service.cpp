@@ -88,6 +88,13 @@ bool Service::test(const Input& input) {
     mailbox->testRequested.notify_one();
     return true;
 }
+void Service::cancelTest() {
+    if (!mailbox) return;
+    std::lock_guard lock(mailbox->mutex);
+    mailbox->request.reset();
+    mailbox->probe = {};
+    ++mailbox->probeSequence;
+}
 ProbeResult Service::probe() const {
     if (!mailbox) return {};
     std::lock_guard lock(mailbox->mutex);

@@ -764,10 +764,6 @@ void connectionSettings(SDL_Window* window) {
         CHECK(state.panel == Panel::settings);
         f.click(400,202);
         CHECK(state.panel == Panel::connections);
-        auto press = [&](int x, int y) {
-            f.touch(SDL_FINGERDOWN, x/800.f,y/480.f);
-            f.touch(SDL_FINGERUP, x/800.f,y/480.f);
-        };
         auto capture = [&](std::string shape) {
             f.app.render();
             if(std::getenv("BBN_CAPTURE_CONNECTIONS")) {
@@ -795,30 +791,59 @@ void connectionSettings(SDL_Window* window) {
         CHECK(!std::filesystem::exists(path));
         f.resize(800,480);
         f.tap("+ Add device");
-        press(550,268); // enable
-        press(550,76); // sources
-        press(600,172); // increase priority
-        press(400,268); // recovery delay
-        capture("sources");
-        press(600,412);
-        CHECK(state.panel == Panel::settings);
-        auto p = vessel::Preferences::load(path);
-        CHECK(p && p->inputs.size()==1 && p->inputs[0].enabled);
-        CHECK(p->inputs[0].input.priority==10 && p->recoveryMs==500);
-        f.click(400,202);
-        f.tap("Devices");
-        f.tap("UBX · TCP · 127.0.0.1:10110");
-        f.tap("Edit");
-        press(550,268); // disable
-
-        press(600,412);
+        capture("add");
+        f.tap("USB or serial cable");
+        capture("serial");
+        f.tap("Validate");
+        CHECK(f.app.controls().text_request());
+        f.key(SDLK_ESCAPE);
+        CHECK(!f.app.controls().text_request());
+        f.tap("Cancel");
+        f.tap("Boat network");
+        f.tap("Listen on UDP");
+        f.tap("Save for later");
+        f.tap("Cancel");
+        CHECK(!std::filesystem::exists(path));
+        auto field=f.find("Device name");
+        CHECK(field);
+        auto box=field->bounds();
+        f.click(int(box.right()-50),int(box.y+box.height/2));
+        CHECK(f.app.controls().text_request());
+        SDL_Event text{};
+        text.type=SDL_TEXTINPUT;
+        SDL_strlcpy(text.text.text,"Cabin AIS",sizeof text.text.text);
+        CHECK(f.app.handle(text));
+        f.key(SDLK_ESCAPE);
+        capture("network");
+        f.tap("Save for later");
+        f.tap("Save");
+        auto p=vessel::Preferences::load(path);
+        CHECK(p && p->inputs.size()==1 && !p->inputs[0].enabled);
+        CHECK(p->inputs[0].name=="Cabin AIS" && p->inputs[0].input.id==11);
+        CHECK(p->inputs[0].input.transport==vessel::Transport::udp && p->inputs[0].input.protocol==vessel::Protocol::ais);
+        f.tap("Cabin AIS");
+        f.tap("Menu");
+        f.tap("Enable");
+        f.tap("Save");
+        CHECK(vessel::Preferences::load(path)->inputs[0].enabled);
+        f.tap("Menu");
+        f.tap("Advanced");
+        f.click(765,134);
+        f.click(765,293);
+        f.tap("Review changes");
+        f.tap("Save");
+        p=vessel::Preferences::load(path);
+        CHECK(p && p->inputs[0].input.priority==10 && p->recoveryMs==500);
+        f.tap("Menu");
+        f.tap("Disable");
+        f.tap("Save");
         CHECK(!vessel::Preferences::load(path)->inputs[0].enabled);
-        f.click(400,202);
-        f.tap("Devices");
-        f.tap("UBX · TCP · 127.0.0.1:10110");
-        f.tap("Edit");
-        press(600,316); // delete
-        press(600,412);
+        f.tap("Menu");
+        f.tap("Remove");
+        f.tap("Cancel");
+        CHECK(vessel::Preferences::load(path)->inputs.size()==1);
+        f.tap("Remove");
+        f.tap("Confirm removal");
         CHECK(vessel::Preferences::load(path)->inputs.empty());
         std::filesystem::remove(path);
     }

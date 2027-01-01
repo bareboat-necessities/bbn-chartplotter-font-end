@@ -156,6 +156,7 @@ void Helm::show(Page page) {
         scope->confirmation.reset();
         if (model.gps && follow && model.position()) centerOnFix();
     }
+    if (model.panel==Panel::connections && editor.testing) vesselData.cancelTest();
     model.page = page;
     model.panel = Panel::none;
 }
@@ -171,6 +172,7 @@ void Helm::open(Panel panel) {
         refreshGps();
         model.mark = model.position();
     }
+    if (model.panel==Panel::connections && editor.testing) vesselData.cancelTest();
     if (panel == Panel::connections) {
         editor = {};
         editor.draft = sensors;
@@ -283,6 +285,11 @@ bool Helm::handle(const SDL_Event& event) {
 #endif
     if (event.type == SDL_KEYDOWN) {
         const auto key = event.key.keysym.sym;
+        if (model.panel==Panel::connections && ui.text_request()) {
+            if (key==SDLK_ESCAPE || key==SDLK_AC_BACK) ui.focus(nullptr);
+            else input.handle(event);
+            return true;
+        }
         const bool arrow = key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN;
         const bool orientation = key == SDLK_q || key == SDLK_e || key == SDLK_w || key == SDLK_s;
         if (event.key.repeat && !arrow && !orientation) return true;

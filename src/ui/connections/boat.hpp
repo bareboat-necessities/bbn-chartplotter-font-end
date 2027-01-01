@@ -21,11 +21,7 @@ inline std::string endpoint(const Preferences& p, size_t i) {
     return std::string(transports[int(c.transport)]) + " · " + c.address +
            (c.transport == Transport::serial ? " · " : ":") + std::to_string(c.portOrBaud);
 }
-inline std::string name(const Preferences& p, size_t i) {
-    if (i < 2) return i ? "Signal K" : "GPS service";
-    auto& c = p.inputs[i - 2].input;
-    return std::string(protocols[int(c.protocol)]) + " · " + endpoint(p, i);
-}
+inline std::string name(const Preferences& p, size_t i) { return p.receiverName(i); }
 inline std::string number(double value, const char* format = "%.1f") {
     char text[64];
     std::snprintf(text, sizeof text, format, value);

@@ -8,7 +8,8 @@ namespace helm::vessel {
 class Probe {
     Mailbox& box;
     std::unique_ptr<Tcp> tcp;
-    signalk_mini::UdpListenerStream udp;
+    evutil_socket_t udp{-1};
+    ProbeState listen(const Input&);
     async_event_loop::NativeSerialStream serial;
     Clock::time_point until{};
     uint64_t sequence{};
@@ -17,6 +18,7 @@ class Probe {
 
   public:
     explicit Probe(Mailbox& b) : box(b) {}
+    ~Probe() { close(); }
     void poll(const Options&);
 };
 } // namespace helm::vessel
