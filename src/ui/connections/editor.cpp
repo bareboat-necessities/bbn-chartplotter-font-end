@@ -156,10 +156,10 @@ void Helm::addConnections() {
             label(row(3), [] { return "No tokens or passwords"; });
         } else {
             auto& c = entry->input;
-            const char* protocols[]{"NMEA 0183", "SeaTalk 1", "UBX"};
+            const char* protocols[]{"NMEA 0183", "SeaTalk 1", "UBX", "AIS only"};
             const char* transports[]{"Serial", "TCP client", "UDP"};
             button(row(2, 0, 2), protocols[int(c.protocol)],
-                   [&c] { c.protocol = Protocol((int(c.protocol) + 1) % 3); });
+                   [&c] { c.protocol = Protocol((int(c.protocol) + 1) % 4); });
             button(row(2, 1, 2), transports[int(c.transport)],
                    [&c] { c.transport = Transport((int(c.transport) + 1) % 3); });
             edit(3, c.transport == Transport::serial ? "Device  " : "Address  ", c.address,

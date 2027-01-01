@@ -25,6 +25,7 @@ struct Gpsd {
 
 Model::Model(std::string device) {
     store.set_navigation(&selection);
+    traffic.attach(store.model().ais.targets);
     selection.set_freshness(Q::Position, duration_cast<microseconds>(lifetime).count() - 1);
     gps = std::make_unique<Gpsd>(store, std::move(device));
 }

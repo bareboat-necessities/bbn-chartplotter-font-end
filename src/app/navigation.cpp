@@ -4,6 +4,7 @@
 #include "chart/tools.hpp"
 #endif
 #include <cmath>
+#include <utility>
 
 namespace helm {
 void Helm::startGps(std::string endpoint, std::string device) {
@@ -40,6 +41,8 @@ void Helm::startGps(std::string endpoint, std::string device) {
 
 void Helm::connect(const vessel::Preferences& profile) {
     if (!liveSession) return;
+    showTraffic({.reset = true});
+    model.readings.reset();
     vesselData.start(profile.options(gpsEndpoint, gpsDevice), [] {
         SDL_Event event{};
         event.type = SDL_USEREVENT;
@@ -51,8 +54,14 @@ void Helm::connect(const vessel::Preferences& profile) {
 
 void Helm::refreshGps() {
     if (auto update = readings.take()) {
-        model.readings = update->snapshot;
-        receive(gpsd::adapt(*model.readings, gpsd::Clock::now()));
+        showTraffic(update->traffic);
+        auto previous = std::exchange(model.readings, update->snapshot);
+        const auto& next = *model.readings;
+        bool changed = !previous || previous->status != next.status || previous->endpoint != next.endpoint;
+        for (size_t i = 0; !changed && i < signalk_mini::quantity_count; ++i)
+            changed = next.data.changed(static_cast<vessel::Q>(i), previous->data);
+        if (changed) receive(gpsd::adapt(next, gpsd::Clock::now()));
+        else if (model.panel == Panel::connections) ui.invalidate();
     }
     if (model.gps && model.gps->expire(gpsd::Clock::now())) receive(*model.gps);
 }

@@ -4,16 +4,19 @@
 namespace helm::vessel {
 bool Mailbox::publish(Model& model, Time time) {
     auto next = model.snapshot(time);
+    model.traffic.tick(model.store, next.data.now_us);
     std::lock_guard lock(mutex);
-    if (current && current->connections == next.connections && current->status == next.status &&
-        current->endpoint == next.endpoint && current->device == next.device &&
-        next.data.event_sequence == cursor && next.data.source_overflows == current->data.source_overflows &&
+    if (model.traffic.dirty.empty() && current && current->connections == next.connections &&
+        current->status == next.status && current->endpoint == next.endpoint &&
+        current->device == next.device && next.data.event_sequence == cursor &&
+        next.data.source_overflows == current->data.source_overflows &&
         next.data.queue_overflows == current->data.queue_overflows) {
         size_t i = 0;
         while (i < signalk_mini::quantity_count && !next.data.changed(static_cast<Q>(i), current->data))
             ++i;
         if (i == signalk_mini::quantity_count) return false;
     }
+    traffic.flush(model.traffic, model.store.model().ais.targets);
     auto missed = model.selection.events_since(cursor, [&](const Event& event) {
         events[(event.sequence - 1) % events.size()] = event;
         if (event.kind == signalk_mini::NavigationEventKind::Loss ||
@@ -63,6 +66,7 @@ std::optional<Update> Subscription::take() {
     generation = box->generation;
     box->pending = false;
     Update result{box->current};
+    result.traffic = box->traffic.since(trafficCursor);
     if (box->cursor - cursor > box->events.size()) {
         result.missed = box->cursor - cursor - box->events.size();
         cursor += result.missed;

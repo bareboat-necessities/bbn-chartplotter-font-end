@@ -107,7 +107,9 @@ class Local {
             for (size_t i = 0; i < n || (peer && i == n); ++i) {
                 char c = i < n ? static_cast<char>(data[i]) : '\n';
                 if (c == '\n' || c == '\r') {
-                    if (!skip && !partial.empty()) {
+                    if (!skip && !partial.empty() &&
+                        (config.protocol != Protocol::ais || partial.starts_with("!AIVDM,") ||
+                         partial.starts_with("!AIVDO,"))) {
                         auto source = serial.valid() ? ship_data_model::SensorSource::serial
                                                      : ship_data_model::SensorSource::tcp;
                         if (nmea.feed_line(partial.c_str(), config.id, now, true, source, peer))

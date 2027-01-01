@@ -1,5 +1,6 @@
 #include <cstdio>
 #include "chart/vessel.hpp"
+#include "chart/traffic.hpp"
 #include "vessel_data/core/model.hpp"
 #include <chart_api/chart/engine.hpp>
 #include <signalk_mini/nmea0183_input.hpp>
@@ -62,5 +63,26 @@ int main() {
     recovery.fix.sourceAge = lifetime + 1ms;
     nav.update(recovery.fix).value();
     CHECK(nav.snapshot().stale);
+    helm::TrafficLayer layer;
+    auto& graphics = engine->overlays();
+    auto first = std::make_shared<Target>();
+    first->mmsi = 234567890;
+    first->position = TrackPoint{48, 11, 100};
+    first->courseDeg = 84;
+    CHECK(layer.apply(graphics, {false, {{first->mmsi, first}}}));
+    auto key = layer.symbol(first->mmsi).value();
+    CHECK(layer.mmsi(key) == first->mmsi);
+    auto next = std::make_shared<Target>(*first);
+    next->position = TrackPoint{49, 12, 200};
+    next->courseDeg = 186;
+    CHECK(layer.apply(graphics, {false, {{next->mmsi, next}}}));
+    auto mark = std::get<chart_api::chart::OverlaySymbol>(graphics.snapshot(key).value().geometry);
+    CHECK(mark.position.latitude == 49 && mark.position.longitude == 12 && mark.bearingDegrees == 186);
+    CHECK(layer.apply(graphics, {false, {{next->mmsi, {}}}}));
+    CHECK(!graphics.snapshot(key) && !layer.mmsi(key));
+    CHECK(layer.apply(graphics, {true, {{first->mmsi, first}}}));
+    key = layer.symbol(first->mmsi).value();
+    CHECK(layer.apply(graphics, {true, {}}));
+    CHECK(!graphics.snapshot(key) && layer.records.empty());
     engine->shutdown();
 }

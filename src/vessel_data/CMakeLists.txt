@@ -23,7 +23,7 @@ if(NOT WIN32)
 endif()
 FetchContent_MakeAvailable(ArduinoJson signalk_mini)
 
-add_library(VesselDataService STATIC history/series.cpp diagnostics/probe.cpp config/preferences.cpp service.cpp events/mailbox.cpp simulation/demo.cpp
+add_library(VesselDataService STATIC traffic/feed.cpp history/series.cpp diagnostics/probe.cpp config/preferences.cpp service.cpp events/mailbox.cpp simulation/demo.cpp
     connections/gpsd/input.cpp connections/gpsd/watch.cpp connections/registry.cpp)
 if(WIN32)
     # Conda provides libevent headers and libraries without the vcpkg CMake config.
@@ -48,6 +48,9 @@ if(BUILD_TESTING)
     add_executable(mini-compatibility EXCLUDE_FROM_ALL "${tests}/mini_compatibility.cpp")
     target_link_libraries(mini-compatibility PRIVATE SignalKMini::nmea0183 SignalKMini::gpsd)
     target_compile_features(mini-compatibility PRIVATE cxx_std_20)
+    add_executable(vessel-traffic "${tests}/traffic.cpp")
+    target_link_libraries(vessel-traffic PRIVATE VesselDataService SignalKMini::gpsd)
+    add_test(NAME vessel-traffic COMMAND vessel-traffic)
     add_executable(vessel-history "${tests}/history.cpp")
     target_link_libraries(vessel-history PRIVATE VesselDataService)
     add_test(NAME vessel-history COMMAND vessel-history)

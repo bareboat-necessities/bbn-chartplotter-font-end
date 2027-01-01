@@ -363,6 +363,25 @@ void Helm::addPanel() {
           case Panel::settings:
               title = "Settings";
               break;
+          case Panel::traffic: {
+              title = "AIS target";
+              auto found = traffic.records.find(selectedTarget);
+              if (found == traffic.records.end()) {
+                  note = "Target expired";
+                  break;
+              }
+              const auto& target = *found->second;
+              note = std::to_string(selectedTarget) + "  " + target.name +
+                     (target.remote ? "  ·  Remote" : "  ·  Local");
+              if (target.stale) value = "Stale report";
+              else {
+                  char motion[80];
+                  std::snprintf(motion, sizeof motion, "%.1f kn  ·  %.1f°T",
+                                target.speedKn.value_or(0), target.courseDeg.value_or(0));
+                  value = target.speedKn && target.courseDeg ? motion : "Motion unavailable";
+              }
+              break;
+          }
           case Panel::power:
               title = "Power Off";
               note = "Simulate shutdown?";
@@ -430,6 +449,8 @@ void Helm::addPanel() {
         };
         button(left, "Display Mode", [this] { open(Panel::modes); });
         button(right, "Done", close);
+    } else if (panel == Panel::traffic) {
+        button(full, "Close", close);
     } else if (panel == Panel::power) {
         button(left, "Cancel", close);
         button(right, "Simulate off", [this] { open(Panel::sleeping); }, Button::Style::primary);

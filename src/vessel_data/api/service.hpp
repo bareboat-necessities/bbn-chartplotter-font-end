@@ -1,5 +1,6 @@
 #pragma once
 #include <signalk_mini/navigation.hpp>
+#include "traffic.hpp"
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -22,7 +23,7 @@ struct Time {
     Utc::time_point utc;
     static Time now() { return {Clock::now(), Utc::now()}; }
 };
-enum class Protocol { nmea0183, seatalk, ubx };
+enum class Protocol { nmea0183, seatalk, ubx, ais };
 enum class Transport { serial, tcp, udp };
 struct Input {
     signalk_mini::SourceId id; // stable 11..199, unique within this helm
@@ -82,6 +83,7 @@ struct Update {
     std::shared_ptr<const Snapshot> snapshot;
     std::vector<Event> events;
     std::uint64_t missed{};
+    TrafficUpdate traffic;
 };
 
 struct Mailbox;
@@ -95,7 +97,7 @@ struct Sample {
 class Subscription {
     friend class Service;
     std::weak_ptr<Mailbox> mailbox;
-    std::uint64_t generation{}, cursor{};
+    std::uint64_t generation{}, cursor{}, trafficCursor{};
 
   public:
     std::optional<Update> take();

@@ -1,6 +1,6 @@
 #pragma once
 #include "vessel_data/api/service.hpp"
-#include <signalk_mini/model_store.hpp>
+#include "vessel_data/traffic/feed.hpp"
 
 namespace helm::vessel {
 using Store = signalk_mini::ModelStore<double>;
@@ -16,6 +16,7 @@ class Model {
   public:
     std::vector<Health> connections;
     Selection selection;
+    TrafficFeed traffic;
     Store store;
     Status status = Status::searching;
     std::string endpoint;

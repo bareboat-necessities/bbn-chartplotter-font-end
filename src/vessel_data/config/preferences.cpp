@@ -33,7 +33,7 @@ bool Preferences::valid() const {
         const auto& c = entry.input;
         if (c.id < 11 || c.id >= 200 || used[c.id] || c.address.empty() || !text(c.address, 256) ||
             c.depthOffsetCm < -1000 || c.depthOffsetCm > 1000 || c.priority < 0 || c.priority > 1000 ||
-            int(c.protocol) < 0 || int(c.protocol) > 2 || int(c.transport) < 0 || int(c.transport) > 2)
+            int(c.protocol) < 0 || int(c.protocol) > 3 || int(c.transport) < 0 || int(c.transport) > 2)
             return false;
         used[c.id] = true;
         if (c.transport == Transport::serial) {
@@ -81,7 +81,7 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
     p.recoveryMs = integer(j, "recoveryMs", 0, 60000);
     for (const auto& v : j.at("inputs")) {
         Input c{static_cast<uint8_t>(integer(v, "id", 11, 199)),
-                static_cast<Protocol>(integer(v, "protocol", 0, 2)),
+                static_cast<Protocol>(integer(v, "protocol", 0, 3)),
                 static_cast<Transport>(integer(v, "transport", 0, 2)),
                 v.at("address").get<std::string>(),
                 integer(v, "portOrBaud", 1, 921600),

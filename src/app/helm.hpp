@@ -4,6 +4,7 @@
 #include "app/launch.hpp"
 #include "radar/display.hpp"
 #include "chart/vessel.hpp"
+#include "chart/traffic.hpp"
 #include "ui/connections/editor.hpp"
 #include <uwd/circular_gauge.hpp>
 #include <uwd/wind_instrument.hpp>
@@ -15,13 +16,14 @@
 #include <filesystem>
 #include <optional>
 #include <vector>
+#include <unordered_map>
 
 namespace helm {
 namespace chart = chart_api::chart;
 
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, modes, pilot, anchor, settings, connections, power, sleeping, mob, clearMob };
+enum class Panel { none, modes, pilot, anchor, settings, connections, traffic, power, sleeping, mob, clearMob };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -123,6 +125,10 @@ class Helm {
     gpsd::Clock::time_point clockRefresh{};
     bool needsClock() const;
     void refreshGps();
+    TrafficLayer traffic;
+    int32_t selectedTarget{};
+    void showTraffic(const vessel::TrafficUpdate&);
+    void inspectTraffic(uwd::Point);
     void centerOnFix();
     void updateSpeed();
     bool hidden{}, settings{}, canSetup{};

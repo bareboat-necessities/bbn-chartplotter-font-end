@@ -37,6 +37,7 @@ void Helm::chartTouch(const SDL_TouchFingerEvent& event) {
     }
     if (finger == fingers.end()) return;
     if (event.type == SDL_FINGERUP) {
+        if (gesture.start && std::hypot(p.x - gesture.start->x, p.y - gesture.start->y) <= 12) inspectTraffic(p);
         fingers.erase(finger);
         gesture.start.reset();
         return;
@@ -86,6 +87,8 @@ void Helm::chartInput(const SDL_Event& event) {
     }
     case SDL_MOUSEBUTTONUP:
         if (event.button.which != SDL_TOUCH_MOUSEID && event.button.button == gesture.button) {
+            if (gesture.start && std::hypot(event.button.x - gesture.start->x, event.button.y - gesture.start->y) <= 5)
+                inspectTraffic(*gesture.start);
             gesture.button = 0;
             gesture.start.reset();
         }

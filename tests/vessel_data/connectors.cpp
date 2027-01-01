@@ -17,7 +17,8 @@ int main(int argc, char** argv) try {
     options.inputs = {{11, Protocol::nmea0183, Transport::tcp, "127.0.0.1", std::stoi(argv[1]), 100},
                       {12, Protocol::nmea0183, Transport::udp, "0.0.0.0", std::stoi(argv[2]), 50}};
     if (*argv[3]) options.inputs.push_back({13, Protocol::nmea0183, Transport::serial, argv[3], 4800, 150});
-    if (argc > 4) options.signalk = argv[4];
+    options.inputs.push_back({14, Protocol::ais, Transport::tcp, "127.0.0.1", std::stoi(argv[4]), 500});
+    if (argc > 5) options.signalk = argv[5];
     Service service;
     service.start(options);
     auto reader = service.subscribe();
@@ -62,6 +63,11 @@ int main(int argc, char** argv) try {
             return s.value(Q::HeadingMagneticDeg) == 91.5 && s.value(Q::MagneticVariationDeg) == -3 &&
                    s.data[Q::HeadingMagneticDeg].source == 13;
         });
+    auto traffic = service.subscribe().take();
+    CHECK(traffic && traffic->traffic.changes.size() == 1);
+    auto target = traffic->traffic.changes.front().target;
+    CHECK(target && target->position && !target->remote && target->mmsi > 0);
+    CHECK(traffic->snapshot->data[Q::Position].source != 14);
     CHECK(service.test(options.inputs.front()));
     auto deadline = Clock::now() + 3s;
     while (service.probe().state == ProbeState::testing && Clock::now() < deadline)
