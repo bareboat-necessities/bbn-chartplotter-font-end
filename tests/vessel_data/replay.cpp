@@ -43,7 +43,15 @@ int main() try {
         table.notify(ship_data_model::AisEvent::Expired, 123456789, micros(t));
         box->publish(model, t);
         CHECK(writer.append(*box, t));
+        auto complete = fs::file_size(file);
+        auto shortWrite = [](const void* data, size_t width, size_t count, std::FILE* out) {
+            return std::fwrite(data, width, count / 2, out);
+        };
+        CHECK(!writer.append(*box, t, shortWrite));
+        CHECK(fs::file_size(file) == complete);
     }
+    // A crash can leave a torn tail even if the normal rollback path works.
+    std::ofstream(file, std::ios::app) << R"({"v":1,)";
     Service service;
     service.start({.mode = Mode::replay, .endpoint = "127.0.0.1:1", .replay = file, .paused = true});
     auto reader = service.subscribe();
@@ -76,10 +84,11 @@ int main() try {
     service.stop();
     CHECK(fs::file_size(dir / "demo") <= 8);
     auto size = fs::file_size(file);
-    service.start({.mode = Mode::demo, .record = file});
+    unsigned wakes{};
+    service.start({.mode = Mode::demo, .record = file}, [&] { ++wakes; });
     service.stop();
-    CHECK(fs::file_size(file) == size);
-    std::ofstream(dir / "bad") << "[1,-1]\\n";
+    CHECK(wakes == 1 && fs::file_size(file) == size);
+    std::ofstream(dir / "bad") << "[1,-1]\n";
     service.start({.mode = Mode::replay, .replay = dir / "bad"});
     for (int i = 0; i < 100 && !service.playback().error; ++i)
         std::this_thread::sleep_for(10ms);

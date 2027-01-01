@@ -17,11 +17,12 @@ class Recorder {
     };
     std::unique_ptr<std::FILE, Close> file;
     std::optional<Clock::time_point> start;
-    uint64_t remaining, events{}, targets{};
+    uint64_t remaining, committed{}, events{}, targets{};
 
   public:
     Recorder(const std::filesystem::path&, uint64_t);
-    bool append(const Mailbox&, Time);
+    using Write = decltype(&std::fwrite);
+    bool append(const Mailbox&, Time, Write = std::fwrite);
 };
 std::optional<Frame> readFrame(std::istream&);
 void play(std::stop_token, Mailbox&, const Options&, const std::function<void()>&);

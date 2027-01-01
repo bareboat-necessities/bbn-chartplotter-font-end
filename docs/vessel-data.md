@@ -239,7 +239,10 @@ snapshot and the playback error flag.
 Version 1 uses UTF-8 JSON Lines, one selected snapshot per change, up to
 64 MiB per file and 2 MiB per complete line. A lower `limitBytes` is
 supported. Recording stops at the cap. The writer flushes each line
-on the service thread and never writes from the render loop. Use local
+on the service thread and never writes from the render loop. A write
+failure stops recording and attempts to truncate the file to the last
+flushed line. Replay ignores an unterminated final line after a crash.
+Complete malformed lines still cause a playback error. Use local
 storage because a slow filesystem can delay input polling. Raw transport
 bytes, credentials and connection profiles are excluded.
 

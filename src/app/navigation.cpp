@@ -39,6 +39,12 @@ void Helm::startGps(std::string endpoint, std::string device) {
     connect(sensors);
 }
 
+void Helm::wakeForData() {
+    SDL_Event event{};
+    event.type = SDL_USEREVENT;
+    SDL_PushEvent(&event);
+}
+
 void Helm::connect(const vessel::Preferences& profile) {
     if (!liveSession) return;
     showTraffic({.reset = true});
@@ -46,11 +52,7 @@ void Helm::connect(const vessel::Preferences& profile) {
     auto options = profile.options(gpsEndpoint, gpsDevice);
     options.record = recording;
     if (!recording.empty() && ++recordingPart > 1) options.record += "." + std::to_string(recordingPart);
-    vesselData.start(std::move(options), [] {
-        SDL_Event event{};
-        event.type = SDL_USEREVENT;
-        SDL_PushEvent(&event);
-    });
+    vesselData.start(std::move(options), wakeForData);
     readings = vesselData.subscribe();
     refreshGps();
 }
@@ -61,6 +63,13 @@ void Helm::refreshGps() {
         if (model.replay && update->traffic.reset) {
             engine->navigation().clearFix().value();
             model.readings.reset();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+            // A last-known fix for MOB is only meaningful within one replay interval.
+            if (tools) {
+                tools->vessel = {};
+                tools->mob.tick(tools->vessel, gpsd::Clock::now());
+            }
+#endif
         }
         auto previous = std::exchange(model.readings, update->snapshot);
         const auto& next = *model.readings;
