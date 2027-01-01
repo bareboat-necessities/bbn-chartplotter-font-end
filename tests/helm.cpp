@@ -1814,7 +1814,6 @@ int main(int argc, char** argv) try {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     const bool captureAnchor = argc == 3 && std::string_view(argv[1]) == "--anchor-watch";
     if (captureAnchor || (argc == 3 && std::string_view(argv[1]) == "--chart-tools")) {
-        SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
         chart_api::chart::initializeRuntime();
         flags |= SDL_WINDOW_VULKAN;
     }
