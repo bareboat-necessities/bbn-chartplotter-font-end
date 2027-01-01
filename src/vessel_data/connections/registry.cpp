@@ -17,10 +17,13 @@ using namespace signalk_mini;
 
 bool Service::signalKSupported() {
 #ifdef VESSEL_SIGNALK
-    return true;
-#else
-    return false;
+    const auto* curl = curl_version_info(CURLVERSION_NOW);
+    if (curl && curl->version_num >= 0x080e00 && (curl->features & CURL_VERSION_ASYNCHDNS)) {
+        for (auto p = curl->protocols; p && *p; ++p)
+            if (std::string_view(*p) == "ws") return true;
+    }
 #endif
+    return false;
 }
 
 void validate(const Options& options) {
@@ -249,7 +252,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         while (!stop.stop_requested()) {
             if (local.empty() && options.signalk.empty()) {
                 std::unique_lock lock(box.mutex);
-                box.testRequested.wait(lock, stop, [&] { return box.probe.state == ProbeState::testing; });
+                box.testRequested.wait(lock, stop, [&] { return probe.pending(); });
                 if (stop.stop_requested()) break;
             }
             tick();

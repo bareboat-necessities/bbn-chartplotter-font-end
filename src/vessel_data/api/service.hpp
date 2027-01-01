@@ -35,6 +35,7 @@ struct Input {
     int priority{};
     bool independentMotion{};
     int depthOffsetCm{};
+    bool operator==(const Input&) const = default;
 };
 enum class ProbeState { idle, testing, received, silent, busy, failed };
 struct ProbeResult {
@@ -147,5 +148,6 @@ class Service {
     void seek(std::chrono::microseconds);
     bool test(const Input&);
     ProbeResult probe() const;
+    void cancelTest();
 };
 } // namespace helm::vessel

@@ -2,6 +2,13 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <charconv>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#endif
 
 namespace helm::vessel {
 using Json = nlohmann::json;
@@ -19,7 +26,67 @@ int integer(const Json& object, const char* key, int low, int high) {
 }
 } // namespace
 
+bool Preferences::host(std::string_view value, bool udp) {
+    if (value.empty() || value.size() > 256) return false;
+    unsigned char bytes[16];
+    if (udp || value.find_first_not_of("0123456789.") == std::string_view::npos)
+        return inet_pton(AF_INET, std::string(value).c_str(), bytes) == 1;
+    if (value.starts_with('[') && value.ends_with(']'))
+        return inet_pton(AF_INET6, std::string(value.substr(1, value.size() - 2)).c_str(), bytes) == 1;
+    return value.front() != '.' && value.back() != '.' && value.find("..") == std::string_view::npos &&
+           value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") ==
+               std::string_view::npos;
+}
+
+bool Preferences::server(std::string_view address) {
+    if (address.ends_with(']')) return host(address);
+    auto colon = address.rfind(':');
+    if (colon == std::string_view::npos) return host(address);
+    int port{};
+    auto end = address.data() + address.size();
+    auto result = std::from_chars(address.data() + colon + 1, end, port);
+    return result.ec == std::errc{} && result.ptr == end && port > 0 && port <= 65535 &&
+           host(address.substr(0, colon));
+}
+
+bool Preferences::serialPort(const std::string& path) {
+#ifdef _WIN32
+    return path.starts_with("COM") && path.size() > 3 &&
+           path.find_first_not_of("0123456789", 3) == std::string::npos;
+#else
+    return path.starts_with("/dev/") && path.size() > 5 && path.find("..") == std::string::npos;
+#endif
+}
+
+bool Preferences::baud(int rate) {
+    constexpr int rates[]{1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600};
+    return std::ranges::find(rates, rate) != std::end(rates);
+}
+
+std::string Preferences::receiverName(size_t index) const {
+    auto base = [&](size_t i) -> std::string {
+        if (!i) return gpsName.empty() ? "GPS service" : gpsName;
+        if (i == 1) return remoteName.empty() ? "Signal K" : remoteName;
+        auto& entry = inputs.at(i - 2);
+        if (!entry.name.empty()) return entry.name;
+        constexpr const char* labels[]{"NMEA 0183", "SeaTalk 1", "UBX GPS", "AIS receiver"};
+        auto& c = entry.input;
+        return std::string(labels[int(c.protocol)]) + " · " + c.address +
+               (c.transport == Transport::serial ? "" : ":" + std::to_string(c.portOrBaud));
+    };
+    auto label = base(index);
+    unsigned copies = 0, ordinal = 0;
+    for (size_t i = 0; i < inputs.size() + 2; ++i) {
+        if (base(i) == label) {
+            ++copies;
+            if (i <= index) ++ordinal;
+        }
+    }
+    return copies > 1 ? label + " (" + std::to_string(ordinal) + ")" : label;
+}
+
 bool Preferences::valid() const {
+    if (!text(gpsName, 128) || !text(remoteName, 128) || !text(disabledEndpoint, 256)) return false;
     if (gpsPriority < 0 || gpsPriority > 1000 || remotePriority < 0 || remotePriority > 1000) return false;
     if (inputs.size() > 16 || recoveryMs < 0 || recoveryMs > 60000 || !text(gpsd, 256) ||
         gpsd.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]") !=
@@ -29,16 +96,16 @@ bool Preferences::valid() const {
         (!remote.empty() && !remote.starts_with("http://") && !remote.starts_with("https://")))
         return false;
     std::array<bool, 256> used{};
-    constexpr int rates[]{1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600};
     for (const auto& entry : inputs) {
         const auto& c = entry.input;
-        if (c.id < 11 || c.id >= 200 || used[c.id] || c.address.empty() || !text(c.address, 256) ||
-            c.depthOffsetCm < -1000 || c.depthOffsetCm > 1000 || c.priority < 0 || c.priority > 1000 ||
-            int(c.protocol) < 0 || int(c.protocol) > 3 || int(c.transport) < 0 || int(c.transport) > 2)
+        if (!text(entry.name, 128) || c.id < 11 || c.id >= 200 || used[c.id] || c.address.empty() ||
+            !text(c.address, 256) || c.depthOffsetCm < -1000 || c.depthOffsetCm > 1000 || c.priority < 0 ||
+            c.priority > 1000 || int(c.protocol) < 0 || int(c.protocol) > 3 || int(c.transport) < 0 ||
+            int(c.transport) > 2)
             return false;
         used[c.id] = true;
         if (c.transport == Transport::serial) {
-            if (std::ranges::find(rates, c.portOrBaud) == std::end(rates)) return false;
+            if (!baud(c.portOrBaud)) return false;
 #ifdef _WIN32
             if (!c.address.starts_with("COM") || c.address.size() < 4 ||
                 c.address.find_first_not_of("0123456789", 3) != std::string::npos)
@@ -79,6 +146,9 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
         return {};
     Preferences p;
     j.at("gpsd").get_to(p.gpsd);
+    p.gpsName = j.value("gpsName", "");
+    p.remoteName = j.value("remoteName", "");
+    p.disabledEndpoint = j.value("disabledEndpoint", "");
     j.at("device").get_to(p.device);
     j.at("remote").get_to(p.remote);
     p.remoteEnabled = j.value("remoteEnabled", false);
@@ -94,7 +164,7 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
                 integer(v, "priority", 0, 1000),
                 v.at("independentMotion").get<bool>()};
         if (v.contains("depthOffsetCm")) c.depthOffsetCm = integer(v, "depthOffsetCm", -1000, 1000);
-        p.inputs.push_back({std::move(c), v.at("enabled").get<bool>()});
+        p.inputs.push_back({std::move(c), v.at("enabled").get<bool>(), v.value("name", "")});
     }
     if (!p.valid()) return {};
     return p;
@@ -115,18 +185,24 @@ bool Preferences::save(const fs::path& path) const try {
                          {"priority", c.priority},
                          {"depthOffsetCm", c.depthOffsetCm},
                          {"independentMotion", c.independentMotion},
+                         {"name", e.name},
                          {"enabled", e.enabled}});
     }
     Json j = {
         {"version", 1},   {"gpsd", gpsd}, {"device", device}, {"remote", remote}, {"recoveryMs", recoveryMs},
         {"inputs", items}};
+    j["gpsName"] = gpsName;
+    j["remoteName"] = remoteName;
+    j["disabledEndpoint"] = disabledEndpoint;
     j["remoteEnabled"] = remoteEnabled;
     j["gpsPriority"] = gpsPriority;
     j["remotePriority"] = remotePriority;
     auto tmp = path;
     tmp += ".tmp";
     std::ofstream out(tmp);
-    out << j.dump(2);
+    auto content = j.dump(2);
+    if (content.size() > 32768) return false;
+    out << content;
     out.close();
     if (!out) return false;
     fs::rename(tmp, path);

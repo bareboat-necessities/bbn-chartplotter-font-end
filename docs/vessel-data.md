@@ -90,7 +90,7 @@ libcurl 8.14+ with AsynchDNS and WebSocket support. The offline inputs
 remain usable if the loaded libcurl cannot stream Signal K.
 
 Choose **Settings → Boat data → Add device** to enable a serial,
-TCP or UDP receiver. For Signal K choose **Devices → GPS service → Edit → Next**, enter a
+TCP or UDP receiver. For Signal K choose **Signal K server**, enter a
 discovery URL such as `http://192.168.1.20:3000/signalk`, enable it and
 save. A remote source can run alongside local receivers. To stay offline
 leave Signal K disabled. To run remote-only, disable all local inputs
@@ -150,13 +150,27 @@ AIS channel can be normal. Check power, the sender and its destination
 port. If bytes arrive without accepted messages, check format and baud.
 AIS target counts are fleet totals across the chart.
 
-Choose **Add device** for a new local receiver or **Edit** on a saved
-receiver. New entries start disabled. Test checks transport for five
-seconds without passing the bytes to navigation. In demo mode and for
-Signal K, **Check** only validates the settings. Save applies settings
-and reconnects the live session. Cancel discards the draft.
+Choose **Add device → USB or serial cable** for a port picker, manual path
+and baud presets, or **Boat network** for a TCP client or IPv4 UDP listener.
+Pick the format, check the endpoint and give the receiver a name.
+**GPS service** and **Signal K server** reuse their saved configuration.
+Environment pins take precedence. Unsupported Signal K builds show **Setup only**.
 
-Use **Data sources** to set priority, recovery delay and independent motion.
+**Test input** checks transport for five seconds without passing bytes
+to navigation. Bytes alone do not establish a valid fix. Demo, discovery
+and server forms offer validation only. **Save for later** disables the
+input. **Save & connect** enables it. Review interruptions before applying.
+Cancel discards the draft. Use **Devices → Menu** to disable or remove
+a receiver. Confirm removal by name. Existing profiles need no migration.
+
+The test skips ports already used by the helm and known GPSD devices.
+It requires a free UDP bind, an exclusive Windows COM handle or a Linux
+serial lock. Linux file locks are advisory. If an unrelated application
+uses a serial device without locking it, stop that application before
+testing. A cancelled serial test releases the lock and restores the prior
+terminal settings on Linux.
+
+Use **Devices → Menu → Advanced** to set priority, recovery delay and independent motion.
 A larger priority wins. Set the transducer correction per receiver in
 10 cm steps. Negative values refer to the keel, positive values to the
 water surface. Zero selects raw depth. Boat data shows the corrected
@@ -168,12 +182,14 @@ is stored beside the display preferences as `mode.connections.json`. The
 helm checks addresses, IDs, ports, baud rates and file size, and renames a
 completed temporary file into place. No credentials are accepted. An invalid
 file is left untouched until a manual Save. Signal K requires
-the explicit enable switch even if a URL was previously stored.
+explicit activation even if a URL was previously stored.
 
 Native SDL captures from the touch regression:
 
 ![Boat data at 800×480 in Day mode](connections/boat-data.png)
-![Source selection in Dusk mode](connections/connections-sources-Dusk.png)
+![Connection choices](connections/add-Day.png)
+![Serial setup](connections/serial-Dusk.png)
+![Network setup](connections/network-Night.png)
 ![Boat data at 360×640 in Night mode](connections/boat-data-night.png)
 
 ## Measurement history
