@@ -37,6 +37,8 @@ int main() try {
         target.latitude_deg.set(42, micros(t));
         target.longitude_deg.set(8, micros(t));
         target.last_position_update_us = micros(t);
+        target.true_heading_deg.set(0, micros(t) - 29000000);
+        target.course_over_ground_deg.set(90, micros(t));
         target.navigation_status.set(14, micros(t) - 1);
         target.rate_of_turn_deg_min.set(-12, micros(t));
         target.class_known = target.class_b = true;
@@ -106,6 +108,10 @@ int main() try {
     CHECK(details.kind == Kind::classB && details.highAccuracy == true && details.raim == false);
     CHECK(details.lengthM == 34 && !details.beamM && details.safety == "SAFETY" && details.callSign == "ABCD");
     CHECK(service.playback().paused);
+    CHECK(details.headingUs == 71000000 && details.courseUs == 100000000);
+    service.seek(1500ms);
+    auto gap = wait(Status::valid);
+    CHECK(gap.snapshot->replayTick(service.playback().position) - details.headingUs == 30500000);
     service.seek(2s);
     auto end = wait(Status::disconnected);
     CHECK(!end.snapshot->value(Q::Position) && end.discontinuity && end.traffic.reset && end.traffic.changes.empty());
@@ -114,6 +120,7 @@ int main() try {
     auto start = wait(Status::valid);
     CHECK(start.discontinuity && start.traffic.reset);
     CHECK(inspect(start.traffic) == details);
+    CHECK(start.snapshot->replayTick(service.playback().position) - details.headingUs == 29000000);
     CHECK(!service.speed(0) && !service.speed(128) && service.speed(16));
     service.pause(false);
     CHECK(!wait(Status::disconnected).events.empty());

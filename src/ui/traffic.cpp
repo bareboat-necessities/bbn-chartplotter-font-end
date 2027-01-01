@@ -33,11 +33,14 @@ std::string age(double seconds) {
     if (seconds >= 120) return std::format("{:.0f} min ago", seconds / 60);
     return std::format("{:.0f} s ago", seconds);
 }
-std::string motion(const traffic::Report& r) {
+std::string motion(const Track& t) {
+    const auto& r = *t.report;
+    const auto course = r.id.radar() ? r.courseDeg : t.course;
+    const auto heading = r.id.radar() ? r.headingDeg : t.heading;
     return std::format("SOG {}   COG {}   HDG {}",
         r.speedKn ? std::format("{:.1f} kn", *r.speedKn) : "—",
-        r.courseDeg ? std::format("{:.0f}°T", *r.courseDeg) : "—",
-        r.headingDeg ? std::format("{:.0f}°T", *r.headingDeg) : "—");
+        course ? std::format("{:.0f}°T", *course) : "—",
+        heading ? std::format("{:.0f}°T", *heading) : "—");
 }
 Color status(const Track& track, const Theme& t) {
     return track.danger() >= 3 ? t.red : track.danger() || track.state == traffic::State::lost ? t.amber : t.blue;
@@ -117,7 +120,7 @@ void Helm::addTraffic() {
             line(2, range(*t), theme.text, 20);
             line(3, r.position ? std::format("{:.5f}°   {:.5f}°", r.position->latitude, r.position->longitude)
                                : "No chart position", theme.text);
-            line(4, motion(r), theme.text);
+            line(4, motion(*t), theme.text);
             if (r.beacon != traffic::Beacon::none) {
                 line(5, std::string(traffic::label(t->state)) + " · Last known report", theme.muted);
                 line(6, "Received safety text", theme.muted);

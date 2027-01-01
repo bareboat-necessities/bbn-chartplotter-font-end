@@ -33,7 +33,7 @@ struct Report {
     Beacon beacon{};
     uint64_t activationUs{};
     std::optional<GeoPoint> position;
-    uint64_t observedUs{}, speedUs{}, courseUs{};
+    uint64_t observedUs{}, speedUs{}, courseUs{}, headingUs{};
     std::optional<double> speedKn, courseDeg, headingDeg;
     std::vector<GeoPoint> trail;
     std::shared_ptr<const vessel::Target> ais;
@@ -54,6 +54,8 @@ struct Track {
     Risk risk;
     double age{};
     bool vectorAvailable{};
+    std::optional<double> heading, course; // Independently current at evaluation time.
+    bool usingCourse() const { return !report->id.radar() && !heading && course; }
     State state{};
     int danger() const;
     std::string summary() const;

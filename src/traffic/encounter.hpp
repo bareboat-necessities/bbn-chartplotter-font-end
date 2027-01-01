@@ -8,6 +8,7 @@
 
 namespace helm::traffic {
 using chart_api::chart::GeoPoint;
+inline constexpr double maximumAge = 30; // seconds, inclusive
 struct Vector { double east, north; };
 struct Motion {
     std::optional<GeoPoint> position;

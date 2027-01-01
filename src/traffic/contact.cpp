@@ -79,6 +79,7 @@ Observation fromAis(std::shared_ptr<const vessel::Target> t) {
     r->headingDeg = t->headingDeg;
     r->speedUs = t->details.speedUs;
     r->courseUs = t->details.courseUs;
+    r->headingUs = t->details.headingUs;
     const auto evidence = t->details.activation();
     r->beacon = evidence.state;
     r->activationUs = evidence.timeUs;
@@ -111,7 +112,28 @@ void Contacts::receive(Observation r) {
         retained->activationUs = t.report->activationUs;
         r = std::move(retained);
     }
+    // A delayed partial report must not replace a newer field. Replay seeks
+    // discard tracks before ingesting the new interval.
+    if (t.report && !r->id.radar()) {
+        const auto& old = *t.report;
+        bool olderHeading = r->headingUs && r->headingUs < old.headingUs;
+        bool olderCourse = r->courseUs && r->courseUs < old.courseUs;
+        if (olderHeading || olderCourse) {
+            auto merged = std::make_shared<Report>(*r);
+            if (olderHeading) {
+                merged->headingUs = old.headingUs;
+                merged->headingDeg = old.headingDeg;
+            }
+            if (olderCourse) {
+                merged->courseUs = old.courseUs;
+                merged->courseDeg = old.courseDeg;
+            }
+            r = std::move(merged);
+        }
+    }
     t.state = r->state;
+    t.heading.reset();
+    t.course.reset();
     t.report = std::move(r);
 }
 void Contacts::remove(const Identity& id) {
@@ -201,9 +223,14 @@ void Contacts::evaluate(alarms::Service& alarms, const Motion& boat, uint64_t no
         else if (id.radar() && t.age > 30) t.state = State::lost;
         const bool eligible = t.state == State::tracking;
         Motion motion{r.position, r.speedKn, r.courseDeg, t.age, age(nowUs, r.speedUs), age(nowUs, r.courseUs)};
-        t.vectorAvailable = eligible && t.age <= 30 && motion.speedAge <= 30 && motion.courseAge <= 30 &&
-                            r.speedKn && *r.speedKn > 0 && *r.speedKn <= 150 && r.courseDeg &&
-                            *r.courseDeg >= 0 && *r.courseDeg < 360;
+        auto bearing = [&](std::optional<double> degrees, uint64_t stamp) -> std::optional<double> {
+            if (degrees && *degrees >= 0 && *degrees < 360 && age(nowUs, stamp) <= maximumAge) return degrees;
+            return {};
+        };
+        t.heading = bearing(r.headingDeg, r.headingUs);
+        t.course = bearing(r.courseDeg, r.courseUs);
+        t.vectorAvailable = eligible && t.age <= maximumAge && motion.speedAge <= maximumAge &&
+                            r.speedKn && *r.speedKn > 0 && *r.speedKn <= 150 && t.course;
         const bool previouslyDangerous = t.danger();
         t.estimate = eligible ? calculate(boat, motion) : Encounter{};
         if (t.state == State::lost || t.state == State::expired) t.estimate.approach.reason = Reason::stale;

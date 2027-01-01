@@ -118,6 +118,7 @@ void play(std::stop_token stop, Mailbox& box, const Options& options, const std:
             state.ended = !next;
             last = Clock::now();
             current->view.captured = last;
+            current->view.replayOffset = current->offset;
             current->view.data.event_sequence = box.cursor;
             bool signal = box.commit(std::move(current->view), current->time);
             lock.unlock();
@@ -137,6 +138,7 @@ void play(std::stop_token stop, Mailbox& box, const Options& options, const std:
             }
             next->view.data.event_sequence = box.cursor;
             next->view.captured = now;
+            next->view.replayOffset = offset;
             bool signal = box.commit(std::move(next->view), next->time);
             lock.unlock();
             if (signal && wake) wake();

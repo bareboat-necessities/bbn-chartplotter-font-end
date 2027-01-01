@@ -19,6 +19,7 @@ void remote() {
     CHECK(input.initial(R"({"self":"boat","vessels":{"boat":{"mmsi":"123456789"}}})", micros(clock), t));
     CHECK(input.delta(R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{
         "$source":"ais","values":[{"path":"navigation.position","value":{"latitude":42,"longitude":-71}},
+        {"path":"navigation.headingTrue","value":0},
         {"path":"navigation.speedOverGround","value":5.14444444444},
         {"path":"navigation.courseOverGroundTrue","value":1.5707963267948966},
         {"path":"name","value":"Buoy tender"}]}]})",
@@ -42,6 +43,20 @@ void remote() {
     const auto after = box->traffic.live.at(234567890);
     CHECK(after->staticUs == micros(clock) && after->dynamicUs == target->dynamicUs);
     CHECK(after->details.speedUs == target->details.speedUs);
+    CHECK(after->headingDeg == 0 && after->details.headingUs == target->details.headingUs);
+    CHECK(after->details.courseUs == target->details.courseUs);
+    CHECK(input.delta(R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{
+        "$source":"ais","timestamp":"2026-12-31T00:00:01Z","values":[
+        {"path":"navigation.courseOverGroundTrue","value":0}]}]})", micros(clock), t + 1000000));
+    box->publish(model, clock);
+    const auto course = box->traffic.live.at(234567890);
+    CHECK(course->courseDeg == 0 && course->details.courseUs == micros(clock));
+    CHECK(course->headingDeg == 0 && course->details.headingUs == target->details.headingUs);
+    CHECK(input.delta(R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{
+        "$source":"ais","timestamp":"2026-12-31T00:00:00Z","values":[
+        {"path":"navigation.courseOverGroundTrue","value":1}]}]})", micros(clock), t + 1000000));
+    box->publish(model, clock);
+    CHECK(box->traffic.live.at(234567890)->courseDeg == 0);
     clock.monotonic += 181s;
     box->publish(model, clock);
     CHECK(box->traffic.live.at(234567890)->stale);

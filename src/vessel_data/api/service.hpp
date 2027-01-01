@@ -98,6 +98,11 @@ struct Snapshot {
     Utc::time_point utc{};
     unsigned preferredHeading{};
     std::string positionFeed; // Signal K feed numbers depend on arrival order.
+    std::chrono::microseconds replayOffset{};
+    uint64_t replayTick(std::chrono::microseconds position) const {
+        // Advance between journal frames, but never subtract across a seek.
+        return data.now_us + (position > replayOffset ? (position - replayOffset).count() : 0);
+    }
     Heading heading() const;
     bool eligible(unsigned id, Q q) const {
         for (const auto& candidate : candidates)

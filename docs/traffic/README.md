@@ -12,8 +12,11 @@ Tap a row or a target. **Next** cycles overlapping picks. **More** shows source 
 details. **Locate** centres the chart on a known position and stops following ownship.
 The selected contact keeps its identity across updates. On the chart, a selection has a
 larger symbol, a label and a trail of up to 64 reported points. Fresh motion gives a
-six-minute ground vector. AIS arrows use true heading when available and otherwise
-course. A dot means AIS with no usable bearing. Radar tracks use diamonds.
+six-minute ground vector. Solid AIS arrows show true heading. Outlined arrows with a dark
+center show course over ground (COG) when heading is unavailable. Each angle
+is usable for 30 seconds inclusive on the live or replay clock. Then its
+detail reads “—”. A dot means neither bearing is current. Heading alone
+never supplies a ground vector. Radar tracks use diamonds.
 Where more than 32 reports share roughly 64 × 64 pixels, ordinary symbols
 shrink. Zooming in restores detail. Each symbol keeps its own picking ID.
 Selected, dangerous and lost symbols remain full size. A cross means a lost report. Dangerous contacts get
