@@ -9,7 +9,7 @@
 #include <array>
 #include <uwd/wind_instrument.hpp>
 #include <uwd/numeric_display.hpp>
-#include <uwd/controls/text_input.hpp>
+#include <uwd/controls/network_input.hpp>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -1292,14 +1292,55 @@ void connectionSettings(SDL_Window* window) {
         f.resize(800,480);
         f.tap("+ Add device");
         capture("add");
-        f.tap("USB or serial cable");
-        auto receiverName = [&] {
-            auto field = dynamic_cast<const uwd::Container*>(f.find("Device name"));
+        auto inputFor = [&](std::string_view title) {
+            auto field = dynamic_cast<const uwd::Container*>(f.find(title));
             CHECK(field && !field->children().empty());
             auto* input = dynamic_cast<const uwd::TextInput*>(field->children().front().get());
             CHECK(input);
-            return std::string(input->text());
+            return input;
         };
+        auto receiverName = [&] { return std::string(inputFor("Device name")->text()); };
+        auto replace = [&](const uwd::TextInput* input, const char* value) {
+            auto b = input->bounds();
+            f.click(int(b.right() - 20), int(b.y + b.height / 2));
+            CHECK(f.app.controls().focused() == input);
+            SDL_Event select{};
+            select.type = SDL_KEYDOWN;
+            select.key.keysym.sym = SDLK_a;
+            select.key.keysym.mod = KMOD_CTRL;
+            CHECK(f.app.handle(select));
+            SDL_Event text{};
+            text.type = SDL_TEXTINPUT;
+            SDL_strlcpy(text.text.text, value, sizeof text.text.text);
+            CHECK(f.app.handle(text));
+            f.key(SDLK_ESCAPE);
+            CHECK(input->text() == value);
+        };
+        f.tap("GPS service");
+        f.tap("✓ Discover automatically");
+        auto* gps = dynamic_cast<const uwd::HostInput*>(inputFor("Host"));
+        CHECK(gps && inputFor("Port")->text() == "2947");
+        replace(gps, "off");
+        f.tap("Validate");
+        CHECK(f.app.controls().focused() == gps);
+        f.key(SDLK_ESCAPE);
+        replace(gps, "[::1]");
+        f.tap("Save for later");
+        CHECK(f.find("Save"));
+        f.tap("Cancel");
+        f.tap("Cancel");
+        f.tap("Signal K server");
+        auto* url = inputFor("Discovery URL");
+        replace(url, "http://deck.local:0");
+        f.tap("Validate");
+        CHECK(f.app.controls().focused() == url);
+        f.key(SDLK_ESCAPE);
+        replace(url, "http://[::1]:3000/signalk");
+        f.tap("Save for later");
+        CHECK(f.find("Save"));
+        f.tap("Cancel");
+        f.tap("Cancel");
+        f.tap("USB or serial cable");
         CHECK(receiverName() == "GNSS" && f.find("Auto"));
         f.tap("Baud rate");
         f.tap("4800");
@@ -1334,26 +1375,38 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Cancel");
         f.tap("Cancel");
         f.tap("Boat network");
+        f.tap("Connect to TCP host");
+        auto* host = dynamic_cast<const uwd::HostInput*>(inputFor("TCP host"));
+        auto* port = dynamic_cast<const uwd::PortInput*>(inputFor("Port"));
+        CHECK(host && port);
+        replace(host, "bad..name");
+        f.tap("Validate");
+        CHECK(f.app.controls().focused() == host);
+        f.key(SDLK_ESCAPE);
+        replace(host, "deck.local");
+        CHECK(receiverName().ends_with("deck.local"));
+        replace(port, "65536");
+        f.tap("Validate");
+        CHECK(f.app.controls().focused() == port);
+        f.key(SDLK_ESCAPE);
+        replace(port, "65535");
+        f.tap("Save for later");
+        CHECK(f.find("Save"));
+        f.tap("Cancel");
+        f.tap("Cancel");
         f.tap("Listen on UDP");
+        auto* address = dynamic_cast<const uwd::IPv4Input*>(inputFor("UDP listen address"));
+        CHECK(address && address->text() == "0.0.0.0");
+        replace(address, "deck.local");
+        f.tap("Validate");
+        CHECK(f.app.controls().focused() == address);
+        f.key(SDLK_ESCAPE);
+        replace(address, "127.0.0.1");
         CHECK(receiverName().ends_with("UDP 10110"));
         f.tap("Save for later");
         f.tap("Cancel");
         CHECK(!std::filesystem::exists(path));
-        auto field = f.find("Device name");
-        CHECK(field);
-        auto box = field->bounds();
-        f.click(int(box.right() - 50), int(box.y + box.height / 2));
-        CHECK(f.app.controls().text_request());
-        SDL_Event select{};
-        select.type = SDL_KEYDOWN;
-        select.key.keysym.sym = SDLK_a;
-        select.key.keysym.mod = KMOD_CTRL;
-        CHECK(f.app.handle(select));
-        SDL_Event text{};
-        text.type = SDL_TEXTINPUT;
-        SDL_strlcpy(text.text.text, "Cabin AIS", sizeof text.text.text);
-        CHECK(f.app.handle(text));
-        f.key(SDLK_ESCAPE);
+        replace(inputFor("Device name"), "Cabin AIS");
         f.tap("Data format");
         f.tap("AIS only");
         CHECK(receiverName() == "Cabin AIS");
@@ -1362,6 +1415,7 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Save");
         auto p = vessel::Preferences::load(path);
         CHECK(p && p->inputs.size() == 1 && !p->inputs[0].enabled);
+        CHECK(p->inputs[0].input.address == "127.0.0.1" && p->inputs[0].input.portOrBaud == 10110);
         CHECK(p->inputs[0].name == "Cabin AIS" && p->inputs[0].input.id == 11);
         CHECK(p->inputs[0].input.transport == vessel::Transport::udp &&
               p->inputs[0].input.protocol == vessel::Protocol::ais);

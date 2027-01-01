@@ -1,11 +1,9 @@
 # VesselDataService
 
-The helm embeds SignalK Mini at `dbdab465e88c9094b9f3d49b21137e18319c02e7`
+The helm embeds SignalK Mini at `eb6c904f1d9da554e2ae2bb64835072e373d0412`
 and ArduinoJson 7.4.3. CMake checks both archive hashes. Their MIT notices
 are installed with the helm. No Signal K server or publisher is started.
-Local instruments work offline. NMEA 0183 and remote receivers use the
-revision tested in [Mini PR #92](https://github.com/bareboat-necessities/signalk-mini/pull/92).
-All additional receivers start disabled.
+Local instruments work offline. All additional receivers start disabled.
 
 ## Try it
 
@@ -130,11 +128,10 @@ cmake --build build-vessel --target mini-compatibility
 build-vessel/mini-compatibility
 ```
 
-CTest runs this regression on every supported platform. It failed with
-62f2a49 for invalid VTG, same-tick invalid depth offset and delayed Signal
-K scalar updates. All three pass at dbdab46. The loopback Signal K test
-also checks the REST snapshot, exactly one subscription per connection,
-reconnect and absence of echoed messages.
+CTest runs this regression on every supported platform. It checks invalid
+VTG, same-tick invalid depth offsets and delayed Signal K scalar updates.
+The loopback test checks the REST snapshot, exactly one subscription per
+connection, reconnect and the absence of echoed messages.
 
 ## Touch setup
 
@@ -177,9 +174,18 @@ port. If bytes arrive without accepted messages, check format and baud.
 AIS target counts are fleet totals across the chart.
 
 In **Add device**, choose **USB or serial cable** for a serial input.
-Choose **Boat network** for a TCP client or IPv4 UDP listener. Pick the format and check the endpoint. The
-name field starts with a suggestion based on the instrument, port or host.
+Choose **Boat network** for a TCP client or IPv4 UDP listener. Pick the format
+and check the endpoint. TCP and manual GPSD accept a host name such as
+`deck.local`, an IPv4 address or bracketed IPv6 such as `[::1]`. Enter
+the port separately. For UDP, enter a local IPv4 address or leave
+`0.0.0.0` to listen on all IPv4 interfaces. The name field starts with a
+suggestion based on the instrument, port or host.
 Change it once to keep your own label while editing other fields.
+
+The connection form uses UI Widgets Depot’s `HostInput`, `IPv4Input` and
+`PortInput`. The Signal K URL field uses `HostInput::valid_server` for
+the authority. The front end handles URL policy, discovery and the GPSD
+`off` sentinel. The standalone service builds without any UI library.
 
 On Linux, **Available ports** lists stable `/dev/serial/by-id/` links first.
 The picker follows the links to remove duplicates and skip broken links.

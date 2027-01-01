@@ -40,8 +40,6 @@ struct Preferences {
     Antenna antenna(const GnssReceiver&) const;
     void forgetAntennas(unsigned connection);
     std::string receiverName(size_t index) const;
-    static bool host(std::string_view, bool udp = false);
-    static bool server(std::string_view);
     static bool serialPort(const std::string&);
     static bool baud(int);
     static std::optional<Preferences> load(const std::filesystem::path&);

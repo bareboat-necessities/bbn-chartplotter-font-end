@@ -64,7 +64,7 @@ The full application opens setup on first use. Choose **Settings → Setup wizar
 1. **Welcome aboard.** Choose the language and units.
 2. **My boat.** Tap a measurement on the picture to enter it. Leave anything unknown blank. The trash key on the keypad clears a value.
 3. **Routes.** Enter cruising speed and clearance margins if known. The profile stores dimensions in metres and cruising speed in knots. The routing planner can use the boat without replacing existing named routing profiles. Clearance margins alone do not account for tide, datum or survey uncertainty.
-4. **Charts.** Select, import, install or update packs with the [engine’s chart manager](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/setup.md). Download and verification are part of this step.
+4. **Charts.** Select, import, install or update packs with the [engine’s chart manager](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/setup.md). The engine reads the [current v5 catalog](https://github.com/bareboat-necessities/bbn-charts-packs/releases/download/catalog-v5/catalog.json) and verifies downloaded packs.
 5. **All set.** Review the settings, choose a starting view and tap **Start Chartplotter**.
 
 Setup saves unfinished selections in the shared profile. The helm uses the same cache as the viewer and runs installed charts offline. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
@@ -374,7 +374,7 @@ flowchart TD
 | --- | --- |
 | **BBN Chartplotter Front End** | All boat-related screens and actions, including boat setup, the man overboard (MOB) button and response, the route and waypoint manager, active navigation, tracks, instrument displays and alarms. The front end saves vessel profiles and routes and selects which sensor readings to use. |
 | [BBN Chartplotter](https://github.com/bareboat-necessities/bbn-chartplotter) | The **standalone viewer** has a minimal UI for displaying and inspecting charts, panning, zooming, measuring distances and managing chart packs. The **chart engine** handles chart storage, rendering, overlays, geographic queries and route calculations. |
-| [UI Widgets Depot](https://github.com/bareboat-necessities/ui-widgets-depot) | Reusable components for both applications, including on-screen keyboards, icons, buttons, menus, forms, gauges and themes. Widgets display supplied values and report user input. Each application decides how to act on that input. |
+| [UI Widgets Depot](https://github.com/bareboat-necessities/ui-widgets-depot) | Reusable components for both applications, including on-screen keyboards, host, IP address and port fields, icons, buttons, menus, forms, gauges and themes. Widgets display supplied values and report user input. Each application decides how to act on that input. |
 | [SignalK Mini](https://github.com/bareboat-necessities/signalk-mini) | Connects to onboard devices, handles marine protocols and publishes vessel data. The front end flags stale or missing readings across its screens. |
 | [OSM Chart Tiles](https://github.com/bareboat-necessities/osm-chart-tiles) | Defines the OSEA format and generates nautical charts from OpenStreetMap and supporting datasets for direct use by the engine or inclusion in prepared packs. |
 | [BBN Charts Packs](https://github.com/bareboat-necessities/bbn-charts-packs) | Prepares and publishes portable chart packs and their catalog. The skipper can choose coverage in either application. The engine downloads, verifies and installs the selected packs. |
