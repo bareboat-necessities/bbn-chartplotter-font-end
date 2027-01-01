@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "planner.hpp"
 #include <ctime>
 #include <fstream>

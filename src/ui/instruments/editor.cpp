@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #include "ui/drawing.hpp"
 #include "ui/connections/instruments.hpp"
 

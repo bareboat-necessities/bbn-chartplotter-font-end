@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "instruments.hpp"
 #include "vessel_data/api/serial.hpp"
 #include <uwd/controls/form.hpp>

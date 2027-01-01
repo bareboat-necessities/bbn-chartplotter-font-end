@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "chart/tools.hpp"
 #include <chart_api/chart/sources.hpp>
 #include <iostream>

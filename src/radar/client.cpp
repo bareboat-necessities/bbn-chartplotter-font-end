@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "network/discovery.hpp"
 #include "client.hpp"
 #include <algorithm>

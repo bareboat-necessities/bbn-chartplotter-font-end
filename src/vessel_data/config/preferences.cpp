@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "vessel_data/api/preferences.hpp"
 #include "vessel_data/api/serial.hpp"
 #include <fstream>

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
+
 cmake_minimum_required(VERSION 3.25)
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     project(VesselData LANGUAGES C CXX)

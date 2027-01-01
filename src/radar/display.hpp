@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include "client.hpp"
 #include <chart_api/chart/engine.hpp>

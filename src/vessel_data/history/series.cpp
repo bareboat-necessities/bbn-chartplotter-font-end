@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "vessel_data/api/history.hpp"
 #include <algorithm>
 #include <cmath>

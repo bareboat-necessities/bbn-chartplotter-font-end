@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include "vessel_data/core/model.hpp"
 #include <mutex>

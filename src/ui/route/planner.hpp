@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include <chart_api/chart/tools/route_overlay.hpp>
 #include "boat.hpp"

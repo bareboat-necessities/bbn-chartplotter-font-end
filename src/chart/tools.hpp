@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include "app/helm.hpp"
 #include "ui/man_overboard.hpp"

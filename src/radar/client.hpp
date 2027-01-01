@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include <chart_api/chart/radar.hpp>
 #include "vessel_data/api/history.hpp"

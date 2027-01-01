@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "journal.hpp"
 #include "vessel_data/events/mailbox.hpp"
 #include <nlohmann/json.hpp>

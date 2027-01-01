@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "vessel_data/core/model.hpp"
 
 namespace helm::vessel {

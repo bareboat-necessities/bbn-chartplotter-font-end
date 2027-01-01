@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include "vessel_data/api/serial.hpp"
 #include <algorithm>

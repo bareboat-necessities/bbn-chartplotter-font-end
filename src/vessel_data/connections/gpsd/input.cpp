@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "vessel_data/core/model.hpp"
 #include "network/utc.hpp"
 #include <signalk_mini/gpsd_input.hpp>

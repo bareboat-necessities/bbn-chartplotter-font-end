@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include <signalk_mini/navigation.hpp>
 #include <array>
