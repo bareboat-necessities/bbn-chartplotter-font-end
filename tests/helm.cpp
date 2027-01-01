@@ -209,6 +209,9 @@ void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
                 text.type = SDL_TEXTINPUT;
                 text.text.text[0] = c;
                 CHECK(f.app.handle(text));
+                SDL_Event up{};
+                up.type = SDL_KEYUP;
+                CHECK(f.app.handle(up));
             }
             f.app.render();
             CHECK(!f.app.state().mobActive && !::chart::readManOverboard(cache));
@@ -229,11 +232,13 @@ void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
     key(SDLK_SPACE, KMOD_CTRL);
     f.app.render();
     CHECK(f.app.state().mobActive);
+    eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
     f.key(SDLK_ESCAPE);
     f.app.render();
     f.key(SDLK_RETURN);
     f.app.render();
     CHECK(!f.app.state().mobActive);
+    eventually(f, [&] { return !fs::exists(cache / "man-overboard"); });
 
     f.key(SDLK_4);
     f.tap("Source");
