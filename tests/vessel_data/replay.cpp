@@ -1,6 +1,7 @@
 #include "vessel_data/replay/journal.hpp"
 #include "vessel_data/events/mailbox.hpp"
 #include <fstream>
+#include <cstring>
 #include <stdexcept>
 #include <iostream>
 
@@ -34,6 +35,15 @@ int main() try {
         auto& target = table.touch(123456789, micros(t));
         target.latitude_deg.set(42, micros(t));
         target.longitude_deg.set(8, micros(t));
+        target.last_position_update_us = micros(t);
+        target.navigation_status.set(14, micros(t) - 1);
+        target.rate_of_turn_deg_min.set(-12, micros(t));
+        target.class_known = target.class_b = true;
+        target.position_accuracy = true;
+        target.length_m.set(34, micros(t));
+        std::strcpy(target.safety_text, "SAFETY");
+        target.safety_us = micros(t);
+        std::strcpy(target.call_sign, "ABCD");
         table.notify(ship_data_model::AisEvent::Updated, 123456789, micros(t));
         box->publish(model, t);
         CHECK(writer.append(*box, t));
@@ -67,6 +77,10 @@ int main() try {
     CHECK(first.snapshot->mode == Mode::replay && first.snapshot->value(Q::Position) == 48);
     CHECK(first.snapshot->device == "fixture" && first.snapshot->data[Q::Position].source == gpsSource);
     CHECK(first.traffic.changes.size() == 1 && first.traffic.changes.front().mmsi == 123456789);
+    const auto details = first.traffic.changes.front().target->details;
+    CHECK(details.status == 14 && details.statusUs == 99999999 && details.turnDegMin == -12);
+    CHECK(details.kind == Kind::classB && details.highAccuracy == true && details.raim == false);
+    CHECK(details.lengthM == 34 && !details.beamM && details.safety == "SAFETY" && details.callSign == "ABCD");
     CHECK(service.playback().paused);
     service.seek(2s);
     auto end = wait(Status::disconnected);
@@ -75,6 +89,7 @@ int main() try {
     service.seek(0ms);
     auto start = wait(Status::valid);
     CHECK(start.traffic.reset && start.traffic.changes.size() == 1);
+    CHECK(start.traffic.changes.front().target->details == details);
     CHECK(!service.speed(0) && !service.speed(128) && service.speed(16));
     service.pause(false);
     CHECK(!wait(Status::disconnected).events.empty());

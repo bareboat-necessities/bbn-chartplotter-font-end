@@ -15,7 +15,24 @@ namespace helm::vessel {
 using namespace std::chrono;
 using Json = nlohmann::json;
 namespace {
-constexpr size_t maxLine = 2u << 20;
+// A full resync may carry 4096 targets with safety text and provenance.
+constexpr size_t maxLine = 8u << 20;
+template<typename T>
+Json optionalValue(std::optional<T> v) {
+    return v ? Json(*v) : Json(nullptr);
+}
+template<typename T>
+void optionalField(const Json& v, std::optional<T>& out) {
+    if (!v.is_null()) out = v.get<T>();
+}
+Json encode(const Details& d) {
+    return Json::array({int(d.kind), d.callSign, d.destination, d.safety, optionalValue(d.imo),
+        optionalValue(d.shipType), optionalValue(d.status), optionalValue(d.aidType),
+        optionalValue(d.highAccuracy), optionalValue(d.raim), optionalValue(d.turnDegMin),
+        optionalValue(d.lengthM), optionalValue(d.beamM), d.speedUs, d.courseUs, d.headingUs,
+        d.statusUs, d.turnUs, d.safetyUs, d.seenUs, d.positionSource, d.nameSource, d.safetySource,
+        d.safetyDestination, d.remoteMask, d.remoteSources});
+}
 Json number(std::optional<double> value) {
     return value ? Json(*value) : Json(nullptr);
 }
@@ -25,6 +42,39 @@ std::optional<double> number(const Json& n) {
 }
 void require(bool ok) {
     if (!ok) throw std::runtime_error("Invalid voyage frame");
+}
+void decode(const Json& a, Details& d) {
+    require(a.is_array() && a.size() == 26);
+    auto kind = a.at(0).get<int>();
+    require(kind >= 0 && kind <= int(Kind::epirb));
+    d.kind = Kind(kind);
+    a.at(1).get_to(d.callSign);
+    a.at(2).get_to(d.destination);
+    a.at(3).get_to(d.safety);
+    require(d.callSign.size() < 32 && d.destination.size() < 128 && d.safety.size() < 384);
+    optionalField(a.at(4), d.imo);
+    optionalField(a.at(5), d.shipType);
+    optionalField(a.at(6), d.status);
+    optionalField(a.at(7), d.aidType);
+    optionalField(a.at(8), d.highAccuracy);
+    optionalField(a.at(9), d.raim);
+    optionalField(a.at(10), d.turnDegMin);
+    optionalField(a.at(11), d.lengthM);
+    optionalField(a.at(12), d.beamM);
+    a.at(13).get_to(d.speedUs);
+    a.at(14).get_to(d.courseUs);
+    a.at(15).get_to(d.headingUs);
+    a.at(16).get_to(d.statusUs);
+    a.at(17).get_to(d.turnUs);
+    a.at(18).get_to(d.safetyUs);
+    a.at(19).get_to(d.seenUs);
+    a.at(20).get_to(d.positionSource);
+    a.at(21).get_to(d.nameSource);
+    a.at(22).get_to(d.safetySource);
+    a.at(23).get_to(d.safetyDestination);
+    a.at(24).get_to(d.remoteMask);
+    require(a.at(25).is_array() && a.at(25).size() <= 16);
+    a.at(25).get_to(d.remoteSources);
 }
 } // namespace
 Recorder::Recorder(const std::filesystem::path& path, uint64_t limit) : remaining(std::min(maxFile, limit)) {
@@ -69,6 +119,8 @@ bool Recorder::append(const Mailbox& box, Time time, Write write) try {
             item.push_back(number(t->courseDeg));
             item.push_back(number(t->headingDeg));
             if (auto& p = t->position) item.push_back({p->latitude, p->longitude, p->timeUs});
+            else item.push_back(nullptr);
+            item.push_back(encode(t->details));
         }
         changes.push_back(std::move(item));
     }
@@ -193,7 +245,8 @@ std::optional<Frame> readFrame(std::istream& in) {
         t->speedKn = number(a.at(6));
         t->courseDeg = number(a.at(7));
         t->headingDeg = number(a.at(8));
-        if (a.size() > 9) {
+        if (a.size() > 10) decode(a.at(10), t->details);
+        if (a.size() > 9 && !a.at(9).is_null()) {
             auto& p = a.at(9);
             t->position = TrackPoint{p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<uint64_t>()};
             require(std::abs(t->position->latitude) <= 90 && std::abs(t->position->longitude) <= 180);
