@@ -1808,6 +1808,8 @@ void connectionSettings(SDL_Window* window) {
 } // namespace
 
 int main(int argc, char** argv) try {
+    // Exercise SDL queueing without opening the host sound server or playing a real MOB alert.
+    CHECK(SDL_setenv("SDL_AUDIODRIVER", "dummy", 1) == 0);
     unsigned flags = SDL_WINDOW_RESIZABLE;
 #ifndef CHART_API_CHART_CAMERA_ONLY
     const bool captureAnchor = argc == 3 && std::string_view(argv[1]) == "--anchor-watch";
