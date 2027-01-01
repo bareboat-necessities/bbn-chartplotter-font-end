@@ -205,6 +205,14 @@ void Helm::addChart() {
             .set_bounds({r.x + 9, r.y + 9, 86 * area.scale, 48 * area.scale});
     }
 #endif
+    if (model.page == Page::chart && r.width >= 260 * area.scale) {
+        ui.add<HelmButton>(
+              "Traffic", [](Painter& p, Rect b, const Theme& t) {
+                  p.box(b.inset(2), 9, t.panel, t.border, 1);
+                  p.text("Traffic", middle(b), 15, t.text, Align::center, true);
+              }, [this] { openTraffic(); })
+            .set_bounds({r.x + 9 + 96 * area.scale, r.y + 9, 86 * area.scale, 48 * area.scale});
+    }
     const float size = 48 * area.scale;
     for (int i = 0; i < 3; ++i) {
         const float y = i == 0 ? r.y + 9 : r.bottom() - 9 - (3 - i) * size;

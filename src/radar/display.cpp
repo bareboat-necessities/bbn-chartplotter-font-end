@@ -98,6 +98,7 @@ void Display::clear(Engine &engine) {
     origin.reset();
     heading.reset();
     rows.clear();
+    tracks.clear();
     data = {};
     latest = {};
     relative = north = false;
@@ -183,9 +184,15 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
             ack = false;
             rebuild = true;
         }
+    const bool tracksChanged = next.targets != data.targets || next.targetTimes != data.targetTimes ||
+                               next.online != data.online;
+    const bool wasRegistered = north && origin;
     data = std::move(next);
     const auto n = data.source.slots;
-    if (!n || sheet == Sheet::source) return;
+    if (!n || sheet == Sheet::source) {
+        tracks.clear();
+        return;
+    }
     bool resetRegistration = false;
     bool registered = north && origin;
     for (auto &batch : update.batches) {
@@ -242,6 +249,7 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
         for (auto &obs : rows) obs = {};
     }
     if (north != wasNorth) rebuild = true;
+    if (tracksChanged || wasRegistered != bool(north && origin)) updateTracks();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     auto &service = engine.radar();
     bool show = (view == ViewMode::overlay || (view == ViewMode::split && !splitChannel.empty() && !secondary)) &&
@@ -313,15 +321,6 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
                                           360. * heading.value_or(0) / n + start * 180 / std::numbers::pi,
                                           sweep * 180 / std::numbers::pi},
                             0xff2288ff);
-            }
-            for (auto &[id, t] : data.targets.items()) {
-                if (!t.contains("position")) continue;
-                auto &p = t.at("position");
-                if (!p.contains("latitude") || !p.contains("longitude")) continue;
-                GeoPoint pos{p.at("longitude"), p.at("latitude")};
-                auto tracking = t.value("status", "") == "tracking";
-                add(OverlaySymbol{pos, 0, tracking ? OverlayGlyph::diamond : OverlayGlyph::cross}, 0xff2727cc);
-                add(OverlayText{pos, "R" + id + " " + t.value("status", ""), {12, 0}}, 0xff2727cc);
             }
         }
         if (previous.size() > symbols.size())

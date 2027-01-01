@@ -5,6 +5,7 @@
 #include "network/discovery.hpp"
 #include "client.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <numbers>
 #ifdef HELM_RADAR_NETWORK
@@ -14,6 +15,8 @@
 
 namespace helm::radar {
 namespace {
+// Clients for the second split channel can be destroyed and recreated.
+std::atomic_uint64_t generation{};
 constexpr auto pauseTime = 8ms;
 struct Disconnected {
     long status{};
@@ -386,6 +389,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
                  {"value", t}});
         s.values = Json::object();
         s.targets = Json::object();
+        s.targetTimes.clear();
         delta(s, Json{{"updates", Json::array({{{"values", changes}}})}}, sel.id);
     };
     snapshot();

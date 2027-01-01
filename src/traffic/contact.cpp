@@ -1,0 +1,200 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+#include "contact.hpp"
+#include "alarms/service.hpp"
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <limits>
+#include <set>
+
+namespace helm::traffic {
+using vessel::Kind;
+std::string Identity::label() const {
+    if (mmsi) return std::format("AIS {:09}", mmsi);
+    return std::format("{} R{}", channel, track);
+}
+std::string Identity::source() const {
+    if (mmsi) return label();
+    return std::format("{}/{}/{}/{}/{}", provider, scanner, channel, generation, track);
+}
+std::string_view label(State s) {
+    switch (s) {
+    case State::tracking: return "Tracking";
+    case State::acquiring: return "Acquiring";
+    case State::unregistered: return "No chart fix";
+    case State::lost: return "LOST";
+    case State::expired: return "Expired";
+    }
+    return "Unknown";
+}
+std::string_view label(Beacon b) {
+    switch (b) {
+    case Beacon::active: return "ACTIVE";
+    case Beacon::test: return "TEST";
+    case Beacon::uncertain: return "Check activation";
+    default: return "";
+    }
+}
+std::string Report::type() const {
+    if (!ais) return "Radar";
+    switch (ais->details.kind) {
+    case Kind::classA: return "Class A";
+    case Kind::classB: return "Class B";
+    case Kind::base: return "Base station";
+    case Kind::aid: return "AtoN";
+    case Kind::physicalAid: return "Physical AtoN";
+    case Kind::virtualAid: return "Virtual AtoN";
+    case Kind::aircraft: return "SAR aircraft";
+    case Kind::sart: return "AIS-SART";
+    case Kind::mob: return "AIS-MOB";
+    case Kind::epirb: return "EPIRB-AIS";
+    default: return "Unknown class";
+    }
+}
+std::string providerSummary(const Report& r) {
+    if (!r.providerCpaM || !r.providerTcpaS) return "Provider CPA unavailable";
+    return std::format("Provider {:.2f} NM · {:.1f} min", *r.providerCpaM / 1852, *r.providerTcpaS / 60);
+}
+
+namespace {
+Beacon activation(const vessel::Details& d) {
+    if (d.kind != Kind::mob && d.kind != Kind::sart && d.kind != Kind::epirb) return Beacon::none;
+    // Prefix identifies the device, never proof of activation. Use the latest
+    // explicit evidence. A generic safety broadcast cannot cancel an alert.
+    const auto& t = d.safety;
+    if (!d.safetyDestination && d.safetyUs >= d.statusUs) {
+        if (t == "SART ACTIVE" || t == "MOB ACTIVE" || t == "EPIRB ACTIVE") return Beacon::active;
+        if (t == "SART TEST" || t == "MOB TEST" || t == "EPIRB TEST") return Beacon::test;
+    }
+    if (d.status == 14) return Beacon::active;
+    if (d.status == 15) return Beacon::test;
+    return Beacon::uncertain;
+}
+double age(uint64_t now, uint64_t then) {
+    return then && now >= then ? (now - then) / 1e6 : std::numeric_limits<double>::infinity();
+}
+}
+Observation fromAis(std::shared_ptr<const vessel::Target> t) {
+    auto r = std::make_shared<Report>();
+    r->id.mmsi = t->mmsi;
+    r->state = t->stale ? State::lost : t->position ? State::tracking : State::unregistered;
+    if (const auto& p = t->position) {
+        r->position = GeoPoint{p->longitude, p->latitude};
+        r->observedUs = p->timeUs;
+    }
+    r->speedKn = t->speedKn;
+    r->courseDeg = t->courseDeg;
+    r->headingDeg = t->headingDeg;
+    r->speedUs = t->details.speedUs;
+    r->courseUs = t->details.courseUs;
+    r->beacon = activation(t->details);
+    for (const auto& p : t->trail) r->trail.push_back({p.longitude, p.latitude});
+    r->ais = std::move(t);
+    return r;
+}
+
+int Track::danger() const {
+    if (report->beacon == Beacon::active) return 5;
+    if (report->beacon == Beacon::uncertain) return 4;
+    if (risk.nearNow) return 3;
+    if (risk.approaching) return 2;
+    return report->beacon == Beacon::test ? 1 : 0;
+}
+std::string Track::summary() const {
+    const auto& r = *report;
+    if (r.beacon != Beacon::none) return std::format("{} · {}", r.type(), label(r.beacon));
+    const auto warning = risk.uncertain ? "CHECK · " : risk.nearNow ? "CLOSE · " : risk.approaching ? "CPA · " : "";
+    return std::format("{}{}", warning, label(state));
+}
+void Contacts::receive(Observation r) {
+    auto& t = tracks[r->id];
+    t.state = r->state;
+    t.report = std::move(r);
+}
+void Contacts::remove(const Identity& id) {
+    auto it = tracks.find(id);
+    if (it == tracks.end()) return;
+    if (it->second.danger()) removed.push_back(id);
+    tracks.erase(it);
+}
+void Contacts::resetAis() {
+    for (auto it = tracks.begin(); it != tracks.end();) {
+        auto old = it++;
+        if (!old->first.radar()) remove(old->first);
+    }
+}
+void Contacts::replaceRadar(const Reports& first, const Reports& second) {
+    std::set<Identity> seen;
+    for (auto* source : {&first, &second}) {
+        for (auto& r : *source) {
+            seen.insert(r->id);
+            receive(r);
+        }
+    }
+    for (auto it = tracks.begin(); it != tracks.end();) {
+        auto old = it++;
+        if (old->first.radar() && !seen.contains(old->first)) remove(old->first);
+    }
+}
+
+void Contacts::evaluate(alarms::Service& alarms, const Motion& boat, uint64_t nowUs) {
+    using namespace alarms;
+    for (auto& id : removed) {
+        for (auto condition : {Condition::encounter, Condition::proximity, Condition::distress})
+            alarms.resolve({condition, id.source()});
+    }
+    removed.clear();
+    for (auto& [id, t] : tracks) {
+        const auto& r = *t.report;
+        t.age = age(nowUs, r.observedUs);
+        t.state = id.radar() && t.age > 30 && r.state == State::tracking ? State::lost : r.state;
+        const bool eligible = t.state == State::tracking;
+        Motion motion{r.position, r.speedKn, r.courseDeg, t.age, age(nowUs, r.speedUs), age(nowUs, r.courseUs)};
+        const bool previouslyDangerous = t.danger();
+        t.estimate = eligible ? calculate(boat, motion) : Encounter{};
+        if (r.beacon != Beacon::none) {
+            // Keep a last-known range visible even for a stale beacon, with age.
+            motion.positionAge = 0;
+            motion.knots.reset();
+            t.estimate = calculate(boat, motion);
+            t.risk = {};
+            alarms.report({{Condition::distress, id.source()},
+                           r.beacon == Beacon::active ? Severity::emergency :
+                           r.beacon == Beacon::test ? Severity::notice : Severity::warning,
+                           t.summary() + " " + id.label(), eligible ? Status::active : Status::unavailable});
+            continue;
+        }
+        t.risk.update(t.estimate, limits);
+        if (!previouslyDangerous && !t.danger()) continue;
+        auto alert = [&](Condition condition, bool active, Severity level, std::string_view text) {
+            Key key{condition, id.source()};
+            if (!active) return alarms.resolve(key);
+            alarms.report({key, level, std::format("{} · {}{}", text, id.label(), t.risk.uncertain ? " · fix lost" : ""),
+                           t.risk.uncertain ? Status::unavailable : Status::active});
+        };
+        alert(Condition::proximity, t.risk.nearNow, Severity::danger, "Close");
+        alert(Condition::encounter, t.risk.approaching, Severity::warning, "Approach");
+    }
+}
+const Track* Contacts::selection() const {
+    if (!selected) return nullptr;
+    auto it = tracks.find(*selected);
+    return it == tracks.end() ? nullptr : &it->second;
+}
+std::vector<const Track*> Contacts::list(Filter filter, Order order) const {
+    std::vector<const Track*> result;
+    for (const auto& [id, t] : tracks)
+        if (filter == Filter::all || (filter == Filter::radar) == id.radar()) result.push_back(&t);
+    std::stable_sort(result.begin(), result.end(), [order](auto a, auto b) {
+        if (order == Order::danger && a->danger() != b->danger()) return a->danger() > b->danger();
+        auto value = [&](const Track* t) {
+            return (order == Order::tcpa ? t->estimate.approach.seconds : t->estimate.range)
+                .value_or(std::numeric_limits<double>::infinity());
+        };
+        return value(a) < value(b);
+    });
+    return result;
+}
+}

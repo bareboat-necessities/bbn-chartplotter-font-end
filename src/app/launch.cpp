@@ -74,6 +74,17 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         else if (key == "--record") launch.record = path();
         else if (key == "--replay") launch.replay = path();
         else if (key == "--config") profile = path();
+        else if (key == "--cpa-nm" || key == "--close-nm" || key == "--tcpa-minutes") {
+            const auto value = argument();
+            const auto end = value.data() + value.size();
+            double n{};
+            const auto [last, error] = std::from_chars(value.data(), end, n);
+            if (last != end || error != std::errc{} || !(n > 0 && n <= (key == "--tcpa-minutes" ? 60 : 20)))
+                throw std::invalid_argument("Traffic limits must be positive, up to 20 NM or 60 minutes");
+            if (key == "--tcpa-minutes") launch.encounters.horizon = n * 60;
+            else if (key == "--close-nm") launch.encounters.close = n * 1852;
+            else launch.encounters.cpa = n * 1852;
+        }
         else if (key == "--shallow-metres") {
             const auto value = argument();
             const auto end = value.data() + value.size();

@@ -153,8 +153,16 @@ class Helm {
     bool needsClock() const;
     static void wakeForData();
     void refreshGps();
-    TrafficLayer traffic;
-    int32_t selectedTarget{};
+    TrafficLayer trafficLayer;
+    traffic::Filter trafficFilter{};
+    traffic::Order trafficOrder{};
+    std::vector<traffic::Identity> overlap;
+    size_t trafficOffset{};
+    bool trafficChanged{}, trafficDetails{}, trafficMore{};
+    vessel::Clock::time_point nextTraffic{};
+    void monitorTraffic();
+    void addTraffic();
+    void openTraffic();
     void showTraffic(const vessel::TrafficUpdate&);
     void inspectTraffic(uwd::Point);
     void centerOnFix();

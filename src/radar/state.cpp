@@ -235,8 +235,25 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
                 } else if (!meta && path.starts_with(base + "targets.")) {
                     auto key = path.substr(base.size() + 8);
                     check(safeKey(key));
-                    if (!v.is_null()) targetValue(v);
+                    if (v.is_null()) {
+                        put(state.targets, key, true);
+                        state.targetTimes.erase(key);
+                        continue;
+                    }
+                    targetValue(v);
+                    const auto stamp = v.contains("timestamp") ? timestamp(v.value("timestamp", "")) : time;
+                    if (!state.source.replay && stamp > wall + clockTolerance.count()) continue;
+                    auto old = state.targetTimes.find(key);
+                    if (stamp > 0 && old != state.targetTimes.end() && old->second.utcMs &&
+                        stamp <= *old->second.utcMs) continue;
                     put(state.targets, key, false);
+                    auto& seen = state.targetTimes[key];
+                    const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
+                        Clock::now().time_since_epoch()).count();
+                    auto age = stamp > 0 && !state.source.replay ? std::max<int64_t>(0, wall - stamp) : 0;
+                    seen.observedUs = age > now / 1000 ? 0 : now - age * 1000;
+                    if (stamp > 0) seen.utcMs = stamp;
+                    else seen.utcMs.reset();
                 } else if (!meta && path.starts_with(notification)) {
                     fields(v, {"state", "message"}, Json::value_t::string);
                     put(state.alarms, path.substr(notification.size()),

@@ -60,6 +60,7 @@ void Helm::monitor() {
     for (const auto& key : reportedRadar)
         if (!next.contains(key)) alarmService.resolve(key);
     reportedRadar = std::move(next);
+    monitorTraffic();
     alarmService.tick();
     if (before != alarmService.revision()) ui.invalidate();
 }

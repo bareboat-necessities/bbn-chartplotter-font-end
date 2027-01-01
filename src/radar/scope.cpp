@@ -79,20 +79,18 @@ void Display::draw(uwd::Painter &p, uwd::Rect b, const uwd::Theme &t, int mode) 
         p.ring(c, radius * vrm, 1.5, t.amber);
         p.line(c, uwd::polar(c, radius, ebl - rotation), 1.5, t.amber);
     }
-    if (north && data.range > 0)
-        for (auto &[id, target] : data.targets.items()) {
-            if (!target.contains("position")) continue;
-            auto &pos = target.at("position");
-            float dist = pos.value("distance", -1.);
-            if (dist < 0 || dist > data.range || !pos.contains("bearing")) continue;
-            auto q = uwd::polar(c, radius * dist / data.range,
-                                float(pos.at("bearing").get<double>() / uwd::radians_per_degree) -
-                                    (head ? heading.value_or(0) * slot : rotation));
-            auto state = target.value("status", "");
-            auto ink = state == "tracking" ? t.green : state == "lost" ? t.red : t.amber;
+    if (data.range > 0) {
+        for (const auto& r : tracks) {
+            if (!r->rangeM || *r->rangeM > data.range || !r->bearingDeg) continue;
+            auto q = uwd::polar(c, radius * float(*r->rangeM / data.range),
+                                float(*r->bearingDeg) - (head ? heading.value_or(0) * slot : rotation));
+            auto ink = r->state == traffic::State::tracking ? t.green :
+                       r->state == traffic::State::lost ? t.red : t.amber;
             p.ring(q, 8, 1.5, ink);
-            p.text("R" + id, {q.x, q.y - 16}, 12, ink);
+            p.text("R" + r->id.track + (r->state == traffic::State::lost ? " LOST" : ""),
+                   {q.x, q.y - 16}, 12, ink);
         }
+    }
     p.disc(c, 3, t.text);
     p.text(head                                             ? "HEAD UP · R"
            : (orientation == Orientation::course && course) ? "COURSE UP · T"

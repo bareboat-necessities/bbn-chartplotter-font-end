@@ -57,6 +57,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
+    trafficLayer.contacts.limits = launch.encounters;
     shallowMetres = launch.shallowMetres;
     if (!this->preference.empty()) {
         instrumentFile = this->preference;
@@ -272,7 +273,9 @@ bool Helm::shortcut(SDL_Keycode key) {
             show(Page::home);
         else
             return false;
-    } else if (key == SDLK_F8)
+    } else if (key == SDLK_F7)
+        openTraffic();
+    else if (key == SDLK_F8)
         open(model.panel == Panel::alarms ? Panel::none : Panel::alarms);
     else if (key == SDLK_HOME)
         show(Page::home);
@@ -367,7 +370,7 @@ bool Helm::handle(const SDL_Event& event) {
     }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
-    if (std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
+    if (std::exchange(trafficChanged, false) || std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
         (scope && scope->rebuild && !(field && ui.text_request())) || resized || before.page != model.page || before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();

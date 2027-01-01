@@ -1,92 +1,179 @@
 /*
   Copyright (c) 2026 Mikhail Grushinskiy
 */
-
 #include "app/helm.hpp"
+#include <chart_api/chart/coordinates.hpp>
+#include <algorithm>
+#include <chrono>
+#include <format>
 
 namespace helm {
 std::optional<chart::OverlayId> TrafficLayer::symbol(int32_t mmsi) const {
-    auto it = symbols.find(mmsi);
+    auto it = symbols.find({mmsi});
     if (it == symbols.end()) return {};
-    return it->second;
+    return it->second.id;
 }
-
 std::optional<int32_t> TrafficLayer::mmsi(chart::OverlayId id) const {
+    auto key = identity(id);
+    if (!key || key->radar()) return {};
+    return key->mmsi;
+}
+std::optional<traffic::Identity> TrafficLayer::identity(Id id) const {
     auto it = identities.find(id);
     if (it == identities.end()) return {};
     return it->second;
 }
-
-bool TrafficLayer::apply(Graphics& graphics, const vessel::TrafficUpdate& update) {
-    if (update.reset) {
-        if (group && !graphics.clear(*group)) return false;
-        records.clear();
-        symbols.clear();
-        identities.clear();
+void TrafficLayer::ingest(const vessel::TrafficUpdate& update) {
+    if (update.reset) contacts.resetAis();
+    for (const auto& change : update.changes) {
+        if (change.target) contacts.receive(traffic::fromAis(change.target));
+        else contacts.remove({change.mmsi});
     }
-    // A stalled UI can receive multiple messages for the same MMSI in one read.
-    std::unordered_map<int32_t, std::shared_ptr<const vessel::Target>> latest;
-    for (const auto& change : update.changes)
-        latest[change.mmsi] = change.target;
+}
+
+bool TrafficLayer::sync(Graphics& graphics) {
+    for (auto it = symbols.begin(); it != symbols.end();) {
+        auto old = it++;
+        auto track = contacts.tracks.find(old->first);
+        if (track != contacts.tracks.end() && track->second.report->position &&
+            track->second.state != traffic::State::expired) continue;
+        auto& symbol = old->second;
+        for (auto id : symbol.details) if (!graphics.remove(id)) return false;
+        if (!graphics.remove(symbol.id)) return false;
+        identities.erase(symbol.id);
+        symbols.erase(old);
+    }
     chart::MovingTargets movement;
-    for (const auto& [id, record] : latest) {
-        const auto key = symbol(id);
-        if (!record || !record->position) {
-            if (key) {
-                if (!graphics.remove(*key)) return false;
-                identities.erase(*key);
-                symbols.erase(id);
-                records.erase(id);
-            }
-            continue;
-        }
+    unsigned annotations = 0;
+    for (const auto& [key, t] : contacts.tracks) {
+        const auto& r = *t.report;
+        if (!r.position || t.state == traffic::State::expired) continue;
         if (!group) {
-            auto created = graphics.createGroup("AIS");
+            auto created = graphics.createGroup("Traffic");
             if (!created) return false;
             group = created.value();
         }
-        const auto& p = *record->position;
-        auto bearing = record->headingDeg ? record->headingDeg : record->courseDeg;
-        const auto prior = records.find(id);
-        if (prior != records.end() && prior->second->stale == record->stale &&
-            (prior->second->headingDeg || prior->second->courseDeg) == bearing.has_value()) {
-            movement.update(*key, {p.latitude, p.longitude}, bearing);
-        } else {
-            chart::DynamicOverlay item;
-            item.geometry = chart::OverlaySymbol{{p.longitude, p.latitude}, bearing.value_or(0),
-                bearing ? chart::OverlayGlyph::arrow : chart::OverlayGlyph::diamond};
-            item.style.stroke = record->stale ? 0xff888888 : 0xff66c342;
-            if (key) {
-                if (!graphics.update(*key, std::move(item))) return false;
-            } else {
-                auto created = graphics.add(*group, std::move(item));
-                if (!created) return false;
-                symbols[id] = created.value();
-                identities[created.value()] = id;
+        const bool lost = t.state == traffic::State::lost;
+        const bool selected = key == contacts.selected;
+        const bool dangerous = t.danger() > 1;
+        const bool annotate = selected || (dangerous && annotations++ < 32);
+        auto bearing = key.radar() ? std::optional<double>{} : r.headingDeg ? r.headingDeg : r.courseDeg;
+        auto glyph = lost ? chart::OverlayGlyph::cross :
+                     bearing ? chart::OverlayGlyph::arrow : chart::OverlayGlyph::diamond;
+        const bool vector = !lost && t.state == traffic::State::tracking && r.courseDeg &&
+                            r.speedKn && *r.speedKn > 0 && *r.speedKn <= 150 && t.age <= 30;
+        const int style = int(glyph) + (int(t.state) << 2) + (t.danger() << 5) +
+                          256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain;
+        auto found = symbols.find(key);
+        const auto& p = *r.position;
+        if (found != symbols.end() && found->second.style == style) {
+            if (found->second.last == t.report) continue;
+            if (!annotate) {
+                movement.update(found->second.id, {p.latitude, p.longitude}, bearing);
+                found->second.last = t.report;
+                continue;
             }
         }
-        records[id] = record;
+        const auto ink = dangerous ? 0xffe33c39u : lost ? 0xff888888u :
+                         selected ? 0xffffb631u : key.radar() ? 0xff18b4d4u : 0xff58c639u;
+        chart::DynamicOverlay item;
+        item.geometry = chart::OverlaySymbol{p, bearing.value_or(0), glyph};
+        item.style.stroke = ink;
+        item.style.sizePixels = selected ? 24 : dangerous ? 20 : 14;
+        item.style.lineWidthPixels = (selected || dangerous) ? 3 : 2;
+        item.policy.safetyCritical = dangerous || selected;
+        item.policy.zOrder = selected ? 32 : dangerous ? 30 : 10;
+        if (found != symbols.end()) {
+            if (!graphics.update(found->second.id, std::move(item))) return false;
+        } else {
+            auto created = graphics.add(*group, std::move(item));
+            if (!created) return false;
+            identities.emplace(created.value(), key);
+            found = symbols.emplace(key, Symbol{created.value()}).first;
+        }
+        auto& s = found->second;
+        for (auto id : s.details) if (!graphics.remove(id)) return false;
+        s.details.clear();
+        auto add = [&](chart::OverlayGeometry geometry, double opacity = 1.) {
+            chart::DynamicOverlay detail;
+            detail.geometry = std::move(geometry);
+            detail.style.stroke = ink;
+            detail.style.opacity = opacity;
+            detail.policy.pickable = false;
+            detail.policy.zOrder = selected ? 31 : 29;
+            detail.policy.collision = selected ? chart::OverlayCollision::reserve : chart::OverlayCollision::avoid;
+            auto id = graphics.add(*group, std::move(detail));
+            if (!id) return false;
+            s.details.push_back(id.value());
+            return true;
+        };
+        if (annotate) {
+            if (!add(chart::OverlayText{p, key.label() + " · " + t.summary(), {17, -18}})) return false;
+            if (selected && r.trail.size() > 1 && !add(chart::OverlayPolyline{r.trail}, .65)) return false;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+            if (vector) {
+                // Six minutes at the reported ground speed. Never project true heading.
+                auto end = ::chart::geodesicDirect(p, *r.courseDeg, *r.speedKn * 185.2);
+                if (!add(chart::OverlayPolyline{{p, end}})) return false;
+            }
+#endif
+        }
+        s.style = style;
+        s.last = t.report;
     }
     return movement.changes.empty() || graphics.submit(std::move(movement));
 }
 
 void Helm::showTraffic(const vessel::TrafficUpdate& update) {
     if (!update.reset && update.changes.empty()) return;
-    if (!traffic.apply(engine->overlays(), update))
-        std::fputs("AIS overlay update rejected\n", stderr);
+    trafficLayer.ingest(update);
+    nextTraffic = {};
     ui.invalidate();
 }
-
+void Helm::monitorTraffic() {
+    using namespace std::chrono;
+    const auto now = vessel::Clock::now();
+    if (now < nextTraffic) return;
+    nextTraffic = now + milliseconds(500);
+    auto& contacts = trafficLayer.contacts;
+    const traffic::Reports empty;
+    auto radarTracks = [&](const radar::Display& channel) -> const traffic::Reports& {
+        if (model.replay || hidden || model.page != Page::radar ||
+            !channel.data.online || channel.data.demo || channel.data.source.replay) return empty;
+        return channel.tracks;
+    };
+    contacts.replaceRadar(scope ? radarTracks(*scope) : empty,
+                          scope && scope->secondary ? radarTracks(*scope->secondary) : empty);
+    traffic::Motion boat;
+    if (auto p = model.position()) boat.position = traffic::GeoPoint{p->longitude, p->latitude};
+    boat.knots = model.speed();
+    boat.courseTrue = model.course();
+    uint64_t tick = duration_cast<microseconds>(now.time_since_epoch()).count();
+    if (model.readings) {
+        const auto& data = model.readings->data;
+        if (model.replay) tick = data.now_us;
+        auto age = [&](vessel::Q q) { return data[q].age_us(tick) / 1e6; };
+        boat.positionAge = age(vessel::Q::Position);
+        boat.speedAge = age(vessel::Q::SpeedOverGroundKn);
+        boat.courseAge = age(vessel::Q::CourseTrueDeg);
+    }
+    contacts.evaluate(alarmService, boat, tick);
+    if (!trafficLayer.sync(engine->overlays()))
+        std::fputs("Traffic overlay update rejected\n", stderr);
+    if (model.panel == Panel::traffic || !contacts.tracks.empty()) ui.invalidate();
+}
 void Helm::inspectTraffic(uwd::Point point) {
-    if (traffic.records.empty()) return;
+    if (trafficLayer.contacts.tracks.empty()) return;
     auto hits = engine->overlays().pick({point.x, point.y}, 14);
     if (!hits) return;
-    for (const auto& hit : hits.value()) {
-        if (auto id = traffic.mmsi(hit.id)) {
-            selectedTarget = *id;
-            open(Panel::traffic);
-            return;
-        }
-    }
+    overlap.clear();
+    for (const auto& hit : hits.value())
+        if (auto id = trafficLayer.identity(hit.id)) overlap.push_back(*id);
+    if (overlap.empty()) return;
+    trafficLayer.contacts.selected = overlap.front();
+    trafficDetails = true;
+    trafficMore = false;
+    nextTraffic = {};
+    open(Panel::traffic);
 }
 }

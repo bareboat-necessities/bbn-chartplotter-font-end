@@ -73,6 +73,7 @@ FetchContent_MakeAvailable(uwd)
 add_library(helm STATIC src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
      src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
     src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp
+    src/traffic/contact.cpp src/traffic/encounter.cpp src/radar/contact.cpp src/ui/traffic.cpp
     src/chart/chart.cpp src/chart/composition.cpp src/chart/input.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
@@ -117,6 +118,9 @@ include(cmake/runtime.cmake)
 
 if(BUILD_TESTING)
     if(HELM_FULL_CHART)
+        add_executable(encounter-tests tests/encounter.cpp)
+        target_link_libraries(encounter-tests PRIVATE helm)
+        add_test(NAME encounters COMMAND encounter-tests)
         add_executable(man-overboard-tests tests/man_overboard_tests.cpp)
         target_link_libraries(man-overboard-tests PRIVATE helm)
         add_test(NAME man-overboard-tests COMMAND man-overboard-tests)

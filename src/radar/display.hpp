@@ -4,6 +4,7 @@
 
 #pragma once
 #include "client.hpp"
+#include "traffic/contact.hpp"
 #include <chart_api/chart/engine.hpp>
 #include <uwd/ui.hpp>
 #include <filesystem>
@@ -23,6 +24,8 @@ struct Display {
     Client client;
     State data;
     std::vector<Observation> rows;
+    traffic::Reports tracks;
+    void updateTracks();
     ViewMode view = ViewMode::scope;
     Sheet sheet = Sheet::main;
     Orientation orientation = Orientation::north;

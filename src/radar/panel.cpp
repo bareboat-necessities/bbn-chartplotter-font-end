@@ -303,24 +303,17 @@ void Helm::addRadar() {
         return;
     }
     if (d.sheet == Sheet::targets) {
-        text(s.targetsSupported ? "Radar targets · " + std::to_string(s.targets.size()) : "Tracking unavailable",
-             row(0));
+        button("Traffic · AIS + radar", row(0), [this] { openTraffic(); });
         if (!s.alarms.empty()) text(s.alarms.begin().value().value("message", "Radar alert"), row(6));
-        if (!s.targets.empty()) {
-            d.targetIndex %= s.targets.size();
-            auto it = std::next(s.targets.begin(), d.targetIndex);
-            auto id = it.key();
-            auto &t = it.value();
-            button("R" + id + " · " + t.value("status", "Unknown") + "  >", row(1), [&d] { ++d.targetIndex; });
-            auto danger = t.value("danger", Json::object());
-            if (t.value("status", "") == "tracking" && danger.value("cpa", -1.) >= 0 &&
-                danger.value("tcpa", -1.) >= 0)
-                text("CPA " + format(danger.at("cpa")) + " m · " + format(danger.at("tcpa").get<double>() / 60, 1) +
-                         " min",
-                     row(2));
-            Intent stop{id, {}, Intent::cancel};
+        if (!d.tracks.empty()) {
+            d.targetIndex %= d.tracks.size();
+            const auto& r = *d.tracks[d.targetIndex];
+            button(r.id.label() + " · " + std::string(traffic::label(r.state)) + "  >", row(1),
+                   [&d] { ++d.targetIndex; });
+            text(traffic::providerSummary(r), row(2));
+            Intent stop{r.id.track, {}, Intent::cancel};
             button("Cancel tracking", row(3), [=] { command(stop); }, false, radar::allowed(s, stop));
-        }
+        } else text(s.targetsSupported ? "No tracks" : "Tracking unavailable", row(1));
         Intent acquire{
             "", {{"bearing", d.ebl * radians_per_degree}, {"distance", d.vrm * s.range}}, Intent::acquire};
         button(
