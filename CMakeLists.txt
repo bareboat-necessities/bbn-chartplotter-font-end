@@ -58,8 +58,8 @@ FetchContent_Declare(chart_api
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
 FetchContent_Declare(uwd
-    URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/20f470691e66a61d30bb1aa3c06db4213a76d9da
-    URL_HASH SHA256=a631519022a6b2689a561ccf4e2147d693f67fd3e2e4f6fb31547f0e9e9e2aef)
+    URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/11b910fbad8d5cf75c6ac6c573e41aafd710d599
+    URL_HASH SHA256=4e3d2222aa0c9f8633671bc955a1445f2c5685870886cbc7fc6758ffca4fc72a)
 if(HELM_INSTALLED_SDK)
     if(NOT HELM_FULL_CHART)
         message(FATAL_ERROR "HELM_INSTALLED_SDK requires HELM_FULL_CHART")
@@ -71,6 +71,7 @@ endif()
 FetchContent_MakeAvailable(uwd)
 
 add_library(helm STATIC src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
+    src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp
     src/chart/chart.cpp src/chart/composition.cpp src/chart/input.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
@@ -124,6 +125,9 @@ if(BUILD_TESTING)
     add_executable(helm-tests tests/helm.cpp)
     target_include_directories(helm-tests PRIVATE src)
     target_link_libraries(helm-tests PRIVATE helm)
+    if(MSVC)
+        target_compile_options(helm-tests PRIVATE /utf-8)
+    endif()
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME helm-live-instruments COMMAND "${Python3_EXECUTABLE}"
@@ -132,6 +136,8 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/vessel_data/boat_data.py" $<TARGET_FILE:helm-tests>)
         set_tests_properties(helm-live-instruments helm-boat-data PROPERTIES TIMEOUT 30 ENVIRONMENT "SDL_VIDEODRIVER=dummy;LC_ALL=C")
     endif()
+    add_test(NAME helm-instruments COMMAND helm-tests --instruments)
+    set_tests_properties(helm-instruments PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;LC_ALL=C")
     add_test(NAME helm-interactions COMMAND helm-tests)
     set_tests_properties(helm-interactions PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;LC_ALL=C")
     add_test(NAME helm-boat-data-locale COMMAND helm-tests --boat-data-locale)

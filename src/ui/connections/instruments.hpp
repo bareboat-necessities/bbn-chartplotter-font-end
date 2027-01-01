@@ -22,19 +22,7 @@ struct Field {
     const char* label;
     const char* format;
     Device device() const { return key == Q::Count ? Device::ais : deviceFor(key); }
-    bool installed(const Equipment& eq) const {
-        if (key == Q::RollDeg || key == Q::PitchDeg) return eq.attitude;
-        switch (device()) {
-        case Device::wind:
-            return eq.windSensor;
-        case Device::heading:
-            return eq.compass;
-        case Device::speed:
-            return eq.speedThroughWater;
-        default:
-            return true;
-        }
-    }
+    bool installed(const Equipment& eq) const { return helm::dashboard::enabled(key, eq); }
 };
 // The first available field supplies the summary. All values are inspectable
 // together and never become individual source settings.

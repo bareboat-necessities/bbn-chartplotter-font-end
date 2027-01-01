@@ -292,7 +292,7 @@ void Helm::addHeader() {
           [this] { open(Panel::mob); })
         .set_bounds(area.mobButton);
 
-    if (model.page == Page::radar || model.panel == Panel::connections) return;
+    if (model.page == Page::radar || model.panel == Panel::connections || model.panel == Panel::instruments) return;
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
           p.box(b, 0, t.background);
           const float cy = middle(b).y;
@@ -345,7 +345,8 @@ void Helm::addPanel() {
 
     const float w = std::min(420.f, r.width - 24);
     const float x = middle(r).x, y = middle(r).y;
-    const Rect card{x - w / 2, y - 123, w, 246};
+    const float extra = panel == Panel::settings ? 56.f : 0.f;
+    const Rect card{x - w / 2, y - 123 - extra, w, 246 + extra};
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
           const bool alert = panel == Panel::mob || panel == Panel::clearMob;
           p.box(b, 16, t.panel, alert ? t.red : t.border, alert ? 3 : 1.5f);
@@ -416,7 +417,7 @@ void Helm::addPanel() {
               break;
           default: break;
           }
-          p.text(title, {x, y - 84}, 22, alert ? t.red : t.text, Align::center, true, w - 26);
+          p.text(title, {x, y - 84 - extra}, 22, alert ? t.red : t.text, Align::center, true, w - 26);
           p.text(note, {x, y - 44}, 15, t.muted, Align::center, false, w - 26);
           p.text(value, {x, y + 10}, 21, t.text, Align::center, true, w - 30);
       }).set_bounds(card);
@@ -444,6 +445,7 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
     } else if (panel == Panel::settings) {
+        button({full.x, y - 125, full.width, 48}, "Instruments", [this] { open(Panel::instruments); });
         const auto boatTitle = boat::label("Boat data",boat::language());
         button({full.x, y - 69, model.replay ? left.width : full.width, 48}, model.replay ? "Voyage replay" : boatTitle.c_str(),
                [this] { open(model.replay ? Panel::playback : Panel::connections); });

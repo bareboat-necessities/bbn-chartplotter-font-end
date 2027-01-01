@@ -8,6 +8,7 @@
 #include <chart_api/chart/camera.hpp>
 #include <array>
 #include <uwd/wind_instrument.hpp>
+#include <uwd/numeric_display.hpp>
 #include <uwd/controls/text_input.hpp>
 #include <cmath>
 #include <cstdio>
@@ -243,6 +244,146 @@ void startupOptions(SDL_Window* window) {
     }
 }
 
+void instrumentLayouts(SDL_Window* window) {
+    using vessel::Q;
+    using dashboard::Layout;
+    namespace fs = std::filesystem;
+    const fs::path path = "panel-mode.instruments.json";
+    fs::remove(path);
+    fs::remove("panel-mode");
+    CHECK(Layout::load(path) == Layout{});
+    for (auto gauges : {"[]", "[\"bad\"]", "[\"sog\",\"sog\"]", "[\"hdop\"]",
+                        "[\"sog\",\"cog\",\"depth\",\"aws\",\"hdm\"]"}) {
+        std::ofstream(path) << R"({"version":1,"numbers":["cog"],"gauges":)" << gauges << "}";
+        CHECK(!Layout::load(path));
+    }
+    std::ofstream(path) << "{";
+    CHECK(!Layout::load(path));
+    fs::remove(path);
+    auto capture = [&](Fixture& f, const char* file) {
+        f.app.render();
+        if (std::getenv("BBN_CAPTURE_INSTRUMENTS")) CHECK(SDL_SaveBMP(SDL_GetWindowSurface(window), file) == 0);
+    };
+    auto numeric = [](Fixture& f) {
+        std::vector<std::string> values;
+        f.app.render();
+        for (auto& child : f.app.controls().children()) {
+            if (!dynamic_cast<uwd::NumericDisplay*>(child.get())) continue;
+            auto box = child->bounds(), panel = f.app.layout().instruments;
+            CHECK(box.x >= panel.x && box.y >= panel.y && box.right() <= panel.right() &&
+                  box.bottom() <= panel.bottom() && box.width > 90 && box.height > 48);
+            values.emplace_back(child->readout());
+        }
+        return values;
+    };
+    Layout saved;
+    {
+        Fixture f{window, {window, "panel-mode"}};
+        f.tap("Settings");
+        f.tap("Instruments");
+        CHECK(f.app.state().panel == Panel::instruments);
+        f.tap("Move down 1");
+        f.tap("Change 2");
+        capture(f, "instrument-picker.bmp");
+        f.tap("True heading");
+        f.tap("+ Add gauge");
+        f.tap("Depth");
+        f.tap("+ Add gauge");
+        f.tap("Rate of turn");
+        CHECK(!f.find("+ Add gauge"));
+        f.tap("Numbers");
+        f.tap("Move up 3");
+        f.tap("Move up 2");
+        f.tap("Change 4");
+        f.tap("Speed through water");
+        f.tap("+ Add reading");
+        f.tap("Magnetic heading");
+        f.tap("+ Add reading");
+        f.tap("Apparent wind angle");
+        CHECK(!f.find("+ Add reading"));
+        capture(f, "instrument-layout.bmp");
+        f.tap("Save");
+        CHECK(f.app.state().panel == Panel::none);
+        saved.gauges = {Q::ApparentWindKn, Q::HeadingTrueDeg, Q::DepthTransducerM, Q::RateOfTurnDegS};
+        saved.numbers = {Q::DepthTransducerM, Q::SpeedOverGroundKn, Q::CourseTrueDeg,
+                         Q::SpeedThroughWaterKn, Q::HeadingMagneticDeg, Q::ApparentWindDeg};
+        CHECK(Layout::load(path) == saved);
+        f.key(SDLK_2);
+        CHECK(f.find("12.6 kn") && f.find("8.2"));
+        CHECK(f.find("−12.0 °/min"));
+        capture(f, "instrument-gauges.bmp");
+        f.key(SDLK_3);
+        const std::vector<std::string> expected{"DEPTH 8.2 m", "SOG 6.4 kn", "COG 038 °T",
+                                                "STW 5.8 kn", "HEADING 049 °M", "AWA 42 °"};
+        CHECK(numeric(f) == expected);
+        capture(f, "instrument-numbers.bmp");
+        f.resize(360, 640);
+        CHECK(numeric(f) == expected);
+        capture(f, "instrument-portrait.bmp");
+        f.tap("DEPTH 8.2 m");
+        CHECK(f.app.state().panel == Panel::instruments);
+        f.tap("Remove 6");
+        f.tap("+ Add reading");
+        f.tap("Next");
+        f.key(SDLK_ESCAPE);
+        f.tap("Defaults");
+        f.tap("Cancel");
+        CHECK(numeric(f) == expected && Layout::load(path) == saved);
+        f.resize(800, 480);
+    }
+    {
+        Launch launch{.equipment = {.windSensor = false, .speedThroughWater = false, .compass = false},
+                      .page = Page::data};
+        Fixture f{window, {window, "panel-mode", launch}};
+        auto values = numeric(f);
+        CHECK(values.size() == 3 && values.front() == "DEPTH 8.2 m");
+        f.tap("SOG 6.4 kn");
+        f.tap("Change 1");
+        CHECK(!f.find("True heading") && !f.find("Apparent wind") && !f.find("Speed through water"));
+        f.tap("Back");
+        f.tap("Cancel");
+        CHECK(Layout::load(path) == saved);
+    }
+    {
+        Fixture f{window, {window, "panel-mode"}};
+        f.key(SDLK_3);
+        CHECK(numeric(f).size() == 6);
+        f.tap("SOG 6.4 kn");
+        f.tap("Defaults");
+        f.tap("Save");
+        CHECK(numeric(f).size() == 4);
+        CHECK(Layout::load(path)->gauges == saved.gauges);
+        f.app.receive({gpsd::Status::noFix});
+        CHECK(f.find("SOG —") && f.find("APP WIND —") && f.find("DEPTH —"));
+    }
+    Layout alternate{{Q::TrueWindKn, Q::RollDeg, Q::PitchDeg, Q::SpeedThroughWaterKn},
+                     {Q::TrueWindKn, Q::TrueWindAngleDeg, Q::TrueWindDeg, Q::TrueWindDirectionMagneticDeg,
+                      Q::RateOfTurnDegS, Q::PitchDeg}};
+    CHECK(alternate.save(path));
+    {
+        Fixture f{window, {window, "panel-mode"}};
+        f.key(SDLK_2);
+        CHECK(f.find("9.1 kn") && f.find("−7.5°") && f.find("5.8"));
+        f.key(SDLK_3);
+        const std::vector<std::string> wind{"TRUE WIND 9.1 kn", "TWA 68 °", "WIND DIR 105 °T",
+                                            "WIND DIR 117 °M", "TURN −12.0 °/min", "PITCH 2.8 °"};
+        CHECK(numeric(f) == wind);
+    }
+    alternate.gauges = {Q::HeadingMagneticDeg, Q::CourseTrueDeg};
+    alternate.numbers = {Q::HorizontalAccuracyM, Q::Hdop, Q::SatellitesUsed, Q::VerticalSpeedMs, Q::RollDeg};
+    CHECK(alternate.save(path));
+    {
+        Fixture f{window, {window, "panel-mode"}};
+        f.key(SDLK_2);
+        CHECK(f.find("049°") && f.find("38"));
+        f.key(SDLK_3);
+        const std::vector<std::string> fix{"GNSS ACC 2.4 m", "HDOP 0.9", "SAT USED 12",
+                                           "VERT SPD 0.2 m/s", "ROLL −7.5 °"};
+        CHECK(numeric(f) == fix);
+    }
+    fs::remove(path);
+}
+
 void liveInstruments(SDL_Window* window, int port) {
     using namespace std::chrono_literals;
     using vessel::Q;
@@ -285,10 +426,12 @@ void liveInstruments(SDL_Window* window, int port) {
     f.key(SDLK_3);
     f.app.render();
     CHECK(state.page == Page::data && std::abs(*state.wind(Q::ApparentWindKn) - 12.2) < .001);
+    CHECK(f.find("BELOW KEEL 11.0 m") && f.find("SOG 8.5 kn") && f.find("APP WIND 12.2 kn"));
     std::puts("live");
     std::fflush(stdout);
     wait([&] { return !state.wind(Q::ApparentWindKn); });
     CHECK(!state.wind(Q::ApparentWindDeg));
+    CHECK(f.find("APP WIND —"));
     f.key(SDLK_2);
     f.app.render();
     checkWind();
@@ -1153,6 +1296,10 @@ int main(int argc, char** argv) try {
         return 0;
     }
 #endif
+    if (argc == 2 && std::string_view(argv[1]) == "--instruments") {
+        instrumentLayouts(window.get());
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--boat-data-locale") {
         Fixture f{window.get(), {window.get(), "locale-mode"}};
         f.click(540, 360);
