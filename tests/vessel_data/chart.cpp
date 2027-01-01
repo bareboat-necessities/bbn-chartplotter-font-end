@@ -98,6 +98,6 @@ int main() {
     CHECK(layer.apply(graphics, {true, {{first->mmsi, first}}}));
     key = layer.symbol(first->mmsi).value();
     CHECK(layer.apply(graphics, {true, {}}));
-    CHECK(!graphics.snapshot(key) && layer.records.empty());
+    CHECK(!graphics.snapshot(key) && layer.contacts.tracks.empty());
     engine->shutdown();
 }

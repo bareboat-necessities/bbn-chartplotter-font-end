@@ -17,6 +17,21 @@ using radar::Orientation;
 using radar::Sheet;
 using radar::ViewMode;
 namespace {
+class ScopeView : public Widget {
+  public:
+    ScopeView(Artwork draw, std::function<void(Point)> inspect)
+        : artwork(std::move(draw)), inspect(std::move(inspect)) {}
+  private:
+    Artwork artwork;
+    std::function<void(Point)> inspect;
+    bool on_gesture(const Gesture& event) override {
+        if (event.kind == Gesture::Kind::press) return true;
+        if (event.kind != Gesture::Kind::tap) return false;
+        inspect(event.position);
+        return true;
+    }
+    void draw(Frame& frame) override { artwork(frame.paint, bounds(), frame.theme); }
+};
 std::string format(double n, int precision = 0) {
     char buf[48];
     std::snprintf(buf, sizeof buf, "%.*f", precision, n);
@@ -73,8 +88,21 @@ void Helm::addRadar() {
           }).set_bounds(r);
     };
     if (!d.scope.empty())
-        ui.add<Illustration>([this](Painter &p, Rect b, const Theme &t) {
-              scope->draw(p, b, t, int(model.mode));
+        ui.add<ScopeView>([this](Painter &p, Rect b, const Theme &t) {
+              scope->draw(p, b, t, int(model.mode), &trafficLayer.contacts);
+          }, [this](Point p) {
+              overlap.clear();
+              for (const auto& r : scope->tracks) {
+                  auto q = scope->point(*r);
+                  if (q && std::hypot(p.x - q->x, p.y - q->y) <= 16 &&
+                      trafficLayer.contacts.tracks.contains(r->id)) overlap.push_back(r->id);
+              }
+              if (overlap.empty()) return;
+              trafficLayer.contacts.selected = overlap.front();
+              trafficDetails = true;
+              trafficMore = false;
+              nextTraffic = {};
+              open(Panel::traffic);
           }).set_bounds(d.scope);
     ui.add<Illustration>([](Painter &p, Rect b, const Theme &t) { p.box(b, 0, t.panel); }).set_bounds(side);
     if (d.sheet != Sheet::source && (!d.chart.empty() || !d.scope.empty())) {
@@ -302,24 +330,25 @@ void Helm::addRadar() {
         return;
     }
     if (d.sheet == Sheet::targets) {
-        text(s.targetsSupported ? "Radar targets · " + std::to_string(s.targets.size()) : "Tracking unavailable",
-             row(0));
+        button("Traffic · AIS + radar", row(0), [this] { openTraffic(); });
         if (!s.alarms.empty()) text(s.alarms.begin().value().value("message", "Radar alert"), row(6));
-        if (!s.targets.empty()) {
-            d.targetIndex %= s.targets.size();
-            auto it = std::next(s.targets.begin(), d.targetIndex);
-            auto id = it.key();
-            auto &t = it.value();
-            button("R" + id + " · " + t.value("status", "Unknown") + "  >", row(1), [&d] { ++d.targetIndex; });
-            auto danger = t.value("danger", Json::object());
-            if (t.value("status", "") == "tracking" && danger.value("cpa", -1.) >= 0 &&
-                danger.value("tcpa", -1.) >= 0)
-                text("CPA " + format(danger.at("cpa")) + " m · " + format(danger.at("tcpa").get<double>() / 60, 1) +
-                         " min",
-                     row(2));
-            Intent stop{id, {}, Intent::cancel};
+        if (!d.tracks.empty()) {
+            const auto& selection = trafficLayer.contacts.selected;
+            auto found = std::ranges::find_if(d.tracks, [&](const auto& r) { return selection == r->id; });
+            if (found != d.tracks.end()) d.targetIndex = found - d.tracks.begin();
+            d.targetIndex %= d.tracks.size();
+            const auto& r = *d.tracks[d.targetIndex];
+            button(r.id.label() + " · " + std::string(traffic::label(r.state)) + "  >", row(1),
+                   [this, &d] {
+                       if (d.tracks.empty()) return;
+                       d.targetIndex = (d.targetIndex + 1) % d.tracks.size();
+                       trafficLayer.contacts.selected = d.tracks[d.targetIndex]->id;
+                       nextTraffic = {};
+                   });
+            text(traffic::providerSummary(r), row(2));
+            Intent stop{r.id.track, {}, Intent::cancel};
             button("Cancel tracking", row(3), [=] { command(stop); }, false, radar::allowed(s, stop));
-        }
+        } else text(s.targetsSupported ? "No tracks" : "Tracking unavailable", row(1));
         Intent acquire{
             "", {{"bearing", d.ebl * radians_per_degree}, {"distance", d.vrm * s.range}}, Intent::acquire};
         button(

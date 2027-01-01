@@ -333,6 +333,7 @@ void Helm::addPanel() {
     auto& shade = ui.add<Illustration>(
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
+    if (panel == Panel::traffic) return addTraffic();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (panel == Panel::guidance || panel == Panel::nextLeg || panel == Panel::stopRoute)
         return addGuidance();
@@ -402,25 +403,6 @@ void Helm::addPanel() {
                             playback.error ? "Read error" : playback.ended ? "End" :
                             playback.paused ? "Paused" : "Playing");
               note = label;
-              break;
-          }
-          case Panel::traffic: {
-              title = "AIS target";
-              auto found = traffic.records.find(selectedTarget);
-              if (found == traffic.records.end()) {
-                  note = "Target expired";
-                  break;
-              }
-              const auto& target = *found->second;
-              note = std::to_string(selectedTarget) + "  " + target.name +
-                     (target.remote ? "  ·  Remote" : "  ·  Local");
-              if (target.stale) value = "Stale report";
-              else {
-                  char motion[80];
-                  std::snprintf(motion, sizeof motion, "%.1f kn  ·  %.1f°T",
-                                target.speedKn.value_or(0), target.courseDeg.value_or(0));
-                  value = target.speedKn && target.courseDeg ? motion : "Motion unavailable";
-              }
               break;
           }
           case Panel::power:
@@ -513,8 +495,6 @@ void Helm::addPanel() {
         button({full.x, full.y, third, 50}, "-30 s", [this] { vesselData.seek(vesselData.playback().position - 30s); });
         button({full.x + third + 6, full.y, third, 50}, "+30 s", [this] { vesselData.seek(vesselData.playback().position + 30s); });
         button({full.right() - third, full.y, third, 50}, "Done", close);
-    } else if (panel == Panel::traffic) {
-        button(full, "Close", close);
     } else if (panel == Panel::power) {
         button(left, "Cancel", close);
         button(right, "Simulate off", [this] { open(Panel::sleeping); }, Button::Style::primary);

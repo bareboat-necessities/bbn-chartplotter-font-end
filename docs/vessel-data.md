@@ -386,7 +386,9 @@ bytes, credentials and connection profiles are excluded.
   category, call sign, destination, safety text, IMO, ship type, navigation
   status, aid type, accuracy and RAIM flags, turn, length, beam, individual
   motion, status, turn, safety and last-seen ticks, position, name and safety
-  sources, safety recipient and remote ownership mask and sources. Missing
+  sources, safety recipient and remote ownership mask and sources. The final
+  two optional fields preserve the latest locating-device activation state
+  and observation tick separately from general safety text. Missing
   values stay unknown when reading earlier recordings.
 
 ## Measuring the helm

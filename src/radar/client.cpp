@@ -5,6 +5,7 @@
 #include "network/discovery.hpp"
 #include "client.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <numbers>
 #ifdef HELM_RADAR_NETWORK
@@ -14,6 +15,8 @@
 
 namespace helm::radar {
 namespace {
+// Clients for the second split channel can be destroyed and recreated.
+std::atomic_uint64_t generation{};
 constexpr auto pauseTime = 8ms;
 struct Disconnected {
     long status{};
@@ -386,6 +389,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
                  {"value", t}});
         s.values = Json::object();
         s.targets = Json::object();
+        s.targetTimes.clear();
         delta(s, Json{{"updates", Json::array({{{"values", changes}}})}}, sel.id);
     };
     snapshot();
@@ -501,6 +505,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
             auto rows = decode({reinterpret_cast<const std::uint8_t *>(message->data()), message->size()}, s,
                                Clock::now(), wall, sequence);
             Returns part;
+            bool rewound = false;
             for (auto &obs : rows) {
                 auto stamp = obs.spoke.unixMillis.value_or(0);
                 // A timestamp too far in the future has no usable clock
@@ -508,18 +513,20 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
                 // watermark for all later, correctly timestamped spokes.
                 if (!s.source.replay && stamp > wall + clockTolerance.count()) stamp = 0;
                 if (stamp && stamp < latest) {
-                    if (!s.source.replay || latest - stamp < 1000) {
+                    if (!s.rewindReplay(latest, stamp)) {
                         ++s.dropped;
                         continue;
                     }
-                    s.range = 0; // replay seek
+                    rewound = true;
                     part.clear();
                 }
                 if (stamp) latest = stamp;
                 if (!part.empty() && part.back().spoke.rangeMeters != obs.spoke.rangeMeters) part.clear();
                 part.push_back(std::move(obs));
             }
-            publish(std::move(part), false);
+            // Publish cleared target metadata atomically with the first
+            // post-seek spokes, even if no target delta follows the seek.
+            publish(std::move(part), rewound);
         } catch (const std::invalid_argument &) {
             ++s.rejected;
             ++sequence;

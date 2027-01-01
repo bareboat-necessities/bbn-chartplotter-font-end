@@ -102,9 +102,9 @@ std::optional<Update> Subscription::take() {
     if (epoch != box->epoch) {
         epoch = box->epoch;
         cursor = trafficCursor = 0;
-        result.traffic.reset = true;
+        result.discontinuity = true;
     }
-    result.traffic = box->traffic.since(trafficCursor, result.traffic.reset);
+    result.traffic = box->traffic.since(trafficCursor, result.discontinuity);
     if (box->cursor - cursor > box->events.size()) {
         result.missed = box->cursor - cursor - box->events.size();
         cursor += result.missed;

@@ -131,6 +131,8 @@ struct Update {
     std::vector<Event> events;
     std::uint64_t missed{};
     TrafficUpdate traffic;
+    // A seek or recording boundary, distinct from a stalled reader's full snapshot.
+    bool discontinuity{};
 };
 
 struct Mailbox;

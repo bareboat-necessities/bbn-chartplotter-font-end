@@ -57,6 +57,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
+    trafficLayer.contacts.limits = launch.encounters;
     shallowMetres = launch.shallowMetres;
     if (!this->preference.empty()) {
         instrumentFile = this->preference;
@@ -288,6 +289,8 @@ bool Helm::shortcut(SDL_Keycode key) {
 #endif
     else if (key == SDLK_F9)
         open(model.panel == Panel::anchor ? Panel::none : Panel::anchor);
+    else if (key == SDLK_F7)
+        openTraffic();
     else if (key == SDLK_F8)
         open(model.panel == Panel::alarms ? Panel::none : Panel::alarms);
     else if (key == SDLK_HOME)
@@ -389,7 +392,8 @@ bool Helm::handle(const SDL_Event& event) {
     const bool refreshAnchor = false;
 #endif
     const bool editingRadar = scope && scope->sheet == radar::Sheet::source && ui.text_request();
-    if (refreshAnchor || std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
+    if (std::exchange(trafficChanged, false) || refreshAnchor ||
+        std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
         (scope && scope->rebuild && !editingRadar) || resized || before.page != model.page ||
         before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)

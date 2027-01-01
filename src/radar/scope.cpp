@@ -8,7 +8,23 @@
 #include <numbers>
 #include <cstdio>
 namespace helm::radar {
-void Display::draw(uwd::Painter &p, uwd::Rect b, const uwd::Theme &t, int mode) const {
+std::optional<uwd::Point> Display::point(const traffic::Report& r) const {
+    // Provider bearings are true. Bow-relative echoes can outlive the
+    // north reference, but a true bearing cannot be drawn or picked then.
+    if (!north || scope.empty() || !(data.range > 0) || !r.rangeM || *r.rangeM > data.range || !r.bearingDeg)
+        return {};
+    const float radius = std::min(scope.width, scope.height) / 2 - 26;
+    const bool course = data.nav.course && freshNavigation(data.nav.courseMs, utcMillis());
+    const bool head = orientation == Orientation::head;
+    if (head && (!heading || !data.source.slots)) return {};
+    const float up = head ? *heading * 360.f / data.source.slots :
+        orientation == Orientation::course && course ? float(*data.nav.course / uwd::radians_per_degree) : 0;
+    return uwd::polar({scope.x + scope.width / 2, scope.y + scope.height / 2},
+                      radius * float(*r.rangeM / data.range), float(*r.bearingDeg) - up);
+}
+
+void Display::draw(uwd::Painter &p, uwd::Rect b, const uwd::Theme &t, int mode,
+                   const traffic::Contacts* contacts) const {
     using uwd::Point;
     uwd::Painter::Clip clip(p, b);
     p.box(b, 0, uwd::rgb(0x030d17));
@@ -79,20 +95,27 @@ void Display::draw(uwd::Painter &p, uwd::Rect b, const uwd::Theme &t, int mode) 
         p.ring(c, radius * vrm, 1.5, t.amber);
         p.line(c, uwd::polar(c, radius, ebl - rotation), 1.5, t.amber);
     }
-    if (north && data.range > 0)
-        for (auto &[id, target] : data.targets.items()) {
-            if (!target.contains("position")) continue;
-            auto &pos = target.at("position");
-            float dist = pos.value("distance", -1.);
-            if (dist < 0 || dist > data.range || !pos.contains("bearing")) continue;
-            auto q = uwd::polar(c, radius * dist / data.range,
-                                float(pos.at("bearing").get<double>() / uwd::radians_per_degree) -
-                                    (head ? heading.value_or(0) * slot : rotation));
-            auto state = target.value("status", "");
-            auto ink = state == "tracking" ? t.green : state == "lost" ? t.red : t.amber;
-            p.ring(q, 8, 1.5, ink);
-            p.text("R" + id, {q.x, q.y - 16}, 12, ink);
+    if (data.range > 0) {
+        for (const auto& r : tracks) {
+            auto q = point(*r);
+            if (!q) continue;
+            const traffic::Track* track = nullptr;
+            if (contacts) {
+                auto found = contacts->tracks.find(r->id);
+                if (found != contacts->tracks.end()) track = &found->second;
+            }
+            const bool selected = contacts && contacts->selected == r->id;
+            auto state = track ? track->state : r->state;
+            const bool danger = track && track->danger();
+            auto ink = danger || state == traffic::State::lost ? t.red :
+                       state == traffic::State::tracking ? t.green : t.amber;
+            p.ring(*q, selected ? 12 : 8, (selected || danger) ? 3 : 1.5, ink);
+            auto label = "R" + r->id.track;
+            if (danger || state != traffic::State::tracking)
+                label += " " + (track ? track->summary() : std::string(traffic::label(state)));
+            p.text(label, {q->x, q->y - 16}, 12, ink);
         }
+    }
     p.disc(c, 3, t.text);
     p.text(head                                             ? "HEAD UP · R"
            : (orientation == Orientation::course && course) ? "COURSE UP · T"

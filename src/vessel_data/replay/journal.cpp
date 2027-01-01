@@ -31,7 +31,7 @@ Json encode(const Details& d) {
         optionalValue(d.highAccuracy), optionalValue(d.raim), optionalValue(d.turnDegMin),
         optionalValue(d.lengthM), optionalValue(d.beamM), d.speedUs, d.courseUs, d.headingUs,
         d.statusUs, d.turnUs, d.safetyUs, d.seenUs, d.positionSource, d.nameSource, d.safetySource,
-        d.safetyDestination, d.remoteMask, d.remoteSources});
+        d.safetyDestination, d.remoteMask, d.remoteSources, int(d.evidence.state), d.evidence.timeUs});
 }
 Json number(std::optional<double> value) {
     return value ? Json(*value) : Json(nullptr);
@@ -44,7 +44,7 @@ void require(bool ok) {
     if (!ok) throw std::runtime_error("Invalid voyage frame");
 }
 void decode(const Json& a, Details& d) {
-    require(a.is_array() && a.size() == 26);
+    require(a.is_array() && (a.size() == 26 || a.size() == 28));
     auto kind = a.at(0).get<int>();
     require(kind >= 0 && kind <= int(Kind::epirb));
     d.kind = Kind(kind);
@@ -75,6 +75,11 @@ void decode(const Json& a, Details& d) {
     a.at(24).get_to(d.remoteMask);
     require(a.at(25).is_array() && a.at(25).size() <= 16);
     a.at(25).get_to(d.remoteSources);
+    if (a.size() == 28) {
+        const auto state = a.at(26).get<int>();
+        require(state >= 0 && state <= int(Beacon::active) && a.at(27).is_number_unsigned());
+        d.evidence = {Beacon(state), a.at(27).get<uint64_t>()};
+    }
 }
 } // namespace
 Recorder::Recorder(const std::filesystem::path& path, uint64_t limit) : remaining(std::min(maxFile, limit)) {

@@ -9,6 +9,7 @@
 #include <chrono>
 #include <deque>
 #include <mutex>
+#include <map>
 #include <functional>
 #include <span>
 #include <thread>
@@ -58,11 +59,18 @@ struct State {
     std::string connection = "Disconnected", command;
     Json radars = Json::object(), definitions = Json::object(), values = Json::object(), targets = Json::object(),
          alarms = Json::object();
+    struct TargetTime {
+        uint64_t observedUs{};
+        std::optional<int64_t> utcMs;
+        bool operator==(const TargetTime&) const = default;
+    };
+    std::map<std::string, TargetTime> targetTimes;
     RadarSource source;
     Navigation nav;
     bool online{}, demo{}, authorized{}, targetsSupported{};
     std::uint64_t rejected{}, dropped{}, bytes{};
     double range{};
+    bool rewindReplay(std::int64_t latest, std::int64_t stamp);
     bool writable(const std::string &key) const;
     std::string power() const;
 };
@@ -103,7 +111,7 @@ private:
     std::mutex mutex;
     Selection selected;
     unsigned consumers{};
-    std::uint64_t epoch{}, generation{};
+    std::uint64_t epoch{};
     Update pending;
     size_t queued{};
     std::optional<Intent> intent;
