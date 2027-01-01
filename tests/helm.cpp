@@ -692,6 +692,59 @@ void gps(Fixture& f) {
     CHECK(!state.position() && !state.speed() && state.gps->status == gpsd::Status::stale);
     CHECK(state.mark == first);
 }
+void connectionSettings(SDL_Window* window) {
+    constexpr auto path = "test-mode.connections.json";
+    std::filesystem::remove(path);
+    for (auto mode : modeNames) {
+        std::ofstream("test-mode") << mode;
+        Fixture f{window};
+        auto& state = f.app.state();
+        f.resize(800,480);
+        f.click(540,360);
+        CHECK(state.panel == Panel::settings);
+        f.click(400,202);
+        CHECK(state.panel == Panel::connections);
+        auto press = [&](int x, int y) {
+            f.touch(SDL_FINGERDOWN, x/800.f,y/480.f);
+            f.touch(SDL_FINGERUP, x/800.f,y/480.f);
+        };
+        auto capture = [&](std::string shape) {
+            f.app.render();
+            if(std::getenv("BBN_CAPTURE_CONNECTIONS")) {
+                auto name = "connections-"+shape+"-"+mode+".bmp";
+                CHECK(SDL_SaveBMP(SDL_GetWindowSurface(window), name.c_str())==0);
+            }
+        };
+        press(195,316); // add
+        press(550,268); // enable
+        capture("wide");
+        press(550,76); // sources
+        press(600,172); // increase priority
+        press(400,268); // recovery delay
+        capture("sources");
+        press(600,412);
+        CHECK(state.panel == Panel::settings);
+        auto p = vessel::Preferences::load(path);
+        CHECK(p && p->inputs.size()==1 && p->inputs[0].enabled);
+        CHECK(p->inputs[0].input.priority==10 && p->recoveryMs==500);
+        f.click(400,202);
+        press(600,124);
+        press(600,124);
+        press(550,268); // disable
+        f.resize(360,640);
+        capture("portrait");
+        f.resize(800,480);
+        press(600,412);
+        CHECK(!vessel::Preferences::load(path)->inputs[0].enabled);
+        f.click(400,202);
+        press(600,124);
+        press(600,124);
+        press(600,316); // delete
+        press(600,412);
+        CHECK(vessel::Preferences::load(path)->inputs.empty());
+        std::filesystem::remove(path);
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -724,6 +777,7 @@ int main(int argc, char** argv) try {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     cachedStartup(window.get());
 #endif
+    connectionSettings(window.get());
     std::ofstream("test-mode") << "invalid";
     {
         Fixture f{window.get()};

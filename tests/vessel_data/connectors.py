@@ -5,6 +5,7 @@ import operator
 import os
 import socket
 import subprocess
+import tempfile
 import sys
 import json
 
@@ -33,11 +34,16 @@ with contextlib.ExitStack() as stack:
         stack.callback(os.close, master)
         stack.callback(os.close, slave)
         device = os.ttyname(slave)
+        aliases = stack.enter_context(tempfile.TemporaryDirectory())
+        os.symlink(device, os.path.join(aliases, "serial-by-id"))
     args = [sys.argv[1], str(gps.getsockname()[1]), str(destination[1]), device]
     if len(sys.argv) > 2:
         stalled = bind(socket.SOCK_STREAM)
         args.append("http://127.0.0.1:%d/signalk" % stalled.getsockname()[1])
-    app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE))
+    env = os.environ.copy()
+    if device:
+        env["TEST_SERIAL_ALIAS"] = os.path.join(aliases, "serial-by-id")
+    app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE, env=env))
 
     def check():
         if app.stdout.readline().strip() != b"ok":
@@ -76,5 +82,7 @@ with contextlib.ExitStack() as stack:
     if device:
         os.write(master,line("HCHDG,091.5,,,003.0,W"))
         check()
+    with gps.accept()[0] as probe:
+        probe.sendall(line("GPRMC,123522,A,4600.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))
     if app.wait(timeout=3):
         raise RuntimeError("Connector shutdown failed")

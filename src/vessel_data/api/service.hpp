@@ -31,11 +31,20 @@ struct Input {
     int portOrBaud;
     int priority{};
     bool independentMotion{};
+    int depthOffsetCm{};
+};
+enum class ProbeState { idle, testing, received, silent, busy, failed };
+struct ProbeResult {
+    ProbeState state{};
+    bool open{};
+    uint64_t bytes{};
 };
 struct Health {
     signalk_mini::SourceId id{};
     bool connected{};
     uint64_t messages{}, errors{}, lastInputUs{};
+    uint64_t startedUs{};
+    int depthOffsetCm{};
     bool operator==(const Health&) const = default;
 };
 struct Options {
@@ -53,6 +62,16 @@ struct Snapshot {
     signalk_mini::NavigationSnapshot data;
     Clock::time_point captured{};
     std::vector<Health> connections;
+    int depthOffsetCm() const {
+        auto& m = data[Q::DepthTransducerM];
+        for (const auto& c : connections)
+            if (m.valid && c.id == m.source) return c.depthOffsetCm;
+        return 0;
+    }
+    std::optional<double> depth() const {
+        if (auto d = value(Q::DepthTransducerM)) return *d + depthOffsetCm() / 100.;
+        return {};
+    }
     std::optional<double> value(Q q) const {
         if (!data[q].valid) return {};
         return data[q].value;
@@ -92,5 +111,7 @@ class Service {
     void stop();
     std::shared_ptr<const Snapshot> snapshot() const;
     Subscription subscribe() const;
+    bool test(const Input&);
+    ProbeResult probe() const;
 };
 } // namespace helm::vessel

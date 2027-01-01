@@ -9,6 +9,7 @@
 #include "chart/tools.hpp"
 #endif
 #include <fstream>
+#include <utility>
 #include <stdexcept>
 
 namespace helm {
@@ -48,6 +49,13 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
+    if (!this->preference.empty()) {
+        sensorFile = this->preference;
+        sensorFile += ".connections.json";
+        auto saved = vessel::Preferences::load(sensorFile);
+        if (saved) sensors = std::move(*saved);
+        else configError = true;
+    }
     std::string saved;
     if (std::ifstream(this->preference) >> saved) {
         for (int i = 0; i < 3; ++i)
@@ -151,6 +159,11 @@ void Helm::open(Panel panel) {
     if (panel == Panel::mob && !model.mark) {
         refreshGps();
         model.mark = model.position();
+    }
+    if (panel == Panel::connections) {
+        editor = {};
+        editor.draft = sensors;
+        if (configError) editor.message = "Invalid file. Save replaces it.";
     }
     model.panel = panel;
 }
@@ -273,7 +286,7 @@ bool Helm::handle(const SDL_Event& event) {
     }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
-    if ((scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
+    if (std::exchange(editor.changed, false) || (scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
@@ -311,6 +324,8 @@ bool Helm::render() {
             std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
         ui.invalidate();
     }
+    if (model.panel == Panel::connections && (editor.testing || editor.page == ConnectionEditor::Page::preview))
+        ui.invalidate();
     if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
         scope->tick(*engine, static_cast<int>(model.mode));
         if (scope->rebuild) rebuild();
@@ -363,6 +378,8 @@ int Helm::timeout() const {
             std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
         if (wait < 0 || ms < wait) wait = ms;
     };
+    if (model.panel == Panel::connections && (editor.testing || editor.page == ConnectionEditor::Page::preview))
+        limit(radar::Clock::now() + std::chrono::milliseconds(500));
     if (model.page == Page::radar) limit(scope->nextTick);
     if (needsClock()) limit(clockRefresh);
     if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
