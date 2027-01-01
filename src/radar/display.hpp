@@ -53,7 +53,8 @@ struct Display {
     void visibility(Engine &, bool active);
     void tick(Engine &, int mode);
     void consume(Engine &, int mode, Update, RadarTime now);
-    void draw(uwd::Painter &, uwd::Rect, const uwd::Theme &, int mode) const;
+    std::optional<uwd::Point> point(const traffic::Report&) const;
+    void draw(uwd::Painter &, uwd::Rect, const uwd::Theme &, int mode, const traffic::Contacts* = nullptr) const;
     bool simulated() const;
     std::string status() const;
     void clear(Engine &);

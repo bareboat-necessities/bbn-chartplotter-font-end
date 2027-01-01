@@ -60,8 +60,7 @@ bool TrafficLayer::sync(Graphics& graphics) {
         auto bearing = key.radar() ? std::optional<double>{} : r.headingDeg ? r.headingDeg : r.courseDeg;
         auto glyph = lost ? chart::OverlayGlyph::cross :
                      bearing ? chart::OverlayGlyph::arrow : chart::OverlayGlyph::diamond;
-        const bool vector = !lost && t.state == traffic::State::tracking && r.courseDeg &&
-                            r.speedKn && *r.speedKn > 0 && *r.speedKn <= 150 && t.age <= 30;
+        const bool vector = t.vectorAvailable;
         const int style = int(glyph) + (int(t.state) << 2) + (t.danger() << 5) +
                           256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain;
         auto found = symbols.find(key);
@@ -139,7 +138,7 @@ void Helm::monitorTraffic() {
     const traffic::Reports empty;
     auto radarTracks = [&](const radar::Display& channel) -> const traffic::Reports& {
         if (model.replay || hidden || model.page != Page::radar ||
-            !channel.data.online || channel.data.demo || channel.data.source.replay) return empty;
+            !channel.data.online || channel.simulated() || channel.data.source.replay) return empty;
         return channel.tracks;
     };
     contacts.replaceRadar(scope ? radarTracks(*scope) : empty,

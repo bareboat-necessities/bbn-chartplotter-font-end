@@ -3,6 +3,8 @@
 #include "ui/connections/instruments.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "ui/marks.hpp"
+#include "vessel_data/events/mailbox.hpp"
+#include "vessel_data/replay/journal.hpp"
 #include <chart_api/chart/console.hpp>
 #endif
 #include <chart_api/chart/camera.hpp>
@@ -300,6 +302,93 @@ void radarReset(SDL_Window* window, const std::filesystem::path& cache) {
 
 // Run with a Vulkan window under Xvfb. Exercise the boundary between Depot
 // controls in the window and tools drawn in the engine's smaller viewport.
+void trafficCapture(SDL_Window* window, const std::filesystem::path& cache) {
+    std::filesystem::create_directories(cache);
+    Launch launch;
+    launch.storage.cacheDirectory = cache;
+    launch.storage.navigationDatabase = cache / "routes.sqlite";
+    launch.equipment.radar = false;
+    launch.replay = cache / "contacts.jsonl";
+    {
+        // Exercise the regular voyage handoff, including decoded distress
+        // evidence and a local crossing estimate, without opening a receiver.
+        const auto tick = 250000000ull;
+        auto box = std::make_unique<vessel::Mailbox>();
+        auto frame = std::make_shared<vessel::Snapshot>();
+        box->current = frame;
+        frame->status = vessel::Status::valid;
+        frame->data.now_us = tick;
+        auto reading = [&](vessel::Q q, double v, double lon = 0) {
+            frame->data.selected[signalk_mini::index_of(q)] = {v, lon, tick, -1, 1, 11, true};
+        };
+        reading(vessel::Q::Position, 40.66, -74.04);
+        reading(vessel::Q::SpeedOverGroundKn, 8);
+        reading(vessel::Q::CourseTrueDeg, 0);
+        auto add = [&](int mmsi, std::string name, double lat, double lon, vessel::Kind kind, bool stale = false) {
+            auto t = std::make_shared<vessel::Target>();
+            t->mmsi = mmsi;
+            t->name = std::move(name);
+            t->details.kind = kind;
+            t->details.positionSource = 11;
+            t->stale = stale;
+            t->position = vessel::TrackPoint{lat, lon, tick - (stale ? 190000000 : 3000000)};
+            if (kind == vessel::Kind::mob) {
+                t->details.safety = "MOB ACTIVE";
+                t->details.safetyUs = tick;
+                t->details.status = 14;
+            } else {
+                t->details.courseUs = t->details.speedUs = tick;
+                t->courseDeg = 180;
+                t->speedKn = 9;
+                t->headingDeg = 190;
+            }
+            box->traffic.apply({mmsi, t});
+        };
+        add(972001234, "Beacon", 40.655, -74.028, vessel::Kind::mob);
+        add(367123456, "Tern", 40.678, -74.037, vessel::Kind::classA);
+        add(367765432, "Luna", 40.661, -74.041, vessel::Kind::classB);
+        add(367123400, "Orca", 40.668, -74.06, vessel::Kind::classB, true);
+        vessel::Recorder recorder(launch.replay, vessel::maxFile);
+        CHECK(recorder.append(*box, vessel::Time::now()));
+    }
+    for (auto [width, height] : {std::pair{800, 480}, std::pair{360, 640}}) {
+        SDL_SetWindowSize(window, width, height);
+        SDL_PumpEvents();
+        for (const auto* palette : modeNames) {
+            std::ofstream(cache / "mode") << palette;
+            Fixture f{window, {window, cache / "mode", launch}};
+            eventually(f, [&] {
+                f.app.monitor();
+                return f.app.state().position().has_value();
+            });
+            f.key(SDLK_1);
+            f.tap("Traffic");
+            CHECK(f.app.state().panel == Panel::traffic);
+            auto capture = [&](std::string scene) {
+                f.app.monitor();
+                f.app.render();
+                f.app.snapshot(cache / (std::to_string(width) + "-" + palette + "-" + scene + ".png"));
+            };
+            capture("list");
+            f.tap("Contact 1");
+            CHECK(f.find("Locate"));
+            capture("beacon");
+            f.tap("List");
+            f.tap("Contact 3");
+            CHECK(f.find("Locate"));
+            capture("approach");
+            f.tap("Locate");
+            CHECK(f.app.state().panel == Panel::none);
+            capture("chart");
+            f.key(SDLK_F7);
+            f.tap("All sources");
+            f.tap("Danger");
+            CHECK(f.find("Range") && f.find("AIS only"));
+            f.tap("Close");
+        }
+    }
+}
+
 void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
     chart_api::chart::StorageOptions storage;
     storage.cacheDirectory = cache;
@@ -1682,7 +1771,7 @@ void connectionSettings(SDL_Window* window) {
 int main(int argc, char** argv) try {
     unsigned flags = SDL_WINDOW_RESIZABLE;
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (argc == 3 && std::string_view(argv[1]) == "--chart-tools") {
+    if (argc == 3 && (std::string_view(argv[1]) == "--chart-tools" || std::string_view(argv[1]) == "--traffic")) {
         chart_api::chart::initializeRuntime();
         flags |= SDL_WINDOW_VULKAN;
     }
@@ -1698,6 +1787,10 @@ int main(int argc, char** argv) try {
     CHECK(window);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (flags & SDL_WINDOW_VULKAN) {
+        if (std::string_view(argv[1]) == "--traffic") {
+            trafficCapture(window.get(), argv[2]);
+            return 0;
+        }
         storageFailures(window.get(), std::filesystem::path(argv[2]) / "storage");
         radarReset(window.get(), std::filesystem::path(argv[2]) / "radar");
         helmSafety(window.get(), std::filesystem::path(argv[2]) / "typing");

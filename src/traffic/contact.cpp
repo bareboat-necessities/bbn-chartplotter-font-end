@@ -54,8 +54,10 @@ std::string Report::type() const {
     }
 }
 std::string providerSummary(const Report& r) {
-    if (!r.providerCpaM || !r.providerTcpaS) return "Provider CPA unavailable";
-    return std::format("Provider {:.2f} NM · {:.1f} min", *r.providerCpaM / 1852, *r.providerTcpaS / 60);
+    if (!r.providerCpaM && !r.providerTcpaS) return "Provider CPA unavailable";
+    return std::format("Provider CPA {} · {}",
+        r.providerCpaM ? std::format("{:.2f} NM", *r.providerCpaM / 1852) : "—",
+        r.providerTcpaS ? std::format("{:.1f} min", *r.providerTcpaS / 60) : "—");
 }
 
 namespace {
@@ -84,6 +86,7 @@ Observation fromAis(std::shared_ptr<const vessel::Target> t) {
         r->position = GeoPoint{p->longitude, p->latitude};
         r->observedUs = p->timeUs;
     }
+    if (!r->observedUs) r->observedUs = t->details.seenUs;
     r->speedKn = t->speedKn;
     r->courseDeg = t->courseDeg;
     r->headingDeg = t->headingDeg;
@@ -141,17 +144,48 @@ void Contacts::replaceRadar(const Reports& first, const Reports& second) {
 
 void Contacts::evaluate(alarms::Service& alarms, const Motion& boat, uint64_t nowUs) {
     using namespace alarms;
-    for (auto& id : removed) {
+    // Disappearance is not evidence of safe separation. Retain the existing
+    // alarms as unavailable while dropping the plot and track immediately.
+    auto release = [&](const Identity& id) {
         for (auto condition : {Condition::encounter, Condition::proximity, Condition::distress})
             alarms.resolve({condition, id.source()});
+    };
+    if (!removed.empty()) {
+        std::map<std::string, Identity> bySource;
+        for (const auto& id : removed) bySource.emplace(id.source(), id);
+        for (const auto& entry : alarms.list()) {
+            auto e = entry.event;
+            if (e.key.condition != Condition::encounter && e.key.condition != Condition::proximity &&
+                e.key.condition != Condition::distress) continue;
+            if (auto it = bySource.find(e.key.source); it != bySource.end()) {
+                const auto& id = it->second;
+                e.status = Status::unavailable;
+                e.message = id.label() + " · expired";
+                alarms.report(std::move(e));
+                expiredWarnings[id] = nowUs;
+            }
+        }
+        removed.clear();
     }
-    removed.clear();
+    for (auto it = expiredWarnings.begin(); it != expiredWarnings.end();) {
+        auto current = it++;
+        if (nowUs < current->second || nowUs - current->second > 600000000 ||
+            tracks.contains(current->first) || expiredWarnings.size() > 5120) {
+            release(current->first);
+            expiredWarnings.erase(current);
+        }
+    }
     for (auto& [id, t] : tracks) {
         const auto& r = *t.report;
         t.age = age(nowUs, r.observedUs);
-        t.state = id.radar() && t.age > 30 && r.state == State::tracking ? State::lost : r.state;
+        t.state = r.state;
+        if (id.radar() && t.age > 180) t.state = State::expired;
+        else if (id.radar() && t.age > 30) t.state = State::lost;
         const bool eligible = t.state == State::tracking;
         Motion motion{r.position, r.speedKn, r.courseDeg, t.age, age(nowUs, r.speedUs), age(nowUs, r.courseUs)};
+        t.vectorAvailable = eligible && t.age <= 30 && motion.speedAge <= 30 && motion.courseAge <= 30 &&
+                            r.speedKn && *r.speedKn > 0 && *r.speedKn <= 150 && r.courseDeg &&
+                            *r.courseDeg >= 0 && *r.courseDeg < 360;
         const bool previouslyDangerous = t.danger();
         t.estimate = eligible ? calculate(boat, motion) : Encounter{};
         if (r.beacon != Beacon::none) {
@@ -160,6 +194,8 @@ void Contacts::evaluate(alarms::Service& alarms, const Motion& boat, uint64_t no
             motion.knots.reset();
             t.estimate = calculate(boat, motion);
             t.risk = {};
+            alarms.resolve({Condition::encounter, id.source()});
+            alarms.resolve({Condition::proximity, id.source()});
             alarms.report({{Condition::distress, id.source()},
                            r.beacon == Beacon::active ? Severity::emergency :
                            r.beacon == Beacon::test ? Severity::notice : Severity::warning,
@@ -190,8 +226,9 @@ std::vector<const Track*> Contacts::list(Filter filter, Order order) const {
     std::stable_sort(result.begin(), result.end(), [order](auto a, auto b) {
         if (order == Order::danger && a->danger() != b->danger()) return a->danger() > b->danger();
         auto value = [&](const Track* t) {
-            return (order == Order::tcpa ? t->estimate.approach.seconds : t->estimate.range)
-                .value_or(std::numeric_limits<double>::infinity());
+            auto v = order == Order::tcpa ? t->estimate.approach.seconds : t->estimate.range;
+            if (!v && order != Order::tcpa) v = t->report->rangeM;
+            return v.value_or(std::numeric_limits<double>::infinity());
         };
         return value(a) < value(b);
     });

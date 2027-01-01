@@ -52,6 +52,7 @@ struct Track {
     Encounter estimate;
     Risk risk;
     double age{};
+    bool vectorAvailable{};
     State state{};
     int danger() const;
     std::string summary() const;
@@ -71,5 +72,6 @@ class Contacts {
 
   private:
     std::vector<Identity> removed;
+    std::map<Identity, uint64_t> expiredWarnings;
 };
 }

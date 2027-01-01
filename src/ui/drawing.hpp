@@ -23,6 +23,7 @@ class Illustration : public uwd::Widget {
 
 class HelmButton final : public uwd::Control {
   public:
+    using uwd::Control::pressed;
     HelmButton(std::string label, Artwork draw, std::function<void()> action)
         : label(std::move(label)), artwork(std::move(draw)) {
         on_tap = std::move(action);
