@@ -66,11 +66,13 @@ service.stop();
 
 ## Test without a display
 
-Install CMake 3.25+, a C++20 compiler, libcurl development files (7.86+),
+Install CMake 3.25+, Git, a C++20 compiler, libcurl development files (7.86+),
 Python 3 for loopback tests and optionally Avahi development files on Linux.
 Windows uses DNS-SD. For offline configuration provide local copies with
 `-DFETCHCONTENT_SOURCE_DIR_SIGNALK_MINI=/path/to/signalk-mini` and
-`-DFETCHCONTENT_SOURCE_DIR_ARDUINOJSON=/path/to/ArduinoJson`.
+`-DFETCHCONTENT_SOURCE_DIR_ARDUINOJSON=/path/to/ArduinoJson`. Use the
+revisions above. The build applies the receiver preference patch to a
+private build copy and leaves the supplied sources untouched.
 
 ```sh
 cmake -S src/vessel_data -B build-vessel -DCMAKE_BUILD_TYPE=Release

@@ -12,13 +12,26 @@ FetchContent_Declare(ArduinoJson
     URL https://codeload.github.com/bblanchon/ArduinoJson/tar.gz/refs/tags/v7.4.3
     URL_HASH SHA256=a2a8a277fc3cd0404499199bf1468682ea3688f354be0eaf6af8648366911257)
 # Keep the ranking hook in Mini's selector so recovery, pairing, history and
-# event delivery all see the same receiver. Apply only to the pinned archive.
+# event delivery all see the same receiver.
 find_package(Git REQUIRED)
+set(mini_patch "${GIT_EXECUTABLE}" apply --ignore-space-change
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/mini-preferred-sources.patch")
+# An offline source override bypasses FetchContent's patch step. Patch a
+# build-local copy, leaving the supplied checkout and its build trees alone.
+if(FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI)
+    set(mini_input "${FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI}")
+    set(FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI "${CMAKE_CURRENT_BINARY_DIR}/mini-offline")
+    set(nav_header src/signalk_mini/navigation.hpp)
+    file(COPY "${mini_input}/CMakeLists.txt" "${mini_input}/LICENSE" "${mini_input}/cmake"
+        "${mini_input}/modules" "${mini_input}/src" DESTINATION "${FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI}")
+    configure_file("${mini_input}/${nav_header}" "${FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI}/${nav_header}" COPYONLY)
+    execute_process(COMMAND ${mini_patch} WORKING_DIRECTORY "${FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
 FetchContent_Declare(signalk_mini
     URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/dbdab465e88c9094b9f3d49b21137e18319c02e7
     URL_HASH SHA256=ca16c0fc5594fda60c2faf97cfd943300c3f87dba750da76611840dfa9fbebe6
-    PATCH_COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/mini-preferred-sources.patch")
+    PATCH_COMMAND ${mini_patch})
 set(SIGNALK_MINI_JSON ON)
 if(CURL_VERSION_STRING VERSION_GREATER_EQUAL "8.14" OR CURL_VERSION VERSION_GREATER_EQUAL "8.14")
     set(SIGNALK_MINI_CLIENT ON)

@@ -262,7 +262,10 @@ void liveInstruments(SDL_Window* window, int port) {
         } while (vessel::Clock::now() < until);
         CHECK(false);
     };
-    wait([&] { return state.position() && state.depth() && state.wind(Q::ApparentWindKn); });
+    wait([&] {
+        return state.position() && state.depth() && state.wind(Q::ApparentWindKn) &&
+               state.readings->value(Q::HeadingMagneticDeg);
+    });
     CHECK(state.position()->latitude == 48 && state.speed() == 8.5);
     CHECK(state.gps->fix.headingMagnetic == 91.5 && state.gps->fix.headingTrue);
     CHECK(state.readings->heading().derived && state.gps->fix.magneticVariation);
@@ -405,7 +408,11 @@ void boatData(SDL_Window* window, int first, int second) {
     f.tap("Automatic");
     f.tap("Review preference");
     f.tap("Save & reconnect");
-    wait([&] { return state.position() && state.position()->latitude == 48 && state.depth() == 4.2; });
+    wait([&] {
+        auto backup = state.readings ? state.readings->health(12) : nullptr;
+        return backup && backup->messages && state.position() && state.position()->latitude == 48 &&
+               state.depth() == 4.2;
+    });
     CHECK(!Preferences::load(path)->preferred[Device::gnss]);
 }
 
