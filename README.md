@@ -100,7 +100,9 @@ Choose **Settings → Boat data → Add device**. Choose a cable or boat network
 for NMEA 0183, AIS only, SeaTalk 1 or UBX. Choose GPS service for GPSD
 discovery and pinning, or Signal K server to enter a discovery URL.
 **Save for later** keeps the input disabled. **Save & connect** opens a review
-before applying. Use **Devices → Menu → Advanced** for receiver settings. See the [connection guide](docs/vessel-data.md#touch-setup)
+before applying. Tap a reading to compare eligible sources or set a local depth reference.
+A preference affects all readings from the receiver. **Devices → Menu → Advanced**
+controls numeric priority, independent motion and the shared recovery delay. See the [connection guide](docs/vessel-data.md#touch-setup)
 for examples, receiver tests and status indicators.
 
 ### GPSD

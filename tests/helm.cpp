@@ -292,6 +292,74 @@ void liveInstruments(SDL_Window* window, int port) {
     CHECK(!state.depth() && !state.speed() && !state.wind(Q::ApparentWindKn));
 }
 
+void boatData(SDL_Window* window,int first,int second) {
+    using namespace std::chrono_literals;
+    using namespace helm::vessel;
+    constexpr auto path = "test-mode.connections.json";
+    Preferences p;
+    p.gpsd = "off";
+    p.inputs = {{{11, Protocol::nmea0183, Transport::tcp, "127.0.0.1", first, 50}, true, "Helm GPS"},
+                {{12, Protocol::nmea0183, Transport::tcp, "127.0.0.1", second, 20}, true, "Cabin GPS"}};
+    CHECK(p.save(path));
+    Fixture f{window};
+    f.resize(800, 480);
+    f.app.startGps("off");
+    const auto& state = f.app.state();
+    auto wait = [&](auto predicate) {
+        auto until = Clock::now() + 5s;
+        do {
+            f.app.render();
+            if (predicate()) return;
+            SDL_Delay(20);
+        } while (Clock::now() < until);
+        CHECK(false);
+    };
+    auto capture = [&](const char* name) {
+        f.app.render();
+        if (auto directory = std::getenv("TEST_CAPTURE_DIR")) {
+            auto file = std::filesystem::path(directory) / name;
+            CHECK(SDL_SaveBMP(SDL_GetWindowSurface(window), file.string().c_str()) == 0);
+        }
+    };
+    wait([&] { return state.position() && state.position()->latitude == 48 && state.depth() == 5.; });
+    f.click(540, 360);
+    f.tap("Boat data");
+    capture("connections-live-Day.bmp");
+    auto row = f.find("GPS position");
+    CHECK(row);
+    f.touch(SDL_FINGERDOWN, .5f, .31f);
+    SDL_Delay(200);
+    f.app.render();
+    CHECK(f.find("GPS position") == row);
+    f.touch(SDL_FINGERUP, .5f, .31f);
+    wait([&] { return state.readings->eligible(12, Q::Position); });
+    f.tap("Cabin GPS");
+    capture("connections-prefer-Day.bmp");
+    CHECK(state.position()->latitude == 48);
+    f.tap("Review preference");
+    f.tap("Cancel");
+    CHECK(Preferences::load(path)->inputs[1].input.priority == 20);
+    f.tap("Cancel");
+    f.tap("Depth");
+    f.tap("Depth reference");
+    f.tap("Below keel");
+    auto field = f.find("Sensor above keel (m)");
+    CHECK(field);
+    auto b = field->bounds();
+    f.click(int(b.right() - 30), int(b.y + 20));
+    SDL_Event text{};
+    text.type = SDL_TEXTINPUT;
+    SDL_strlcpy(text.text.text, "0.8", sizeof text.text.text);
+    CHECK(f.app.handle(text));
+    f.key(SDLK_ESCAPE);
+    capture("connections-depth-Day.bmp");
+    CHECK(state.depth() == 5.);
+    f.tap("Review correction");
+    f.tap("Save & reconnect");
+    auto saved = Preferences::load(path);
+    CHECK(saved && saved->inputs[0].input.depthOffsetCm == -80 && saved->inputs[1].input.depthOffsetCm == 0);
+}
+
 void voyage(SDL_Window* window) {
     using namespace std::literals;
     auto file = "test-voyage.jsonl";
@@ -856,23 +924,24 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Save for later");
         f.tap("Cancel");
         CHECK(!std::filesystem::exists(path));
-        auto field=f.find("Device name");
+        auto field = f.find("Device name");
         CHECK(field);
-        auto box=field->bounds();
-        f.click(int(box.right()-50),int(box.y+box.height/2));
+        auto box = field->bounds();
+        f.click(int(box.right() - 50), int(box.y + box.height / 2));
         CHECK(f.app.controls().text_request());
         SDL_Event text{};
-        text.type=SDL_TEXTINPUT;
-        SDL_strlcpy(text.text.text,"Cabin AIS",sizeof text.text.text);
+        text.type = SDL_TEXTINPUT;
+        SDL_strlcpy(text.text.text, "Cabin AIS", sizeof text.text.text);
         CHECK(f.app.handle(text));
         f.key(SDLK_ESCAPE);
         capture("network");
         f.tap("Save for later");
         f.tap("Save");
-        auto p=vessel::Preferences::load(path);
-        CHECK(p && p->inputs.size()==1 && !p->inputs[0].enabled);
-        CHECK(p->inputs[0].name=="Cabin AIS" && p->inputs[0].input.id==11);
-        CHECK(p->inputs[0].input.transport==vessel::Transport::udp && p->inputs[0].input.protocol==vessel::Protocol::ais);
+        auto p = vessel::Preferences::load(path);
+        CHECK(p && p->inputs.size() == 1 && !p->inputs[0].enabled);
+        CHECK(p->inputs[0].name == "Cabin AIS" && p->inputs[0].input.id == 11);
+        CHECK(p->inputs[0].input.transport == vessel::Transport::udp &&
+              p->inputs[0].input.protocol == vessel::Protocol::ais);
         f.tap("Cabin AIS");
         f.tap("Menu");
         f.tap("Enable");
@@ -880,12 +949,12 @@ void connectionSettings(SDL_Window* window) {
         CHECK(vessel::Preferences::load(path)->inputs[0].enabled);
         f.tap("Menu");
         f.tap("Advanced");
-        f.click(765,134);
-        f.click(765,293);
+        f.click(765, 134);
+        f.click(765, 238);
         f.tap("Review changes");
         f.tap("Save");
-        p=vessel::Preferences::load(path);
-        CHECK(p && p->inputs[0].input.priority==10 && p->recoveryMs==500);
+        p = vessel::Preferences::load(path);
+        CHECK(p && p->inputs[0].input.priority == 10 && p->recoveryMs == 500);
         f.tap("Menu");
         f.tap("Disable");
         f.tap("Save");
@@ -893,32 +962,35 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Menu");
         f.tap("Remove");
         f.tap("Cancel");
-        CHECK(vessel::Preferences::load(path)->inputs.size()==1);
+        CHECK(vessel::Preferences::load(path)->inputs.size() == 1);
         f.tap("Remove");
         f.tap("Confirm removal");
         CHECK(vessel::Preferences::load(path)->inputs.empty());
         f.tap("Back");
         f.tap("Back");
-        CHECK(state.panel==Panel::settings);
+        CHECK(state.panel == Panel::settings);
         f.key(SDLK_ESCAPE);
         f.key(SDLK_HOME);
         vessel::Preferences full;
-        for (uint8_t id=11;id<27;++id)
-            full.inputs.push_back({{id,vessel::Protocol::ais,vessel::Transport::udp,"0.0.0.0",10100+id},false,std::string(80,'A')});
+        for (uint8_t id = 11; id < 27; ++id)
+            full.inputs.push_back({{id, vessel::Protocol::ais, vessel::Transport::udp, "0.0.0.0", 10100 + id},
+                                   false,
+                                   std::string(80, 'A')});
         CHECK(full.save(path));
         Fixture many{window};
-        many.click(540,360);
+        many.click(540, 360);
         many.tap("Boat data");
-        many.resize(360,640);
+        many.resize(360, 640);
         many.tap("Devices");
-        for(int j=0;j<19;++j) many.key(SDLK_TAB);
+        for (int j = 0; j < 19; ++j)
+            many.key(SDLK_TAB);
         many.app.render();
-        auto focused=many.app.controls().focused();
-        CHECK(focused && focused->bounds().bottom()<=640);
+        auto focused = many.app.controls().focused();
+        CHECK(focused && focused->bounds().bottom() <= 640);
         many.key(SDLK_ESCAPE);
         many.tap("Home");
-        CHECK(many.app.state().panel==Panel::none);
-        many.resize(800,480);
+        CHECK(many.app.state().panel == Panel::none);
+        many.resize(800, 480);
         std::filesystem::remove(path);
     }
 }
@@ -947,6 +1019,22 @@ int main(int argc, char** argv) try {
         return 0;
     }
 #endif
+    if (argc == 2 && std::string_view(argv[1]) == "--boat-data-locale") {
+        Fixture f{window.get(), {window.get(), "locale-mode"}};
+        f.click(540, 360);
+        f.tap("Bootsdaten");
+        f.resize(360, 640);
+        CHECK(f.find("Geschwindigkeit über Grund"));
+        f.tap("Geräte");
+        f.tap("Back");
+        f.tap("MOB");
+        CHECK(f.app.state().panel == Panel::mob);
+        return 0;
+    }
+    if (argc == 4 && std::string_view(argv[1]) == "--boat-data") {
+        boatData(window.get(), std::stoi(argv[2]), std::stoi(argv[3]));
+        return 0;
+    }
     if (argc == 3 && std::string_view(argv[1]) == "--sensors") {
         liveInstruments(window.get(), std::stoi(argv[2]));
         return 0;

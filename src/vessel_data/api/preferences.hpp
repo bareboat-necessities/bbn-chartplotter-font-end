@@ -23,6 +23,9 @@ struct Preferences {
     static std::optional<Preferences> load(const std::filesystem::path&);
     bool save(const std::filesystem::path&) const;
     bool valid() const;
+    // Promote one whole receiver, leaving every other priority unchanged.
+    bool prefer(unsigned id, Q, const Snapshot&);
+    bool calibrate(signalk_mini::ReceiverId, int cm, const Snapshot&);
     Options options(std::string endpoint, std::string pin) const;
 };
 } // namespace helm::vessel

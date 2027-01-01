@@ -162,13 +162,30 @@ input. **Save & connect** enables it. Review interruptions before applying.
 Cancel discards the draft. Use **Devices → Menu** to disable or remove
 a receiver. Confirm removal by name. Existing profiles need no migration.
 
-Use **Devices → Menu → Advanced** to set priority, recovery delay and independent motion.
-A larger priority wins. Set the transducer correction per receiver in
-10 cm steps. Negative values refer to the keel, positive values to the
-water surface. Zero selects raw depth. The preview always shows raw
-metres. The snapshot exposes both raw and corrected readings. Corrections
-apply only to the selected transducer and never stack with an offset on
-the wire. IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
+Tap a valid reading for **Preferred source**. **In use now** follows the
+actual measurement. A radio mark indicates your proposed choice. The
+service tests whether that receiver could supply the reading by running
+Mini selection on a private copy with a higher priority and no recovery
+delay. A receiver sending bytes without a valid fix cannot take over GPS.
+**Review preference** raises only the chosen receiver, up to 1000. If
+another receiver already has priority 1000, adjust priorities in
+**Advanced**. The preference applies to every reading the receiver supplies.
+Loss allows immediate fallback. A recovered receiver waits for the shared
+recovery delay. **Devices → Menu → Advanced** also lets a local input
+supply speed and course independently of the selected fix.
+
+For live, raw depth from a local receiver, open **Depth reference**.
+**Transducer** clears the correction. **Below keel** subtracts the distance
+from the transducer to the keel. **Below surface** adds the distance from
+the transducer to the surface. Enter metres with up to two decimal places.
+A raw 5.0 m with the sensor 0.8 m above the keel gives 4.2 m. The helm
+uses the raw measurement once, even if a corrected value is also on the
+wire. The preview pauses on expiry or a different receiver. New offsets
+are saved in centimetres with the UDP sender identity when applicable.
+A different sender will need a separate input for its own correction.
+Older profiles retain their receiver-wide correction until edited.
+
+IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
 take precedence over the saved endpoint and device. The version 1 JSON file
 is stored beside the display preferences as `mode.connections.json`. The
 helm checks addresses, IDs, ports, baud rates and file size, and renames a
@@ -178,7 +195,9 @@ explicit activation even if a URL was previously stored.
 
 Native SDL captures from the touch regression:
 
-![Boat data at 800×480 in Day mode](connections/boat-data.png)
+![Boat data with local instrument fixtures](connections/boat-live.png)
+![GPS selection](connections/boat-prefer.png)
+![Depth reference](connections/boat-depth.png)
 ![Connection choices](connections/add-Day.png)
 ![Serial setup](connections/serial-Dusk.png)
 ![Network setup](connections/network-Night.png)

@@ -91,6 +91,7 @@ void ConnectionEditor::begin(size_t i) {
 void Helm::connectionBack() {
     auto& e = editor;
     if (e.testing) vesselData.cancelTest();
+    e.calibrating = e.preferring = false;
     if (!e.back())
         open(Panel::settings);
     else if (e.page <= Tab::details) {
@@ -101,6 +102,15 @@ void Helm::connectionBack() {
 
 void Helm::reviewConnections() {
     auto& e = editor;
+    if (e.index >= 2 && e.index < sensors.inputs.size() + 2 && !e.removing) {
+        auto& previous = sensors.inputs[e.index - 2].input;
+        auto& next = e.pending.inputs[e.index - 2].input;
+        if (previous.address != next.address || previous.transport != next.transport ||
+            previous.protocol != next.protocol || previous.portOrBaud != next.portOrBaud) {
+            next.depthOffsetCm = 0;
+            next.depthPeer.reset();
+        }
+    }
     if (!e.pending.valid()) {
         e.message = "Check address, device name and port";
         ui.invalidate();
@@ -120,6 +130,22 @@ void Helm::reviewConnections() {
 
 void Helm::saveConnections() {
     auto& e = editor;
+    if (e.preferring || e.calibrating) {
+        refreshGps();
+        auto s = model.readings;
+        const auto key = vessel::Q::DepthTransducerM;
+        const bool valid =
+            s && (e.preferring ? s->eligible(id(sensors, e.index), e.quantity)
+                               : s->data[key].valid && s->data[key].receiver() == e.transducer &&
+                                     std::chrono::microseconds(s->data[key].age_us(s->data.now_us)) +
+                                             (Clock::now() - s->captured) <=
+                                         lifetime);
+        if (!valid) {
+            e.message = "Reading changed · review again";
+            ui.invalidate();
+            return;
+        }
+    }
     if (!e.pending.save(sensorFile)) {
         e.message = "Save failed · previous settings kept";
         ui.invalidate();
@@ -142,6 +168,7 @@ void Helm::saveConnections() {
 void Helm::addConnections() {
     auto& e = editor;
     if (e.page <= Tab::details) return addOverview();
+    if (e.page == Tab::sources || e.page == Tab::depth) return addSources();
     auto& d = e.draft;
     auto i = e.index;
     const auto frame = area.body;
@@ -262,6 +289,14 @@ void Helm::addConnections() {
     } else if (e.page == Tab::confirm) {
         title = e.removing ? "Remove device?" : "Review changes";
         note(form, name(e.removing ? sensors : e.pending, i), endpoint(e.removing ? sensors : e.pending, i));
+        if (e.preferring)
+            note(form, "Receiver-wide priority", "Speed, course and other readings may change.");
+        if (e.calibrating)
+            note(form, "Depth correction",
+                 number(e.pending.inputs[i - 2].input.depthOffsetCm / 100., "%.2f m"));
+        if (!e.removing && i >= 2 && i < sensors.inputs.size() + 2 && !e.calibrating &&
+            sensors.inputs[i - 2].input.depthOffsetCm != e.pending.inputs[i - 2].input.depthOffsetCm)
+            note(form, "Changing the input resets depth correction");
         if (configError) note(form, "Invalid profile", "Saving replaces the existing file.");
         if (!i && (!gpsEndpoint.empty() || !gpsDevice.empty()))
             note(form, "GPSD environment override", "Saved values may not take effect.");
@@ -307,11 +342,6 @@ void Helm::addConnections() {
             auto& motion =
                 form.add_field<Switch>("Motion", "Independent speed and course", c.independentMotion);
             motion.on_change = [&c](bool on) { c.independentMotion = on; };
-            auto& depth = form.add_field<NumberInput>(
-                "Depth offset",
-                NumberInput::Options{
-                    .value = double(c.depthOffsetCm), .low = -1000, .high = 1000, .step = 10, .unit = "cm"});
-            depth.on_change = [&c](double v) { c.depthOffsetCm = int(v); };
         }
         auto& delay = form.add_field<NumberInput>(
             "Shared recovery",
@@ -332,8 +362,8 @@ void Helm::addConnections() {
                                                                        : "Boat network";
         auto field = [&](std::string label, std::string& value, int max = 128,
                          bool numeric = false) -> TextInput& {
-            auto& input =
-                form.add_field<TextInput>(label, value, numeric ? InputKind::number : InputKind::text);
+            auto& input = form.add_field<TextInput>(boat::label(label, ui.language()), value,
+                                                    numeric ? InputKind::number : InputKind::text);
             input.set_max_length(max);
             input.on_change = [this, &e, &value](std::string_view text) {
                 value = text;
@@ -414,6 +444,8 @@ void Helm::addConnections() {
         }
         auto& text = field("Device name", entry ? entry->name : i ? d.remoteName : d.gpsName);
         text.set_placeholder(name(d, i));
+        form.set_validator(
+            text, [&text]() -> Label { return text.text().size() <= 128 ? "" : "Use a shorter name"; });
         auto prepare = [&form, &d, &e, c, i] {
             if (!form.validate()) return false;
             if (c) c->portOrBaud = integer(e.port);
@@ -459,7 +491,7 @@ void Helm::addConnections() {
                 Style::primary);
     }
     ui.add<Illustration>([&e, title](Painter& p, Rect b, const Theme& t) {
-          line(p, b, t, title, e.message, !e.message.empty());
+          line(p, b, t, label(title, p.language()), e.message, !e.message.empty());
       }).set_bounds({108, frame.y, frame.width - 110, 60});
     form.scroll_to(e.offset);
     ui.add<Keyboard>();

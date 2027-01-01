@@ -18,7 +18,9 @@ struct ConnectionEditor {
         protocol,
         menu,
         confirm,
-        advanced
+        advanced,
+        sources,
+        depth
     };
     Page page{};
     struct Location {
@@ -36,6 +38,11 @@ struct ConnectionEditor {
     bool changed{}, testing{}, removing{}, activating{}, reconnect{};
     std::string message, port, host, gpsPort;
     bool automatic{};
+    std::string readingLabel, distance;
+    std::optional<size_t> proposal;
+    signalk_mini::ReceiverId transducer;
+    int reference{};
+    bool calibrating{}, preferring{};
     vessel::Q quantity{vessel::Q::Count};
     vessel::Clock::time_point now{};
     void visit(Page next, int row = -1) {

@@ -87,7 +87,7 @@ std::string advice(std::string_view status, bool ais) {
     if (status == "Multiple GPS sources") return "Choose a GPSD host or pin its device.";
     if (status == "No GPS fix") return "Check the antenna and view of the sky.";
     if (status.starts_with("Bytes")) return "Check data format, filtering and baud.";
-    if (status == "Receiving") return "Only valid readings can be selected.";
+    if (status == "Receiving" || status == "Streaming") return "Only valid readings can be selected.";
     if (ais && status.starts_with("Open")) return "AIS may be quiet. Check sender and port.";
     return "Check power and the cable or network.";
 }
@@ -194,6 +194,7 @@ void Helm::addOverview() {
         tool(wide ? "+ Add device" : "+ Add", wide ? 168 : 86, add, Style::primary);
     if (home && !model.replay) tool("Devices", wide ? 144 : 94, [&e] { e.visit(Tab::devices); });
     std::string title = home ? "Boat data" : devices ? "Devices" : stats ? "Details" : name(sensors, e.index);
+    if (home || devices) title = label(title, ui.language());
     ui.add<HelmButton>(
           "Back",
           [title](Painter& p, Rect b, const Theme& t) {
@@ -227,7 +228,7 @@ void Helm::addOverview() {
             for (auto item : instruments) {
                 if (!item.installed(model.equipment)) continue;
                 auto& row = list.add<HelmButton>(
-                    item.label,
+                    label(item.label, ui.language()),
                     [get, item, wide](Painter& p, Rect b, const Theme& t) {
                         auto r = get(item);
                         auto y = middle(b).y;
@@ -237,15 +238,15 @@ void Helm::addOverview() {
                         float x = b.x + (wide ? 62 : 40);
                         float valueX = b.x + b.width * (wide ? .65f : .91f);
                         p.icon(item.icon, {b.x + (wide ? 17 : 7.f), y - 14, 28, 28}, ink);
-                        p.text(r.label, {x, y - 11}, wide ? 19 : 16, t.text, Align::left, true,
-                               b.width * .61f - (x - b.x));
+                        p.text(label(r.label, p.language()), {x, y - 11}, wide ? 19 : 16, t.text, Align::left,
+                               true, b.width * .61f - (x - b.x));
                         p.text(r.source, {x, y + 12}, 15, t.muted, Align::left, false,
                                b.width * .61f - (x - b.x));
-                        p.text(r.value, {valueX, y - (wide ? 0 : 11.f)}, wide ? 24 : 17,
+                        p.text(label(r.value, p.language()), {valueX, y - (wide ? 0 : 11.f)}, wide ? 24 : 17,
                                r.available ? t.text : ink, wide ? Align::center : Align::right, true,
                                b.width * .26f);
-                        p.text(r.age, {b.right() - 31, y + (wide ? 0 : 12.f)}, wide ? 16 : 14,
-                               r.available ? t.muted : ink, Align::right, false,
+                        p.text(label(r.age, p.language()), {b.right() - 31, y + (wide ? 0 : 12.f)},
+                               wide ? 16 : 14, r.available ? t.muted : ink, Align::right, false,
                                b.width * (wide ? .20f : .31f));
                         p.line({b.right() - 20, y - 6}, {b.right() - 14, y}, 2, t.muted);
                         p.line({b.right() - 20, y + 6}, {b.right() - 14, y}, 2, t.muted);
@@ -259,7 +260,11 @@ void Helm::addOverview() {
                         e.quantity = item.key;
                         if (r.receiver) {
                             e.index = *r.receiver;
-                            e.visit(Tab::check, int(item.key));
+                            e.readingLabel = r.label;
+                            e.proposal.reset();
+                            e.preferring = e.calibrating = e.removing = false;
+                            e.visit(r.available && item.key != Q::Count ? Tab::sources : Tab::check,
+                                    int(item.key));
                         } else if (r.available)
                             e.visit(Tab::devices, int(item.key));
                         else
@@ -313,9 +318,21 @@ void Helm::addOverview() {
     }
     info(detail, [this, i, ais, &e](Painter& p, Rect b, const Theme& t) {
         auto status = condition(sensors, i, model.readings.get(), e.now);
-        line(p, b, t, status, advice(status, ais), status != "Receiving");
+        if (e.quantity == Q::Count && ais && status == "Receiving" && !traffic.records.size()) {
+            line(p, b, t, "No targets", "Valid AIS messages are arriving.");
+            return;
+        }
+        line(p, b, t, status, advice(status, ais), status != "Receiving" && status != "Streaming");
     });
     note(detail, name(sensors, i), endpoint(sensors, i));
+    if (!i)
+        info(detail, [this](Painter& p, Rect b, const Theme& t) {
+            auto s = model.readings;
+            if (s && liveSession && !s->endpoint.empty())
+                line(p, b, t, "GPSD · " + deviceName(s->endpoint), deviceName(s->device));
+            else
+                line(p, b, t, "GPSD", sensors.device.empty() ? "No device pin" : deviceName(sensors.device));
+        });
     if (!i && (!gpsEndpoint.empty() || !gpsDevice.empty()))
         note(detail, "GPSD environment override", "Check BBN_GPSD and BBN_GPSD_DEVICE.");
     if (stats) {

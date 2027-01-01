@@ -19,6 +19,8 @@ class Probe {
   public:
     explicit Probe(Mailbox& b) : box(b) {}
     ~Probe() { close(); }
+    // Called by the owner while holding the mailbox lock.
+    bool pending() const { return sequence!=box.probeSequence || box.probe.state==ProbeState::testing; }
     void poll(const Options&);
 };
 } // namespace helm::vessel

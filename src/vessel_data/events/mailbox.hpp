@@ -1,6 +1,7 @@
 #pragma once
 #include "vessel_data/core/model.hpp"
 #include <mutex>
+#include <atomic>
 #include <condition_variable>
 #include "vessel_data/api/history.hpp"
 
@@ -23,6 +24,7 @@ struct Mailbox {
     std::optional<Input> request;
     ProbeResult probe;
     bool pending{};
+    std::atomic<bool> inspect{};
     bool commit(Snapshot, Time);
     void event(const Event&);
     bool publish(Model&, Time);
