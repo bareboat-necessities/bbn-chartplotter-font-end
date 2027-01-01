@@ -166,6 +166,7 @@ void Helm::select(Mode mode) {
 void Helm::show(Page page) {
     if (page == Page::radar && !scope) return;
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (std::exchange(choosingAnchor, false)) anchorChanged = true;
     if (tools && page != Page::chart && model.page == Page::chart) {
         tools->planner.cancel();
         tools->ruler.cancel();
@@ -186,6 +187,12 @@ void Helm::show(Page page) {
 
 void Helm::open(Panel panel) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::guidance && tools) tools->guidanceError.clear();
+    if (panel == Panel::anchor) {
+        if (watch.guard()) model.radius = watch.guard()->radius;
+        if (!choosingAnchor) anchorSelection.reset();
+    }
+    if (std::exchange(choosingAnchor, false)) anchorChanged = true;
     if (panel == Panel::mob && tools) {
         requestMob();
         return;
@@ -273,7 +280,16 @@ bool Helm::shortcut(SDL_Keycode key) {
             show(Page::home);
         else
             return false;
-    } else if (key == SDLK_F7)
+    }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    else if (key == SDLK_F10 && tools && tools->guidanceButton && !choosingAnchor &&
+             !area.chart.empty() && model.page != Page::radar &&
+             (model.panel == Panel::none || model.panel == Panel::guidance))
+        open(model.panel == Panel::guidance ? Panel::none : Panel::guidance);
+#endif
+    else if (key == SDLK_F9)
+        open(model.panel == Panel::anchor ? Panel::none : Panel::anchor);
+    else if (key == SDLK_F7)
         openTraffic();
     else if (key == SDLK_F8)
         open(model.panel == Panel::alarms ? Panel::none : Panel::alarms);
@@ -370,8 +386,14 @@ bool Helm::handle(const SDL_Event& event) {
     }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    const bool refreshAnchor = std::exchange(anchorChanged, false);
+#else
+    const bool refreshAnchor = false;
+#endif
     const bool editingRadar = scope && scope->sheet == radar::Sheet::source && ui.text_request();
-    if (std::exchange(trafficChanged, false) || std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
+    if (std::exchange(trafficChanged, false) || refreshAnchor ||
+        std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
         (scope && scope->rebuild && !editingRadar) || resized || before.page != model.page ||
         before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
@@ -497,6 +519,9 @@ int Helm::timeout() const {
 
 void Helm::rebuild() {
     instrumentUpdates.clear();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools) tools->updateGuidance = {};
+#endif
     gesture = {};
     ui.pointer_cancel();
     while (!ui.children().empty()) ui.remove(*ui.children().back());

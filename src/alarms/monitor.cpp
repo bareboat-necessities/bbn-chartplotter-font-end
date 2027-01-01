@@ -34,6 +34,9 @@ void Helm::monitor() {
         const bool disabled = model.gps && model.gps->status == gpsd::Status::disabled;
         alarmService.gnss(!disabled, model.position().has_value());
     }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (liveSession && tools) monitorAnchor();
+#endif
     depthAlarm.sample(alarmService, shallowMetres, model.depth(),
                       model.readings ? model.readings->depthOffsetCm() : 0);
     auto route = engine->navigation().snapshot().route;

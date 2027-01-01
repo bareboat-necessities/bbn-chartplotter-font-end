@@ -334,6 +334,12 @@ void Helm::addPanel() {
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
     if (panel == Panel::traffic) return addTraffic();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::guidance || panel == Panel::nextLeg || panel == Panel::stopRoute)
+        return addGuidance();
+    if ((panel == Panel::anchor || panel == Panel::disarm) && liveSession && tools)
+        return addAnchor();
+#endif
     if (panel == Panel::alarms) return addAlarms();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };
@@ -382,7 +388,7 @@ void Helm::addPanel() {
               break;
           case Panel::anchor:
               title = "Anchor Watch  ·  Radius";
-              note = model.position() ? "Center  " + positionText(*model.position()) : "Position unavailable";
+              note = "Requires live GNSS and the full chart";
               value = std::to_string(model.radius) + " m";
               break;
           case Panel::settings:
@@ -445,7 +451,7 @@ void Helm::addPanel() {
                 ui.invalidate();
             });
         }
-        button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
+        button(full, panel == Panel::pilot ? "Close" : "Close  ·  Watch unavailable", close);
     } else if (panel == Panel::settings) {
         button({full.x, y - 125, full.width, 48}, "Instruments", [this] { open(Panel::instruments); });
         const auto boatTitle = boat::label("Boat data",boat::language());

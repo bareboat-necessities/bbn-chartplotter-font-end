@@ -176,6 +176,9 @@ void Helm::monitorTraffic() {
     if (model.panel == Panel::traffic || !contacts.tracks.empty()) ui.invalidate();
 }
 void Helm::inspectTraffic(uwd::Point point) {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (choosingAnchor) return;
+#endif
     if (trafficLayer.contacts.tracks.empty()) return;
     auto hits = engine->overlays().pick({point.x, point.y}, 14);
     if (!hits) return;

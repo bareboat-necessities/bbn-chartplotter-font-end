@@ -20,6 +20,10 @@ struct Helm::Tools {
     chart::MeasureTool ruler;
     chart::PackManager packs;
     bool framing{}, forceFrame{}, busy{};
+    std::optional<chart::RouteNavigationState> route;
+    std::string guidanceError;
+    std::function<void()> updateGuidance;
+    bool guidanceButton{};
     std::filesystem::path cache;
     std::optional<::chart::MarkStore> store;
     ::chart::MarkStore::Status storage = ::chart::MarkStore::Status::saved;
