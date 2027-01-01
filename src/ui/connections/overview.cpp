@@ -210,7 +210,7 @@ void Helm::addOverview() {
         return list;
     };
     auto get = [this, &e](Field item) {
-        return reading(item, sensors, model.readings.get(), e.now, traffic.records.size());
+        return reading(item, sensors, model.readings.get(), e.now, aisCount(trafficLayer.contacts));
     };
     if (home || devices) {
         auto box = body;
@@ -227,7 +227,7 @@ void Helm::addOverview() {
                 auto d = item.device;
                 if (!installed(d, model.equipment)) continue;
                 auto show = [this, &e, d] {
-                    return summary(d, sensors, model, e.now, traffic.records.size());
+                    return summary(d, sensors, model, e.now, aisCount(trafficLayer.contacts));
                 };
                 auto title = label(item.title, ui.language());
                 auto& row = list.add<HelmButton>(
@@ -320,7 +320,7 @@ void Helm::addOverview() {
     }
     info(detail, [this, i, ais, &e](Painter& p, Rect b, const Theme& t) {
         auto status = condition(sensors, i, model.readings.get(), e.now);
-        if (ais && status == "Receiving" && !traffic.records.size()) {
+        if (ais && status == "Receiving" && !aisCount(trafficLayer.contacts)) {
             line(p, b, t, label("No targets", p.language()), "Valid AIS messages are arriving.");
             return;
         }

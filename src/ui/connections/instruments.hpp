@@ -6,6 +6,12 @@
 #include "boat.hpp"
 
 namespace helm::boat {
+inline size_t aisCount(const traffic::Contacts& contacts) {
+    // Radar uses MMSI zero and sorts before every vessel.
+    const auto& tracks = contacts.tracks;
+    return tracks.size() - std::distance(tracks.begin(), tracks.lower_bound({1}));
+}
+
 struct Instrument {
     Device device;
     const char* title;

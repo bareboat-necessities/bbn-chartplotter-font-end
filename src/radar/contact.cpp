@@ -8,11 +8,11 @@
 
 namespace helm::radar {
 namespace {
-std::optional<double> number(const Json& object, const char* key) {
+std::optional<double> number(const Json& object, const char* key, bool signedValue = false) {
     auto value = object.find(key);
     if (value == object.end() || !value->is_number()) return {};
     auto n = value->get<double>();
-    if (!std::isfinite(n) || n < 0) return {};
+    if (!std::isfinite(n) || (!signedValue && n < 0)) return {};
     return n;
 }
 std::optional<double> degrees(const Json& object, const char* key) {
@@ -58,7 +58,7 @@ void Display::updateTracks() {
         if (item.contains("danger")) {
             const auto& danger = item.at("danger");
             r->providerCpaM = number(danger, "cpa");
-            r->providerTcpaS = number(danger, "tcpa");
+            r->providerTcpaS = number(danger, "tcpa", true);
         }
         if (auto speed = number(item, "speedOverGround")) r->speedKn = *speed * 3600 / 1852;
         r->courseDeg = degrees(item, "courseOverGroundTrue");

@@ -216,7 +216,7 @@ void Helm::addSources() {
     details.set_size(buttons, 50);
     buttons.set_padding(0);
     action(buttons, "Check receiver", [this, &e, d] {
-        auto r = summary(d, sensors, model, Clock::now(), traffic.records.size());
+        auto r = summary(d, sensors, model, Clock::now(), aisCount(trafficLayer.contacts));
         if (r.receiver) e.index = *r.receiver;
         e.visit(r.receiver ? Tab::check : Tab::devices);
     });
@@ -252,7 +252,7 @@ void Helm::addSources() {
         info(
             details,
             [this, &e, f](Painter& p, Rect b, const Theme& t) {
-                auto r = reading(f, sensors, model.readings.get(), e.now, traffic.records.size());
+                auto r = reading(f, sensors, model.readings.get(), e.now, aisCount(trafficLayer.contacts));
                 line(p, b, t, label(r.label, p.language()) + " · " + label(r.value, p.language()),
                      r.description(), !r.available);
             },

@@ -70,11 +70,28 @@ int main(int argc, char **argv) {
     };
     auto heading = [&] { update("navigation.headingTrue", std::numbers::pi / 2); };
     auto position = [&](std::string ms) { update("navigation.position", {{"latitude", 0}, {"longitude", 0}}, ms); };
+    scope.selection = {"provider", "A"};
+    Json target = {{"status", "tracking"}, {"position", {{"latitude", 0}, {"longitude", .005},
+                   {"distance", 555}, {"bearing", std::numbers::pi / 2}}},
+                   {"danger", {{"cpa", 150}, {"tcpa", 60}}}, {"speedOverGround", 1.},
+                   {"courseOverGroundTrue", std::numbers::pi}};
+    update("radars.A.targets.7", target);
     heading();
     position("000");
     present({spoke(0)}, now);
     CHECK(scope.north && scope.origin && scope.rows[0].spoke.bearing == 512);
     CHECK(std::abs(scope.origin->longitude - .0000898315284) < 1e-9);
+    CHECK(scope.tracks.size() == 1);
+    const auto contact = scope.tracks.front();
+    CHECK(contact->position && contact->providerCpaM == 150 && contact->providerTcpaS == 60);
+    CHECK(contact->providerUtcMs == 100000 && contact->observedUs);
+    CHECK(contact->courseDeg == 180 && contact->bearingDeg == 90);
+    CHECK(std::abs(*contact->speedKn - 3600. / 1852) < 1e-8);
+    CHECK(contact->id.generation == 1 && contact->id.track == "7");
+    // A late delta cannot replace newer provider data.
+    update("radars.A.targets.7", target, "020");
+    update("radars.A.targets.7", {{"status", "lost"}}, "010");
+    CHECK(state.targets["7"]["status"] == "tracking");
 #ifndef CHART_API_CHART_CAMERA_ONLY
     auto status = [&] { return engine->radar().status(state.source.id); };
     CHECK(status().rows == 1);
@@ -122,6 +139,12 @@ int main(int argc, char **argv) {
     present({}, now);
     CHECK(!scope.chartOrigin(now, true));
     CHECK(!scope.origin && !scope.rows[0].spoke.antenna && scope.north && scope.relative);
+    CHECK(!scope.tracks.front()->position && scope.tracks.front()->rangeM == 555);
+    CHECK(scope.tracks.front()->state == helm::traffic::State::unregistered);
+    CHECK(contact->position); // immutable prior report
+    update("radars.A.targets.7", nullptr, "060");
+    present({}, now);
+    CHECK(scope.tracks.empty() && state.targetTimes.empty());
 #ifndef CHART_API_CHART_CAMERA_ONLY
     CHECK(!status().active);
 #endif

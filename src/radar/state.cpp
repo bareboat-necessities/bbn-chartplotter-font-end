@@ -236,6 +236,9 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
                     auto key = path.substr(base.size() + 8);
                     check(safeKey(key));
                     if (v.is_null()) {
+                        auto old = state.targetTimes.find(key);
+                        if (!validClock || (time > 0 && old != state.targetTimes.end() && old->second.utcMs &&
+                                            time < *old->second.utcMs)) continue;
                         put(state.targets, key, true);
                         state.targetTimes.erase(key);
                         continue;
