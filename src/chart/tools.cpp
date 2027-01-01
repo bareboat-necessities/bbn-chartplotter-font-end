@@ -40,39 +40,17 @@ Helm::Tools::Tools(chart::Engine& engine, const chart::setup::Profile* profile)
                     profile->data.at("units").value("dimensions", "m") == "ft");
 }
 
-Helm::Tools::~Tools() { save(true); }
+Helm::Tools::~Tools() { save(); }
 
 // Only the live GPS session may read or replace a real emergency mark.
 void Helm::Tools::restore() {
-    persistent = true;
-    saved = ::chart::readManOverboard(cache);
-    if (saved) {
-        last = *saved;
-        mob.restore(last);
-    }
+    if (store) return;
+    store.emplace(cache);
+    if (const auto& saved = store->initial()) mob.restore(*saved);
 }
 
-void Helm::Tools::save(bool closing) {
-    if (!persistent) return;
-    const auto& mark = mob.mark();
-    const auto now = gpsd::Clock::now();
-    if (mark != saved) {
-        if (mark) last = *mark;
-        saved = mark;
-        pending = true;
-        std::clog << "Man overboard | " << (mark ? describe(*mark) : "ended") << '\n';
-    } else if (!pending || (!closing && now < retry))
-        return;
-    try {
-        if (mark)
-            ::chart::writeManOverboard(cache, *mark);
-        else
-            ::chart::removeManOverboard(cache, last);
-        pending = false;
-    } catch (const std::exception& error) {
-        std::cerr << "Cannot save MOB mark: " << error.what() << '\n';
-        retry = now + 2s;
-    }
+void Helm::Tools::save() {
+    if (store) storage = store->update(mob.mark());
 }
 
 void Helm::Tools::tick(const State& model) {
@@ -106,7 +84,7 @@ std::optional<std::chrono::milliseconds> Helm::Tools::wait() const {
     auto limit = [&](auto ms) {
         if (!delay || ms < *delay) delay = ms;
     };
-    if (pending) limit(2000ms);
+    if (storage != ::chart::MarkStore::Status::saved) limit(100ms);
     if (packs.waiting()) limit(200ms);
     if (planner.pending())
         limit(50ms);
@@ -185,11 +163,6 @@ bool Helm::toolInput(SDL_Event event) {
     auto& t = *tools;
     if (event.type == SDL_KEYDOWN && !event.key.repeat) {
         const auto key = event.key.keysym;
-        if (::chart::ManOverboard::shortcut(event) ||
-            (key.sym == SDLK_m && !(key.mod & (KMOD_CTRL | KMOD_ALT)) && !t.planner.typing() && !t.packs.open())) {
-            requestMob();
-            return true;
-        }
         if (canSetup && key.sym == SDLK_F6 && !chartBusy()) {
             settings = true;
             return true;
@@ -260,7 +233,7 @@ bool Helm::toolInput(SDL_Event event) {
                 r.contains({float(pointer->position.x), float(pointer->position.y)}))
                 handled = t.mob.place(local->position);
         }
-    } else if (t.packs.handle(event, size)) {
+    } else if (!t.planner.typing() && t.packs.handle(event, size)) {
         handled = true;
     } else if (!t.packs.open()) {
         if (!t.ruler.open() &&
@@ -295,6 +268,10 @@ void Helm::updateTools() {
     }
     if (!t.mob.active()) t.framing = false;
     t.save();
+    using Status = ::chart::MarkStore::Status;
+    const auto warning = t.storage == Status::unsaved ? MobWarning::unsaved
+                       : t.storage == Status::removalFailed ? MobWarning::removalFailed : MobWarning::none;
+    if (std::exchange(model.mobWarning, warning) != warning) ui.invalidate();
     if (t.packs.tick()) engine->rendering().requestFrame();
     if (t.planner.finish(*engine)) engine->rendering().requestFrame();
     if (auto target = std::exchange(t.planner.locate, {})) {

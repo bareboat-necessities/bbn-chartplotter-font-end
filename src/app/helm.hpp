@@ -26,6 +26,7 @@
 namespace helm {
 namespace chart = chart_api::chart;
 
+enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
 enum class Panel { none, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob };
@@ -42,6 +43,7 @@ struct State {
     Page page = Page::home;
     Mode mode = Mode::day;
     Panel panel = Panel::none;
+    MobWarning mobWarning{};
     Instruments boat; // Demo data only.
     std::optional<gpsd::Report> gps;
     std::shared_ptr<const vessel::Snapshot> readings;

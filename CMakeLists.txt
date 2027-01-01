@@ -94,7 +94,7 @@ if(HELM_FULL_CHART)
     if(NOT TARGET CHART_API::ChartTools)
         message(FATAL_ERROR "Use a matching bbn-chartplotter checkout or SDK with ChartTools")
     endif()
-    target_sources(helm PRIVATE src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/boat_setup.cpp
+    target_sources(helm PRIVATE src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/mark_store.cpp src/ui/boat_setup.cpp
         src/ui/route/actions.cpp src/ui/route/planner.cpp src/ui/route/console.cpp src/ui/route/touch.cpp
         src/chart/tools.cpp)
     target_link_libraries(helm PUBLIC CHART_API::ChartTools)

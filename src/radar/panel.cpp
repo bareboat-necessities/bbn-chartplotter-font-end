@@ -81,7 +81,8 @@ void Helm::addRadar() {
         ui.add<Illustration>([this](Painter &p, Rect b, const Theme &t) {
               auto &s = scope->data;
               p.box(b, 0, t.background);
-              auto line = scope->status();
+              auto line = !scope->resetNotice.empty() && radar::Clock::now() < scope->noticeUntil
+                              ? scope->resetNotice : scope->status();
               if (!s.alarms.empty()) line += "  " + s.alarms.begin().value().value("message", "Alarm");
               if (!s.command.empty()) line += "  " + s.command;
               if (s.rejected || s.dropped) line += "  Drops " + std::to_string(s.dropped + s.rejected);
