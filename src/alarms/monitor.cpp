@@ -3,6 +3,9 @@
 */
 #include "app/helm.hpp"
 #include <set>
+#ifndef CHART_API_CHART_CAMERA_ONLY
+#include "chart/tools.hpp"
+#endif
 
 namespace helm {
 using namespace alarms;
@@ -11,18 +14,25 @@ using namespace alarms;
 // construction never own thresholds, acknowledgement or the audio timer.
 void Helm::monitor() {
     refreshGps();
+    refreshRadar();
     const auto before = alarmService.revision();
+    bool marked = model.mobActive || model.mark;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools) {
+        refreshMarkStorage();
+        marked = tools->mob.active();
+    }
+#endif
     auto check = [&](Key key, bool active, Severity priority, std::string text, Status status = Status::active) {
         if (active) alarmService.report({key, priority, std::move(text), status});
         else alarmService.resolve(key);
     };
-    check({Condition::mob, "helm"}, model.mobActive || model.mark, Severity::emergency, "Man overboard");
+    check({Condition::mob, "helm"}, marked, Severity::emergency, "Man overboard");
     check({Condition::storage, "helm"}, model.mobWarning != MobWarning::none, Severity::danger,
           model.mobWarning == MobWarning::unsaved ? "MOB unsaved" : "Old MOB may return on restart");
     if (liveSession) {
         const bool disabled = model.gps && model.gps->status == gpsd::Status::disabled;
-        check({Condition::gnss, "ownship"}, !model.position(), disabled ? Severity::notice : Severity::warning,
-              disabled ? "GNSS off" : "GNSS fix lost", Status::unavailable);
+        alarmService.gnss(!disabled, model.position().has_value());
     }
     depthAlarm.sample(alarmService, shallowMetres, model.depth(),
                       model.readings ? model.readings->depthOffsetCm() : 0);
@@ -37,7 +47,7 @@ void Helm::monitor() {
         if (d.selection.root.empty() || d.selection.id.empty()) return;
         const auto source = d.selection.root + "/" + d.selection.id;
         const bool available = !hidden && model.page == Page::radar && model.panel != Panel::sleeping &&
-                               d.sheet != radar::Sheet::source && d.data.online && !d.data.demo && !d.data.source.replay;
+                               d.sheet != radar::Sheet::source && d.data.online && !d.simulated() && !d.data.source.replay;
         if (!available) {
             Key key{Condition::monitoring, source};
             next.insert(key);
@@ -56,6 +66,13 @@ void Helm::monitor() {
     if (scope) {
         radarAlarms(*scope);
         if (scope->secondary) radarAlarms(*scope->secondary);
+        else if (!scope->selection.root.empty() && !scope->splitChannel.empty() &&
+                 scope->splitChannel != scope->selection.id) {
+            Key key{Condition::monitoring, scope->selection.root + "/" + scope->splitChannel};
+            next.insert(key);
+            alarmService.report({key, Severity::notice, scope->splitChannel + " · radar not monitored",
+                                 Status::unavailable});
+        }
     }
     for (const auto& key : reportedRadar)
         if (!next.contains(key)) alarmService.resolve(key);

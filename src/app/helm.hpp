@@ -153,6 +153,7 @@ class Helm {
     bool needsClock() const;
     static void wakeForData();
     void refreshGps();
+    void refreshRadar();
     TrafficLayer traffic;
     int32_t selectedTarget{};
     void showTraffic(const vessel::TrafficUpdate&);
@@ -171,6 +172,7 @@ class Helm {
     void requestMob();
     void launchRoutes();
     void updateTools();
+    void refreshMarkStorage();
     bool toolInput(SDL_Event);
     bool chartBusy() const;
 #endif

@@ -399,6 +399,16 @@ bool Helm::needsClock() const {
 #endif
 }
 
+void Helm::refreshRadar() {
+    if (hidden) return;
+    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
+        scope->tick(*engine, static_cast<int>(model.mode));
+        // A connection status update must not remove a focused server field.
+        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
+        ui.invalidate();
+    }
+}
+
 bool Helm::render() {
     if (hidden) return false;
     refreshGps();
@@ -420,12 +430,7 @@ bool Helm::render() {
         editor.now = vessel::Clock::now();
         ui.invalidate();
     }
-    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
-        scope->tick(*engine, static_cast<int>(model.mode));
-        // A connection status update must not remove a focused server field.
-        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
-        ui.invalidate();
-    }
+    refreshRadar();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) updateTools();
 #endif

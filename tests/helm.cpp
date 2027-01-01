@@ -233,6 +233,31 @@ void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
     f.app.render();
     CHECK(f.app.state().mobActive);
     eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
+    if (std::getenv("BBN_CAPTURE_ALARMS")) {
+        auto resize = [&](int w, int h) {
+            SDL_SetWindowSize(window, w, h);
+            SDL_Event event{};
+            event.type = SDL_WINDOWEVENT;
+            event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+            CHECK(f.app.handle(event));
+            f.app.render();
+        };
+        for (auto [w,h] : {std::pair{800,480}, std::pair{360,640}}) {
+            resize(w, h);
+            for (auto mode : modeNames) {
+                f.key(SDLK_d);
+                f.tap(mode);
+                f.app.monitor();
+                f.key(SDLK_F8);
+                f.app.render();
+                CHECK(f.app.state().panel == Panel::alarms);
+                f.app.snapshot(cache / ("alarms-" + std::to_string(w) + "-" + mode + ".png"));
+                f.tap("Close");
+                f.app.render();
+            }
+        }
+        resize(800, 480);
+    }
     f.key(SDLK_ESCAPE);
     f.app.render();
     f.key(SDLK_RETURN);
