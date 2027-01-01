@@ -1,8 +1,36 @@
 #include "probe.hpp"
 #include <algorithm>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 namespace helm::vessel {
 using namespace std::chrono_literals;
+namespace {
+bool samePort(const std::string& a, const std::string& b) {
+    if (a == b) return true;
+#ifdef _WIN32
+    // Profiles use COM followed by decimal digits. Compare port numbers
+    // even if one spelling contains leading zeroes.
+    auto port = [](std::string_view name) {
+        if (name.starts_with(R"(\\.\)")) name.remove_prefix(4);
+        if (name.size() > 3 && (name.substr(0, 3) == "COM" || name.substr(0, 3) == "com")) {
+            name.remove_prefix(3);
+            while (name.size() > 1 && name.front() == '0')
+                name.remove_prefix(1);
+        }
+        return name;
+    };
+    return port(a) == port(b);
+#else
+    // stat follows /dev/serial/by-id links. Compare device numbers so
+    // different nodes for the same character device are also covered.
+    struct stat left{}, right{};
+    return ::stat(a.c_str(), &left) == 0 && ::stat(b.c_str(), &right) == 0 && S_ISCHR(left.st_mode) &&
+           S_ISCHR(right.st_mode) && left.st_rdev == right.st_rdev;
+#endif
+}
+} // namespace
 void Probe::close() {
     tcp.reset();
     serial.close();
@@ -26,7 +54,7 @@ void Probe::poll(const Options& options) {
         auto& c = *request;
         bool busy = std::ranges::any_of(options.inputs, [&](const Input& live) {
             if (live.transport != c.transport) return false;
-            if (c.transport == Transport::serial) return c.address == live.address;
+            if (c.transport == Transport::serial) return samePort(c.address, live.address);
             return c.transport == Transport::udp && c.portOrBaud == live.portOrBaud;
         });
         if (busy)
