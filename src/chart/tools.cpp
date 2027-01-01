@@ -159,12 +159,19 @@ bool Helm::Tools::planInput(chart::Engine& engine, const SDL_Event& event, chart
     return true;
 }
 
+void Helm::requestSetup() {
+    if (!canSetup || chartBusy()) return;
+    if (watch.guard()) open(Panel::pauseWatch);
+    else settings = true;
+}
+
 bool Helm::toolInput(SDL_Event event) {
     auto& t = *tools;
     if (event.type == SDL_KEYDOWN && !event.key.repeat) {
         const auto key = event.key.keysym;
-        if (canSetup && key.sym == SDLK_F6 && !chartBusy()) {
-            settings = true;
+        if (key.sym == SDLK_F6) {
+            requestSetup();
+            if (model.panel == Panel::pauseWatch) rebuild();
             return true;
         }
     }
