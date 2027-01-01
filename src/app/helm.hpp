@@ -125,6 +125,7 @@ class Helm {
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     bool needsClock() const;
+    static void wakeForData();
     void refreshGps();
     TrafficLayer traffic;
     int32_t selectedTarget{};

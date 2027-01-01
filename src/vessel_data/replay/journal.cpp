@@ -1,6 +1,11 @@
 #include "journal.hpp"
 #include "vessel_data/events/mailbox.hpp"
 #include <nlohmann/json.hpp>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace helm::vessel {
 using namespace std::chrono;
@@ -24,11 +29,13 @@ Recorder::Recorder(const std::filesystem::path& path, uint64_t limit) : remainin
 #else
     file.reset(std::fopen(path.c_str(), "wbx"));
 #endif
+    // Closing after rollback must not flush buffered bytes back to the file.
+    if (file && std::setvbuf(file.get(), nullptr, _IONBF, 0) != 0) file.reset();
 }
 
 // Called only by the writer, after it releases the handoff lock. Readers
 // never modify the frame or its event and traffic logs.
-bool Recorder::append(const Mailbox& box, Time time) try {
+bool Recorder::append(const Mailbox& box, Time time, Write write) try {
     if (!file) return false;
     if (!start) start = time.monotonic;
     const auto& frame = *box.current;
@@ -76,18 +83,29 @@ bool Recorder::append(const Mailbox& box, Time time) try {
     auto bytes = line.dump(-1, ' ', false, Json::error_handler_t::replace);
     bytes += '\n';
     if (bytes.size() > remaining || bytes.size() > maxLine) return false;
+    if (write(bytes.data(), 1, bytes.size(), file.get()) != bytes.size() || std::fflush(file.get()) != 0) {
+        // Best effort on the open handle. Replay also ignores a torn final line.
+#ifdef _WIN32
+        _chsize_s(_fileno(file.get()), static_cast<__int64>(committed));
+#else
+        const int result = ::ftruncate(::fileno(file.get()), static_cast<off_t>(committed));
+        (void)result;
+#endif
+        file.reset();
+        return false;
+    }
     remaining -= bytes.size();
-    return std::fwrite(bytes.data(), 1, bytes.size(), file.get()) == bytes.size() &&
-           std::fflush(file.get()) == 0;
+    committed += bytes.size();
+    return true;
 } catch (const std::exception&) {
     return false;
 }
 
 std::optional<Frame> readFrame(std::istream& in) {
-    if (in.peek() == std::char_traits<char>::eof() && in.eof()) return {};
     std::string line;
     for (;;) {
         int c = in.get();
+        if (in.eof() && !in.bad()) return {};
         require(c >= 0 && line.size() < maxLine);
         if (c == '\n') break;
         line.push_back(static_cast<char>(c));

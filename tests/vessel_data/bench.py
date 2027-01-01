@@ -4,6 +4,7 @@ import json
 import operator
 import os
 from pathlib import Path
+import select
 import socket
 import subprocess
 import sys
@@ -35,16 +36,23 @@ def run(binary, count):
         lines = [sentence(220000000 + i) for i in range(count)]
         with subprocess.Popen([str(Path(binary).resolve())], cwd=folder, stdout=subprocess.PIPE,
                               env=dict(os.environ, SDL_VIDEODRIVER="dummy", **({"BENCH_PAN": "1"} if count else {})), text=True) as app:
-            if app.stdout.readline().strip() != "ready":
-                raise RuntimeError("Benchmark failed to initialize")
-            if count:
-                start = time.monotonic()
-                for n in range(45):
-                    time.sleep(max(0, start + (n+1)*.1 - time.monotonic()))
-                    for packet in range(4):
-                        first = (n*4 + packet)*32
-                        sock.sendto(b"".join(lines[i % count] for i in range(first, first+32)), endpoint)
-            output, _ = app.communicate(timeout=15)
+            try:
+                if not select.select([app.stdout], [], [], 15)[0]:
+                    raise subprocess.TimeoutExpired(app.args, 15)
+                if os.read(app.stdout.fileno(), 6) != b"ready\n":
+                    raise RuntimeError("Benchmark failed to initialize")
+                if count:
+                    start = time.monotonic()
+                    for n in range(45):
+                        time.sleep(max(0, start + (n+1)*.1 - time.monotonic()))
+                        for packet in range(4):
+                            first = (n*4 + packet)*32
+                            sock.sendto(b"".join(lines[i % count] for i in range(first, first+32)), endpoint)
+                output, _ = app.communicate(timeout=15)
+            except Exception:
+                app.kill()
+                app.communicate()
+                raise
             if app.returncode:
                 raise RuntimeError("Benchmark failed")
             print(binary, count, output, flush=True)

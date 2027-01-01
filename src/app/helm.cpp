@@ -93,7 +93,8 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     canSetup = tools && profile;
 #endif
     recording = launch.record;
-    vesselData.start({.mode = vessel::Mode::demo, .record = launch.demo ? recording : std::filesystem::path{} });
+    vesselData.start({.mode = vessel::Mode::demo, .record = launch.demo ? recording : std::filesystem::path{}},
+                     wakeForData);
     const auto demo = vesselData.snapshot();
     using vessel::Q;
     const auto& position = demo->data[Q::Position];
@@ -109,11 +110,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
         model.replay = true;
         receive({});
         awaitingFirstFix = true;
-        vesselData.start({.mode = vessel::Mode::replay, .replay = launch.replay}, [] {
-            SDL_Event event{};
-            event.type = SDL_USEREVENT;
-            SDL_PushEvent(&event);
-        });
+        vesselData.start({.mode = vessel::Mode::replay, .replay = launch.replay}, wakeForData);
         readings = vesselData.subscribe();
         refreshGps();
     }
@@ -260,6 +257,8 @@ bool Helm::shortcut(SDL_Keycode key) {
 
 bool Helm::handle(const SDL_Event& event) {
     if (event.type == SDL_QUIT) return false;
+    // A recording error or end of replay can arrive without a new reading.
+    if (event.type == SDL_USEREVENT && (model.replay || !recording.empty())) ui.invalidate();
     if (event.type == SDL_APP_WILLENTERBACKGROUND) gesture = {};
     bool resized = false;
     if (event.type == SDL_WINDOWEVENT) {

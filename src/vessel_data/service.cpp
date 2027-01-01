@@ -44,22 +44,24 @@ void Service::start(Options options, std::function<void()> wake) {
             }
             std::optional<Recorder> journal;
             auto record = [&](Time time) {
-                if (!journal) return;
+                if (!journal) return false;
                 if (!journal->append(*box, time)) journal.reset();
                 std::lock_guard lock(box->mutex);
-                box->state.recording = journal.has_value();
-                box->state.error = !journal;
+                auto& status = box->state;
+                if (status.recording && journal) return false;
+                status.recording = journal.has_value();
+                status.error = !journal;
+                return true;
             };
             if (!options.record.empty()) {
                 journal.emplace(options.record, options.limitBytes);
-                record(now);
-                if (wake) wake();
+                if (record(now) && wake) wake();
             }
             if (model.mode == Mode::live)
                 runConnections(stop, model, options, *box, [&](Time time) {
                     auto generation = box->generation;
                     bool signal = box->publish(model, time);
-                    if (generation != box->generation) record(time);
+                    if (generation != box->generation && record(time)) signal = true;
                     if (signal && wake) wake();
                 });
         });
