@@ -1,5 +1,7 @@
 #include "vessel_data/api/preferences.hpp"
 #include <fstream>
+#include "vessel_data/connections/baud.hpp"
+#include <set>
 #include <stdexcept>
 
 using namespace helm::vessel;
@@ -35,6 +37,38 @@ int main() {
           !Preferences::server("gps:2e3"));
     CHECK(!Preferences::host("192.168.1.300", true) && Preferences::host("0.0.0.0", true));
     CHECK(!Preferences::baud(12345) && Preferences::baud(38400));
+    auto serial = *saved;
+    auto& cable = serial.inputs[1].input;
+    cable.portOrBaud = autoBaud;
+#ifndef _WIN32
+    cable.address = "/dev/serial/by-id/usb-Acme_Compass_123-if00-port0";
+#endif
+    CHECK(serial.save(file));
+    CHECK(Preferences::load(file)->inputs[1].input == cable);
+    for (auto protocol : {Protocol::ais, Protocol::ubx, Protocol::seatalk, Protocol::nmea0183}) {
+        auto input = cable;
+        input.protocol = protocol;
+        BaudScan scan;
+        auto tick = Clock::time_point{};
+        int first = scan.start(input, tick);
+        CHECK(first == (protocol == Protocol::ais ? 38400 : protocol == Protocol::ubx ? 9600 : 4800));
+        std::set<int> rates{first};
+        for (size_t i = 1; i < baudRates.size(); ++i) {
+            CHECK(!scan.expired(tick));
+            tick += BaudScan::window;
+            CHECK(scan.expired(tick));
+            int rate = scan.next(tick);
+            CHECK(Preferences::baud(rate) && rates.insert(rate).second);
+        }
+        CHECK(scan.next(tick + BaudScan::window) == first);
+        input.portOrBaud = 115200;
+        CHECK(scan.start(input, tick) == 115200 && !scan.expired(tick + BaudScan::window));
+    }
+    serial.inputs[0].input.portOrBaud = 0;
+    CHECK(!serial.valid());
+    serial.inputs[0].input.transport = Transport::udp;
+    CHECK(!serial.valid());
+    CHECK(saved->save(file));
     CHECK(!saved->save(file / "does-not-exist") && Preferences::load(file)->gpsName == "Cabin GPS");
     auto options = saved->options("off", {});
     CHECK(options.inputs.size() == 1 && options.inputs[0].priority == 75 && options.endpoint == "off");

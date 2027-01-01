@@ -39,7 +39,7 @@ struct ConnectionEditor {
     size_t index{}; // GPSD, Signal K, then local inputs
     bool changed{}, testing{}, removing{}, activating{}, reconnect{};
     std::string message, port, host, gpsPort;
-    bool automatic{};
+    bool automatic{}, suggestName{};
     std::string distance;
     unsigned proposal{}; // Stable connection ID, zero for automatic.
     signalk_mini::ReceiverId transducer;

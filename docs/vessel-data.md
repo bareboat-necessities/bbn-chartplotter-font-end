@@ -161,14 +161,32 @@ AIS channel can be normal. Check power, the sender and its destination
 port. If bytes arrive without accepted messages, check format and baud.
 AIS target counts are fleet totals across the chart.
 
-Choose **Add device → USB or serial cable** for a port picker, manual path
-and baud presets, or **Boat network** for a TCP client or IPv4 UDP listener.
-Pick the format, check the endpoint and give the receiver a name.
+In **Add device**, choose **USB or serial cable** for a serial input.
+Choose **Boat network** for a TCP client or IPv4 UDP listener. Pick the format and check the endpoint. The
+name field starts with a suggestion based on the instrument, port or host.
+Change it once to keep your own label while editing other fields.
+
+On Linux, **Available ports** lists stable `/dev/serial/by-id/` links first.
+The picker follows the links to remove duplicates and skip broken links.
+It saves the link itself so an adapter can reconnect on a different tty.
+A manually entered tty is matched to its by-id link when available. Ports
+without a persistent ID remain selectable. Windows lists COM ports.
+
+New serial inputs default to **Baud rate → Auto**. Auto tries 4,800 first
+for NMEA 0183 and SeaTalk, 38,400 for AIS and 9,600 for UBX. The worker
+tries each supported rate for 1.8 seconds and locks on an accepted message
+of the selected format. Live inputs keep searching until a match and
+start again after disconnect. **Connections** shows the current rate and
+scan status. For a device that rarely transmits, select its fixed rate.
+Serial `portOrBaud` is 0 for Auto. TCP and UDP require a nonzero port.
+
 **GPS service** and **Signal K server** reuse their saved configuration.
 Environment pins take precedence. Unsupported Signal K builds show **Setup only**.
 
-**Test input** checks transport for five seconds without passing bytes
-to navigation. Bytes alone do not establish a valid fix. Demo, discovery
+**Test input** runs one Auto scan (up to about 20 seconds) in an isolated
+decoder and reports the detected baud rate. Fixed rates and network inputs
+use a five-second byte check. Neither test passes data to navigation.
+Bytes alone do not establish a valid fix. Demo, discovery
 and server forms offer validation only. **Save for later** disables the
 input. **Save & connect** enables it. Review interruptions before applying.
 Cancel discards the draft. Use **Connections → Menu** to disable or remove

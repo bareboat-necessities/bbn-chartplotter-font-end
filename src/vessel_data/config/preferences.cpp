@@ -1,4 +1,5 @@
 #include "vessel_data/api/preferences.hpp"
+#include "vessel_data/api/serial.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -59,8 +60,7 @@ bool Preferences::serialPort(const std::string& path) {
 }
 
 bool Preferences::baud(int rate) {
-    constexpr int rates[]{1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600};
-    return std::ranges::find(rates, rate) != std::end(rates);
+    return rate == autoBaud || std::ranges::find(baudRates, rate) != baudRates.end();
 }
 
 std::string Preferences::receiverName(size_t index) const {
@@ -99,20 +99,13 @@ bool Preferences::valid() const {
     for (const auto& entry : inputs) {
         const auto& c = entry.input;
         if (!text(entry.name, 128) || c.id < 11 || c.id >= 200 || used[c.id] || c.address.empty() ||
-            !text(c.address, 256) || c.depthOffsetCm < -1000 || c.depthOffsetCm > 1000 || c.priority < 0 ||
-            c.priority > 1000 || int(c.protocol) < 0 || int(c.protocol) > 3 || int(c.transport) < 0 ||
-            int(c.transport) > 2)
+            !text(c.address, c.transport == Transport::serial ? 320 : 256) || c.depthOffsetCm < -1000 ||
+            c.depthOffsetCm > 1000 || c.priority < 0 || c.priority > 1000 || int(c.protocol) < 0 ||
+            int(c.protocol) > 3 || int(c.transport) < 0 || int(c.transport) > 2)
             return false;
         used[c.id] = true;
         if (c.transport == Transport::serial) {
-            if (!baud(c.portOrBaud)) return false;
-#ifdef _WIN32
-            if (!c.address.starts_with("COM") || c.address.size() < 4 ||
-                c.address.find_first_not_of("0123456789", 3) != std::string::npos)
-                return false;
-#else
-            if (!c.address.starts_with("/dev/") || c.address.find("..") != std::string::npos) return false;
-#endif
+            if (!baud(c.portOrBaud) || !serialPort(c.address)) return false;
         } else if (c.portOrBaud < 1 || c.portOrBaud > 65535 ||
                    c.address.find_first_not_of(
                        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]") !=
@@ -222,7 +215,7 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
                 static_cast<Protocol>(integer(v, "protocol", 0, 3)),
                 static_cast<Transport>(integer(v, "transport", 0, 2)),
                 v.at("address").get<std::string>(),
-                integer(v, "portOrBaud", 1, 921600),
+                integer(v, "portOrBaud", 0, 921600),
                 integer(v, "priority", 0, 1000),
                 v.at("independentMotion").get<bool>()};
         if (v.contains("depthOffsetCm")) c.depthOffsetCm = integer(v, "depthOffsetCm", -1000, 1000);

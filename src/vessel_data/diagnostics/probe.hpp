@@ -1,6 +1,8 @@
 #pragma once
 #include "vessel_data/events/mailbox.hpp"
 #include "vessel_data/connections/tcp.hpp"
+#include "vessel_data/connections/baud.hpp"
+#include "vessel_data/connections/decoder.hpp"
 #include <signalk_mini/connector_runtime.hpp>
 #ifndef _WIN32
 #include <termios.h>
@@ -14,6 +16,15 @@ class Probe {
     evutil_socket_t udp{-1};
     ProbeState listen(const Input&);
     async_event_loop::NativeSerialStream serial;
+    struct Trial {
+        Store store;
+        signalk_mini::Nmea0183Input<double> nmea{store};
+        Decoder decoder{store, nmea};
+        Health health{};
+        Input input;
+        BaudScan scan;
+    };
+    std::unique_ptr<Trial> trial;
     ProbeState openSerial(const Input&);
 #ifndef _WIN32
     int guard{-1};

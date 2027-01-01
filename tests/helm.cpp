@@ -8,6 +8,7 @@
 #include <chart_api/chart/camera.hpp>
 #include <array>
 #include <uwd/wind_instrument.hpp>
+#include <uwd/controls/text_input.hpp>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -1003,14 +1004,49 @@ void connectionSettings(SDL_Window* window) {
         f.tap("+ Add device");
         capture("add");
         f.tap("USB or serial cable");
-        capture("serial");
+        auto receiverName = [&] {
+            auto field = dynamic_cast<const uwd::Container*>(f.find("Device name"));
+            CHECK(field && !field->children().empty());
+            auto* input = dynamic_cast<const uwd::TextInput*>(field->children().front().get());
+            CHECK(input);
+            return std::string(input->text());
+        };
+        CHECK(receiverName() == "GNSS" && f.find("Auto"));
+        f.tap("Baud rate");
+        f.tap("4800");
+        CHECK(f.find("4800"));
+        f.tap("Data format");
+        f.tap("NMEA 0183");
+        CHECK(receiverName() == "NMEA 0183" && f.find("4800"));
+        f.tap("Baud rate");
+        f.tap("Auto");
+        CHECK(f.find("Auto"));
         f.tap("Validate");
         CHECK(f.app.controls().text_request());
+        SDL_Event entry{};
+        entry.type = SDL_TEXTINPUT;
+#ifdef _WIN32
+        SDL_strlcpy(entry.text.text, "COM7", sizeof entry.text.text);
+        CHECK(f.app.handle(entry));
+#else
+        SDL_strlcpy(entry.text.text, "/dev/serial/by-id/", sizeof entry.text.text);
+        CHECK(f.app.handle(entry));
+        SDL_strlcpy(entry.text.text, "usb-Helm_GNSS_321-if00", sizeof entry.text.text);
+        CHECK(f.app.handle(entry));
+#endif
         f.key(SDLK_ESCAPE);
-        CHECK(!f.app.controls().text_request());
+#ifdef _WIN32
+        CHECK(receiverName().ends_with("COM7"));
+#else
+        CHECK(receiverName().ends_with("Helm GNSS 321"));
+#endif
+        capture("serial");
+        f.tap("Save for later");
+        f.tap("Cancel");
         f.tap("Cancel");
         f.tap("Boat network");
         f.tap("Listen on UDP");
+        CHECK(receiverName().ends_with("UDP 10110"));
         f.tap("Save for later");
         f.tap("Cancel");
         CHECK(!std::filesystem::exists(path));
@@ -1019,11 +1055,19 @@ void connectionSettings(SDL_Window* window) {
         auto box = field->bounds();
         f.click(int(box.right() - 50), int(box.y + box.height / 2));
         CHECK(f.app.controls().text_request());
+        SDL_Event select{};
+        select.type = SDL_KEYDOWN;
+        select.key.keysym.sym = SDLK_a;
+        select.key.keysym.mod = KMOD_CTRL;
+        CHECK(f.app.handle(select));
         SDL_Event text{};
         text.type = SDL_TEXTINPUT;
         SDL_strlcpy(text.text.text, "Cabin AIS", sizeof text.text.text);
         CHECK(f.app.handle(text));
         f.key(SDLK_ESCAPE);
+        f.tap("Data format");
+        f.tap("AIS only");
+        CHECK(receiverName() == "Cabin AIS");
         capture("network");
         f.tap("Save for later");
         f.tap("Save");

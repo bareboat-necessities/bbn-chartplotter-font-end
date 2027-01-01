@@ -99,6 +99,9 @@ controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-a
 Choose **Settings → Boat data → Add device**. Choose a cable or boat network
 for NMEA 0183, AIS only, SeaTalk 1 or UBX. Choose GPS service for GPSD
 discovery and pinning, or Signal K server to enter a discovery URL.
+For USB devices on Linux, **Available ports** prefers stable
+`/dev/serial/by-id/` links. **Baud rate** defaults to **Auto** for new
+serial inputs. The suggested device name is editable.
 **Save for later** keeps the input disabled. **Save & connect** opens a review
 before applying. Choose a preferred receiver once per instrument in **Boat data**.
 For example, changing **GNSS** moves position and ground motion together

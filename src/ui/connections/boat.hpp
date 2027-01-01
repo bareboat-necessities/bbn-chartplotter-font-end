@@ -20,7 +20,8 @@ inline std::string endpoint(const Preferences& p, size_t i) {
     if (i == 1) return "Signal K";
     auto& c = p.inputs[i - 2].input;
     return std::string(transports[int(c.transport)]) + " · " + c.address +
-           (c.transport == Transport::serial ? " · " : ":") + std::to_string(c.portOrBaud);
+           (c.transport == Transport::serial ? " · " : ":") +
+           (c.portOrBaud ? std::to_string(c.portOrBaud) : "Auto");
 }
 inline std::string name(const Preferences& p, size_t i) { return p.receiverName(i); }
 inline std::string number(double value, const char* format = "%.1f") {

@@ -1,44 +1,50 @@
 #include "instruments.hpp"
+#include "vessel_data/api/serial.hpp"
 #include <uwd/controls/form.hpp>
 #include <uwd/controls/keyboard.hpp>
 #include <uwd/controls/choices.hpp>
 #include <uwd/controls/text_input.hpp>
 #include <charconv>
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace helm {
 using namespace boat;
 namespace {
-std::vector<std::string> serialPorts() {
-    std::vector<std::string> ports;
-#ifdef _WIN32
-    char path[512];
-    for (int i = 1; i <= 256; ++i) {
-        auto port = "COM" + std::to_string(i);
-        if (QueryDosDeviceA(port.c_str(), path, sizeof path)) ports.push_back(port);
+std::string suggestion(const ConnectionEditor& e, Language lang) {
+    if (!e.index) return label("GPS service", lang);
+    if (e.index == 1) return "Signal K";
+    const auto& c = e.draft.inputs[e.index - 2].input;
+    std::string title = e.device != Device::none      ? label(instruments[size_t(e.device)].title, lang)
+                        : c.protocol == Protocol::ais ? label("AIS receiver", lang)
+                        : c.protocol == Protocol::ubx ? "GNSS"
+                                                      : protocols[int(c.protocol)];
+    std::string detail;
+    if (c.transport == Transport::serial)
+        detail = portLabel(c.address);
+    else if (c.transport == Transport::udp)
+        detail = "UDP " + e.port;
+    else
+        detail = c.address;
+    if (detail.empty()) return title;
+    if (detail.size() > 44) {
+        // Udev generally places the serial number at the end.
+        if (detail.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_ .:-") !=
+            std::string::npos)
+            return title;
+        detail = detail.substr(0, 28) + "…" + detail.substr(detail.size() - 12);
     }
-#else
-    std::error_code error;
-    for (std::filesystem::directory_iterator it("/dev", error), end; !error && it != end;
-         it.increment(error)) {
-        auto file = it->path().filename().string();
-        if (file.starts_with("ttyUSB") || file.starts_with("ttyACM") || file.starts_with("ttyS") ||
-            file.starts_with("ttyAMA") || file.starts_with("serial0") || file.starts_with("rfcomm"))
-            ports.push_back(it->path().string());
-    }
-    std::ranges::sort(ports);
-#endif
-    return ports;
+    return title + " · " + detail;
 }
 std::string describe(ProbeResult result) {
     switch (result.state) {
     case ProbeState::testing:
+        if (result.baud) return "Testing · " + std::to_string(result.baud) + " baud";
         return "Testing · " + std::to_string(result.bytes) + " bytes";
     case ProbeState::busy:
         return "Port in use · live input unchanged";
+    case ProbeState::noBaud:
+        return "No matching baud rate";
     case ProbeState::received:
+        if (result.baud) return std::to_string(result.baud) + " baud";
         return std::to_string(result.bytes) + " bytes · format unverified";
     case ProbeState::silent:
         return "Open · no bytes in 5 seconds";
@@ -74,6 +80,7 @@ void enable(Preferences& p, size_t index, bool on) {
 void ConnectionEditor::begin(size_t i) {
     index = i;
     removing = false;
+    suggestName = (!i ? draft.gpsName : i == 1 ? draft.remoteName : draft.inputs.at(i - 2).name).empty();
     if (!i) {
         host = draft.gpsd == "off" ? draft.disabledEndpoint : draft.gpsd;
         automatic = host.empty();
@@ -208,10 +215,10 @@ void Helm::addConnections() {
                                   : e.device != Device::none ? Protocol::nmea0183
                                   : serial                   ? Protocol::ubx
                                                              : Protocol::ais;
-            int baud = protocol == Protocol::ais ? 38400 : protocol == Protocol::ubx ? 9600 : 4800;
-            e.draft.inputs.push_back({{next, protocol, transport,
-                                       transport == Transport::udp ? "0.0.0.0" : "", serial ? baud : 10110},
-                                      false});
+            e.draft.inputs.push_back(
+                {{next, protocol, transport, transport == Transport::udp ? "0.0.0.0" : "",
+                  serial ? autoBaud : 10110},
+                 false});
             e.begin(e.draft.inputs.size() + 1);
         };
         if (e.page == Tab::add) {
@@ -240,16 +247,28 @@ void Helm::addConnections() {
         if (e.page == Tab::ports) {
             title = "Serial port";
             button("Enter manually", [&e] { e.back(); });
-            for (auto& path : serialPorts())
-                button(path, [&e, &c, path] {
-                    c.address = path;
-                    e.back();
-                });
+            for (const auto& path : serialPorts()) {
+                auto& row = form.add<HelmButton>(
+                    path,
+                    [path](Painter& p, Rect b, const Theme& t) {
+                        p.box(b.inset(1), 7, t.face, t.border, 1);
+                        line(p, b, t, portLabel(path), path);
+                    },
+                    [&e, &c, path] {
+                        c.address = path;
+                        e.back();
+                    });
+                form.set_size(row, 62);
+            }
         } else if (e.page == Tab::baud) {
             title = "Baud rate";
-            for (int value : {4800, 9600, 38400, 115200, 19200, 57600, 1200, 2400, 230400, 460800, 921600})
-                button(std::to_string(value), [&e, value] {
-                    e.port = std::to_string(value);
+            button("Auto", [&e, &c] {
+                c.portOrBaud = autoBaud;
+                e.back();
+            });
+            for (int value : baudRates)
+                button(std::to_string(value), [&e, &c, value] {
+                    c.portOrBaud = value;
                     e.back();
                 });
         } else {
@@ -257,8 +276,6 @@ void Helm::addConnections() {
             for (int k : {3, 2, 1, 0})
                 button(protocols[k], [&c, &e, k] {
                     c.protocol = Protocol(k);
-                    if (c.transport == Transport::serial)
-                        e.port = k == 3 ? "38400" : k == 2 ? "9600" : "4800";
                     e.back();
                 });
         }
@@ -391,13 +408,16 @@ void Helm::addConnections() {
                 : i == 1                                               ? "Signal K server"
                 : d.inputs[i - 2].input.transport == Transport::serial ? "USB or serial cable"
                                                                        : "Boat network";
+        std::vector<TextInput*> fields;
         auto field = [&](std::string label, std::string& value, int max = 128,
                          bool numeric = false) -> TextInput& {
             auto& input = form.add_field<TextInput>(boat::label(label, ui.language()), value,
                                                     numeric ? InputKind::number : InputKind::text);
+            fields.push_back(&input);
             input.set_max_length(max);
-            input.on_change = [this, &e, &value](std::string_view text) {
+            input.on_change = [this, &e, &value, &form, &input](std::string_view text) {
                 value = text;
+                form.set_error(input, {});
                 e.message.clear();
                 if (e.testing) vesselData.cancelTest();
                 e.testing = false;
@@ -453,7 +473,7 @@ void Helm::addConnections() {
             auto& address = field(serial ? "Serial port"
                                   : udp  ? "UDP listen address"
                                          : "TCP host",
-                                  c->address, 256);
+                                  c->address, serial ? 320 : 256);
             address.set_placeholder(serial ? "Enter port or choose below"
                                     : udp  ? "0.0.0.0"
                                            : "Host or IP address");
@@ -466,27 +486,46 @@ void Helm::addConnections() {
                                                           : label("Enter a host or IP address", language());
             });
             if (serial) {
-                auto& choices = form.add<Row>();
-                choices.set_padding(0);
-                action(choices, "Available ports", [gotoPage] { gotoPage(Tab::ports); });
-                action(choices, "Baud presets", [gotoPage] { gotoPage(Tab::baud); });
-                auto& rate = field("Baud", e.port, 6, true);
-                form.set_validator(rate, [&e]() -> Label {
-                    return Preferences::baud(integer(e.port))
-                               ? ""
-                               : label("Choose a supported baud rate", language());
-                });
+                button("Available ports", [gotoPage] { gotoPage(Tab::ports); });
+                auto& rate = form.add_field<Button>(label("Baud rate", ui.language()),
+                                                    c->portOrBaud ? std::to_string(c->portOrBaud)
+                                                                  : label("Auto", ui.language()));
+                rate.on_tap = [gotoPage] { gotoPage(Tab::baud); };
             } else
                 validatePort(field("Port", e.port, 5, true), e.port);
         }
-        auto& text = field("Device name", entry ? entry->name : i ? d.remoteName : d.gpsName);
-        text.set_placeholder(name(d, i));
+        auto& nameValue = entry ? entry->name : i ? d.remoteName : d.gpsName;
+        auto suggest = [this, &e, &nameValue] {
+            if (e.suggestName) nameValue = suggestion(e, ui.language());
+        };
+        suggest();
+        auto& text = field("Device name", nameValue);
+        fields.pop_back();
+        for (auto* source : fields) {
+            source->on_change = [change = source->on_change, suggest, &text, &nameValue, &e](auto v) {
+                change(v);
+                if (e.suggestName) {
+                    suggest();
+                    text.set_text(nameValue);
+                }
+            };
+        }
+        text.on_change = [change = text.on_change, &e](auto v) {
+            e.suggestName = false;
+            change(v);
+        };
+        text.set_placeholder(suggestion(e, ui.language()));
         form.set_validator(text, [&text]() -> Label {
             return text.text().size() <= 128 ? "" : label("Use a shorter name", language());
         });
-        auto prepare = [&form, &d, &e, c, i] {
+        auto prepare = [&form, &d, &e, c, i, suggest, &text, &nameValue] {
             if (!form.validate()) return false;
-            if (c) c->portOrBaud = integer(e.port);
+            if (c && c->transport == Transport::serial) {
+                c->address = stablePort(c->address);
+                suggest();
+                text.set_text(nameValue);
+            } else if (c)
+                c->portOrBaud = integer(e.port);
             if (!i) d.gpsd = e.automatic ? "" : e.host + ":" + e.gpsPort;
             return true;
         };
@@ -506,9 +545,11 @@ void Helm::addConnections() {
             ui.invalidate();
         });
         test.set_size(check, area.compact ? 110 : 165);
-        test.add<Illustration>([this, &e, gated, testable](Painter& p, Rect b, const Theme& t) {
-            p.text(label(e.testing  ? describe(vesselData.probe())
-                         : gated    ? "Setup only"
+        test.add<Illustration>([this, &e, gated, testable, c](Painter& p, Rect b, const Theme& t) {
+            p.text(label(e.testing ? describe(vesselData.probe())
+                         : gated   ? "Setup only"
+                         : testable && c && c->transport == Transport::serial && !c->portOrBaud
+                             ? "Scan baud rates"
                          : testable ? "5 seconds · bytes only"
                                     : "Validation only",
                          p.language()),

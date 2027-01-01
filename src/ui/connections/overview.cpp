@@ -35,6 +35,7 @@ std::string condition(const Preferences& p, size_t i, const Snapshot* s, Clock::
     }
     if (!h || !h->connected) return h && h->errors ? "Disconnected · retrying" : "Connecting";
     if (i == 1) return "Streaming";
+    if (h->scanning) return "Scanning baud rates";
     if (!h->lastInputUs || age(*s, h->lastInputUs, now) > 5) return "Open · silent";
     if (!h->lastAcceptedUs || age(*s, h->lastAcceptedUs, now) > 5) return "Bytes · no accepted data";
     return "Receiving";
@@ -44,6 +45,7 @@ std::string advice(std::string_view status, bool ais) {
     if (status == "Offline") return "Live hardware is off in this session.";
     if (status == "Multiple GPS sources") return "Choose a GPSD host or pin its device.";
     if (status == "No GPS fix") return "Check the antenna and view of the sky.";
+    if (status == "Scanning baud rates") return "Waiting for a valid message";
     if (status.starts_with("Bytes")) return "Check data format, filtering and baud.";
     if (status == "Receiving" || status == "Streaming") return "Only valid readings can be selected.";
     if (ais && status.starts_with("Open")) return "AIS may be quiet. Check sender and port.";
@@ -320,6 +322,13 @@ void Helm::addOverview() {
              status != "Receiving" && status != "Streaming");
     });
     note(detail, name(sensors, i), endpoint(sensors, i));
+    if (i >= 2 && sensors.inputs[i - 2].input.transport == Transport::serial)
+        info(detail, [this, source](Painter& p, Rect b, const Theme& t) {
+            auto h = model.readings ? model.readings->health(source) : nullptr;
+            auto rate = h && h->baud ? std::to_string(h->baud) : label("No data", p.language());
+            line(p, b, t, label("Baud rate", p.language()) + " · " + rate,
+                 h && h->scanning ? label("Scanning baud rates", p.language()) : "");
+        });
     if (!i)
         info(detail, [this](Painter& p, Rect b, const Theme& t) {
             auto s = model.readings;

@@ -32,18 +32,19 @@ struct Input {
     Protocol protocol;
     Transport transport;
     std::string address;
-    int portOrBaud;
+    int portOrBaud; // Zero requests automatic baud detection on serial ports only.
     int priority{};
     bool independentMotion{};
     int depthOffsetCm{};
     std::optional<uint64_t> depthPeer;
     bool operator==(const Input&) const = default;
 };
-enum class ProbeState { idle, testing, received, silent, busy, failed };
+enum class ProbeState { idle, testing, received, silent, busy, failed, noBaud };
 struct ProbeResult {
     ProbeState state{};
     bool open{};
     uint64_t bytes{};
+    int baud{}; // Candidate during a scan, confirmed on success.
 };
 struct Health {
     signalk_mini::SourceId id{};
@@ -53,6 +54,8 @@ struct Health {
     int depthOffsetCm{};
     uint64_t bytes{}, lastAcceptedUs{}, lastPeer{}, lastAisUs{}, aisPeer{};
     std::optional<uint64_t> depthPeer;
+    int baud{};
+    bool scanning{};
     bool operator==(const Health&) const = default;
 };
 struct Options {
