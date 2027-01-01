@@ -87,19 +87,16 @@ void Helm::addConnections() {
         return entry ? "ID " + std::to_string(entry->input.id) : gps ? "GPSD" : "Signal K";
     });
     button(row(1, 2, 3), "Next", [&e, count] { e.index = (e.index + 1) % count; });
-    const bool gated = remote || (entry && entry->input.protocol == Protocol::nmea0183);
     if (e.page == Tab::sources) {
+        auto& priority = entry ? entry->input.priority : remote ? d.remotePriority : d.gpsPriority;
+        button(row(2, 0, 3), "-10", [&priority] { priority = std::max(0, priority - 10); });
+        label(row(2, 1, 3), [&priority] { return "Priority " + std::to_string(priority); });
+        button(row(2, 2, 3), "+10", [&priority] { priority = std::min(1000, priority + 10); });
         if (entry) {
-            button(row(2, 0, 3), "-10",
-                   [entry] { entry->input.priority = std::max(0, entry->input.priority - 10); });
-            label(row(2, 1, 3), [entry] { return "Priority " + std::to_string(entry->input.priority); });
-            button(row(2, 2, 3), "+10",
-                   [entry] { entry->input.priority = std::min(1000, entry->input.priority + 10); });
             button(row(3),
                    entry->input.independentMotion ? "Independent speed and course" : "Use motion from fix",
                    [entry] { entry->input.independentMotion = !entry->input.independentMotion; });
-        } else
-            label(row(2), [] { return "Default priority 0"; });
+        }
         button(row(4), "Recovery delay " + std::to_string(d.recoveryMs) + " ms",
                [&d] { d.recoveryMs = (d.recoveryMs + 500) % 5500; });
         if (entry) {
@@ -154,6 +151,8 @@ void Helm::addConnections() {
         } else if (remote) {
             edit(2, "Discovery URL  ", d.remote, [&d](auto v) { d.remote = v; });
             label(row(3), [] { return "No tokens or passwords"; });
+            button(row(4), d.remoteEnabled ? "Enabled" : "Disabled",
+                   [&d] { d.remoteEnabled = !d.remoteEnabled; });
         } else {
             auto& c = entry->input;
             const char* protocols[]{"NMEA 0183", "SeaTalk 1", "UBX", "AIS only"};
@@ -202,7 +201,7 @@ void Helm::addConnections() {
                 },
                 Style::danger);
     }
-    label(row(6), [this, &e, gated, entry] {
+    label(row(6), [this, &e, remote, entry] {
         if (!e.message.empty()) return e.message;
         if (e.testing) {
             auto result = vesselData.probe();
@@ -227,9 +226,9 @@ void Helm::addConnections() {
         }
         if (e.page == Tab::preview) {
             auto view = vesselData.snapshot();
-            if (view && entry)
+            if (view && !remote)
                 for (auto& health : view->connections) {
-                    if (health.id != entry->input.id) continue;
+                    if (health.id != (entry ? entry->input.id : gpsSource)) continue;
                     auto elapsed =
                         std::chrono::duration<double>(vessel::Clock::now() - view->captured).count();
                     double uptime = (view->data.now_us - health.startedUs) / 1e6 + elapsed;
@@ -242,8 +241,16 @@ void Helm::addConnections() {
                 }
             return std::string(liveSession ? "Selected readings · saved settings" : "Demo readings");
         }
-        if (gated) return std::string("Preview only · pending Mini fixes");
         if (!liveSession) return std::string("Demo · no live inputs");
+        if (remote) {
+            auto snapshot = vesselData.snapshot();
+            if (snapshot)
+                for (const auto& health : snapshot->connections)
+                    if (health.id == 200)
+                        return std::string(health.connected ? "Streaming" : "Offline") + " · " +
+                               std::to_string(health.errors) + " errors";
+            return std::string("No active remote connection");
+        }
         if (entry) {
             auto snapshot = vesselData.snapshot();
             if (snapshot)

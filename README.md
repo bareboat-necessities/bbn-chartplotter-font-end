@@ -94,6 +94,16 @@ Use `--record voyage.jsonl` with a new filename. Review it offline with
 `--replay voyage.jsonl` and open **Settings → Voyage replay** for playback
 controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-and-replay).
 
+### Onboard instruments
+
+Choose **Settings → Connections and sources**. Add a receiver, select
+NMEA 0183, AIS only, SeaTalk 1 or UBX, enter a serial device, TCP host or
+UDP listener, then enable and save. Set priorities and transducer calibration
+under **Data sources**. The embedded receiver works offline. For a remote
+Signal K server, select **Next** from GPSD, enter a discovery URL, enable it
+and save. See the [connection guide](docs/vessel-data.md#touch-setup)
+for examples, receiver tests and status indicators.
+
 ### GPSD
 
 [Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Connections and sources**.
@@ -105,7 +115,7 @@ when several services are present, set `BBN_GPSD=host:port` to pin the source.
 For a daemon with several devices, set `BBN_GPSD_DEVICE` to the exact device
 path reported by GPSD (for example `/dev/ttyACM0`). Without a pin, reports
 from a second device suspend the fix as ambiguous. Restart after changing
-the environment. Use `BBN_GPSD=off` to disable reception. GPSD's JSON connection is read-only
+the environment. Use `BBN_GPSD=off` to disable GPSD alone. GPSD's JSON connection is read-only
 and unauthenticated. It needs no GPSD daemon on the display if the boat has
 a network server.
 
@@ -116,7 +126,7 @@ Unavailable readings including wind and depth remain blank. GPS course is never
 treated as radar heading. Radar registration still uses the scanner and its
 time-aligned Signal K navigation data.
 
-Use `--demo` to disable GPSD and show simulated instruments. The
+Use `--demo` to disable live vessel inputs and show simulated instruments. The
 [earlier camera-only captures](docs/native/README.md) illustrate layout.
 The [Vulkan captures](docs/radar/README.md#native-captures) show chart rendering.
 

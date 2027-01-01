@@ -175,7 +175,11 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         std::chrono::duration_cast<std::chrono::microseconds>(options.recovery).count());
     Nmea0183Input<double> decoder(model.store);
     std::vector<std::unique_ptr<Local>> local;
-    model.connections.reserve(options.inputs.size() + 1);
+    model.connections.reserve(options.inputs.size() + 2);
+    if (options.endpoint != "off") {
+        model.selection.set_priority(gpsSource, options.gpsPriority);
+        model.connections.push_back({.id = gpsSource, .startedUs = micros(options.clock())});
+    }
     for (auto& item : options.inputs) {
         auto& h = model.connections.emplace_back(Health{item.id});
         h.startedUs = micros(options.clock());
@@ -184,6 +188,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
     }
 #ifdef VESSEL_SIGNALK
     SignalKInput<double> remote(model.store, 200, 12);
+    SourceId nextRemote = 200;
     remote.max_age_us = 5000000;
     remote.future_slack_us = 1000000;
     std::unique_ptr<SignalKClient<double>> client;
@@ -207,6 +212,10 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
 #ifdef VESSEL_SIGNALK
         if (client) {
             client->poll();
+            while (nextRemote < 212 && !remote.label(nextRemote).empty()) {
+                model.selection.set_priority(nextRemote, options.remotePriority);
+                ++nextRemote;
+            }
             auto& health = model.connections.back();
             health.connected = client->connected();
             health.errors = client->failures() + remote.rejected();
