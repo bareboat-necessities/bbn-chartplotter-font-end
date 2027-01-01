@@ -11,18 +11,19 @@ void Helm::addInstruments() {
     const Rect r = area.instruments;
     const bool below = area.portrait;
     const bool showWind = model.equipment.windSensor;
-    const auto& boat = model.boat;
     if (model.page == Page::data) {
         ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
               p.box(b, 0, t.panel);
-              constexpr const char* labels[]{"SOG", "COG", "DEPTH", "APP WIND"};
+              auto correction = model.readings ? model.readings->depthOffsetCm() : 0;
+              const char* labels[]{"SOG", "COG", correction < 0 ? "BELOW KEEL" : correction > 0 ? "SURFACE" : "DEPTH", "APP WIND"};
               constexpr const char* units[]{"kn", "°T", "m", "kn"};
               auto speed = model.speed(), course = model.course();
+              const auto depth = model.depth(), wind = model.wind(vessel::Q::ApparentWindKn);
               const auto blank = Text().add("--");
               const Text values[]{speed ? number(*speed, 1) : blank,
                                   course ? Text().add_padded(int(std::lround(*course)) % 360, 3) : blank,
-                                  model.gps ? blank : number(boat.depth, 1),
-                                  !showWind || model.gps ? blank : number(boat.windSpeed, 1)};
+                                  depth ? number(*depth, 1) : blank,
+                                  wind ? number(*wind, 1) : blank};
               const int count = showWind ? 4 : 3;
               const int columns = below ? (showWind ? 2 : 3) : 1;
               const float w = b.width / columns, h = b.height / (count / columns);
@@ -83,15 +84,20 @@ void Helm::addInstruments() {
     auto& wind = ui.add<WindAngleGauge>();
     wind.set_title("APP WIND");
     wind.set_unit("");
-    if (!model.gps) {
-        wind.set_angle_deg(boat.windAngle);
-        wind.set_speed_kn(boat.windSpeed);
-    } else {
-        wind.set_angle_reading({});
-        wind.set_speed_reading({});
-    }
+    windGauge = &wind;
+    updateWind();
     wind.set_range(-150, 150);
     wind.set_zones({{-150, -20, &Theme::port}, {20, 150, &Theme::starboard}});
     configure(wind);
+}
+
+void Helm::updateWind() {
+    if (!windGauge) return;
+    auto speed = model.wind(vessel::Q::ApparentWindKn);
+    auto angle = model.wind(vessel::Q::ApparentWindDeg);
+    if (angle) windGauge->set_angle_deg(*angle);
+    else windGauge->set_angle_reading({});
+    if (speed) windGauge->set_speed_kn(*speed);
+    else windGauge->set_speed_reading({});
 }
 } // namespace helm

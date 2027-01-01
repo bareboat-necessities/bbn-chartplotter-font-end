@@ -394,6 +394,7 @@ int Helm::timeout() const {
 
 void Helm::rebuild() {
     speedGauge = nullptr;
+    windGauge = nullptr;
     gesture = {};
     ui.pointer_cancel();
     while (!ui.children().empty()) ui.remove(*ui.children().back());

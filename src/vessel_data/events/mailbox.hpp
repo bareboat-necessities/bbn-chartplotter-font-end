@@ -1,6 +1,7 @@
 #pragma once
 #include "vessel_data/core/model.hpp"
 #include <mutex>
+#include "vessel_data/api/history.hpp"
 #include <condition_variable>
 
 namespace helm::vessel {
@@ -11,6 +12,7 @@ struct Mailbox {
     std::shared_ptr<const Snapshot> current;
     std::uint64_t generation{}, cursor{};
     std::array<Event, Selection::EventLimit> events{};
+    std::array<Series, signalk_mini::quantity_count> history;
     std::condition_variable_any testRequested;
     uint64_t probeSequence{};
     std::optional<Input> request;
