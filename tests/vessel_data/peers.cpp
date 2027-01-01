@@ -55,6 +55,31 @@ void checkPeers(ReceiverId first, ReceiverId second) {
     CHECK(!mmsi.valid);
     f.send(first, part2);
     CHECK(mmsi.valid);
+    TrafficLog log;
+    auto publish = [&] {
+        f.model.traffic.tick(f.model.store, ++f.time);
+        log.flush(f.model.traffic, f.model.store.model().ais.targets);
+    };
+    publish();
+    const auto& ship = log.live.at(123456789);
+    CHECK(!ship->position && ship->details.imo == 9876543 && ship->details.shipType == 37);
+    CHECK(ship->details.callSign == "CALL123" && ship->details.destination == "HARBOR");
+    CHECK(!f.input.feed_line("!AIVDM,1,1,,A,11mg=5@P0oreDP8GD@44lRmD0000,0*00",
+                             first.source, ++f.time, true, ship_data_model::SensorSource::tcp, first.peer));
+    publish();
+    CHECK(!ship->position);
+    f.send(first, "AIVDM,1,1,,A,11mg=5@P0oreDP8GD@44lRmD0000,0");
+    publish();
+    CHECK(ship->position && ship->details.kind == Kind::classA && ship->headingDeg == 90.);
+    CHECK(ship->details.positionSource == first.source && ship->details.highAccuracy.has_value());
+    CHECK(ship->details.callSign == "CALL123");
+    // A late VDO removes the former target even if VDM continues on the other input.
+    f.send(second, "AIVDO,1,1,,A,11mg=5@P0oreDP8GD@44lRmD0000,0");
+    publish();
+    CHECK(log.live.empty());
+    f.send(first, "AIVDM,1,1,,A,11mg=5@P0oreDP8GD@44lRmD0000,0");
+    publish();
+    CHECK(log.live.empty());
 }
 } // namespace
 int main() {
