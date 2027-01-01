@@ -17,7 +17,7 @@ namespace helm {
 using namespace uwd;
 namespace {
 
-Layout arrange(Rect screen, Page page) {
+Layout arrange(Rect screen, Page page, size_t count) {
     Layout a;
     const auto [x, y, w, h] = screen;
     a.scale = std::clamp(std::min(w / 800, h / 480), 1.f, 1.6f);
@@ -33,11 +33,13 @@ Layout arrange(Rect screen, Page page) {
     if (page == Page::chart) return a;
     a.instruments = a.body;
     if (a.portrait) {
-        a.instruments.height = std::round(a.body.height * (page == Page::gauges ? .38f : .26f));
+        const float fraction = page == Page::gauges ? (count > 2 ? .52f : .38f) : (count > 4 ? .32f : .26f);
+        a.instruments.height = std::round(a.body.height * fraction);
         a.chart.height -= a.instruments.height;
         a.instruments.y = a.chart.bottom();
     } else {
-        a.instruments.width = std::round(w * (page == Page::gauges ? .4f : .2f));
+        const float fraction = page == Page::gauges ? (count > 2 ? .48f : .4f) : .2f;
+        a.instruments.width = std::round(w * fraction);
         a.chart.width -= a.instruments.width;
         a.instruments.x = a.chart.right();
     }
@@ -51,6 +53,10 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
     if (!this->preference.empty()) {
+        instrumentFile = this->preference;
+        instrumentFile += ".instruments.json";
+        if (auto layout = dashboard::Layout::load(instrumentFile)) instrumentLayout = std::move(*layout);
+        else layoutError = true;
         sensorFile = this->preference;
         sensorFile += ".connections.json";
         auto saved = vessel::Preferences::load(sensorFile);
@@ -101,8 +107,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     using vessel::Q;
     const auto& position = demo->data[Q::Position];
     model.boat = {{position.value, position.longitude_deg}, demo->value(Q::SpeedOverGroundKn).value(),
-                  demo->value(Q::DepthTransducerM).value(), demo->value(Q::ApparentWindKn).value(),
-                  demo->value(Q::ApparentWindDeg).value(), int(demo->value(Q::CourseTrueDeg).value())};
+                  int(demo->value(Q::CourseTrueDeg).value())};
     model.heading = model.boat.cog;
     engine->actions().centerOn(model.boat.position).value();
     initial = view();
@@ -174,6 +179,10 @@ void Helm::open(Panel panel) {
         model.mark = model.position();
     }
     if (model.panel==Panel::connections && editor.testing) vesselData.cancelTest();
+    if (panel == Panel::instruments) {
+        instrumentEditor = {.draft = instrumentLayout, .numeric = model.page == Page::data};
+        if (layoutError) instrumentEditor.message = "Invalid layout. Save to replace.";
+    }
     if (panel == Panel::connections) {
         editor = {};
         editor.draft = sensors;
@@ -220,7 +229,10 @@ bool Helm::shortcut(SDL_Keycode key) {
     if (key == SDLK_ESCAPE || key == SDLK_AC_BACK || key == SDLK_BACKSPACE) {
         if (model.panel == Panel::connections)
             connectionBack();
-        else if (model.panel == Panel::clearMob)
+        else if (model.panel == Panel::instruments && instrumentEditor.picking) {
+            instrumentEditor.picking.reset();
+            instrumentEditor.changed = true;
+        } else if (model.panel == Panel::clearMob)
             open(Panel::mob);
         else if (model.panel != Panel::none)
             open(Panel::none);
@@ -309,7 +321,8 @@ bool Helm::handle(const SDL_Event& event) {
     }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
-    if (std::exchange(editor.changed, false) || (scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
+    if (std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
+        (scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
@@ -419,8 +432,7 @@ int Helm::timeout() const {
 }
 
 void Helm::rebuild() {
-    speedGauge = nullptr;
-    windGauge = nullptr;
+    instrumentUpdates.clear();
     gesture = {};
     ui.pointer_cancel();
     while (!ui.children().empty()) ui.remove(*ui.children().back());
@@ -440,7 +452,10 @@ void Helm::rebuild() {
     input.fit_window(window, fw);
     if (scope) scope->rebuild = false;
     ui.set_theme(palette(model.mode));
-    area = arrange(ui.bounds(), model.page);
+    std::vector<vessel::Q> slots;
+    if (model.page == Page::gauges || model.page == Page::data)
+        slots = instrumentLayout.visible(model.page == Page::data, model.equipment);
+    area = arrange(ui.bounds(), model.page, slots.size());
     const bool radarPage = model.page == Page::radar;
     if (radarPage) {
         scope->layout(area.body);
@@ -453,6 +468,12 @@ void Helm::rebuild() {
     editor.list = nullptr;
     ui.set_insets({});
     ui.set_language(model.panel==Panel::connections?boat::language():Language::en);
+    if (model.panel == Panel::instruments) {
+        area.body.height = ui.bounds().height - area.body.y;
+        addInstrumentEditor();
+        addHeader();
+        return;
+    }
     if (model.panel == Panel::connections) {
         area.body.height = ui.bounds().height - area.body.y;
         addConnections();
@@ -472,7 +493,7 @@ void Helm::rebuild() {
         engine->processEvents();
         if (!r.empty()) addChart();
         if (radarPage) addRadar();
-        if (!area.instruments.empty()) addInstruments();
+        if (!area.instruments.empty()) addInstruments(slots);
     }
     if (model.panel != Panel::none) {
         // The page stays visible under the sheet, but Tab cannot go behind it.

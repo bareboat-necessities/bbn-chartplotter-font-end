@@ -37,6 +37,8 @@ void Helm::startGps(std::string endpoint, std::string device) {
     gpsDevice = std::move(device);
     liveSession = true;
     connect(sensors);
+    // A direct --page launch built the demo panel before the live session began.
+    if (!instrumentUpdates.empty()) rebuild();
 }
 
 void Helm::wakeForData() {
@@ -112,19 +114,10 @@ void Helm::receive(gpsd::Report report) {
     } else {
         nav.clearFix().value();
     }
+    if (model.readings && model.readings->mode == vessel::Mode::demo) model.readings.reset();
     model.gps = std::move(report);
-    updateSpeed();
-    updateWind();
+    updateInstruments();
     ui.invalidate();
 }
 
-void Helm::updateSpeed() {
-    if (!speedGauge) return;
-    auto speed = model.speed();
-    speedGauge->set_range(0, std::max(12., std::ceil(speed.value_or(0.) / 6) * 6));
-    if (speed)
-        speedGauge->set_value(*speed);
-    else
-        speedGauge->clear_value();
-}
 } // namespace helm

@@ -6,7 +6,8 @@
 #include "chart/vessel.hpp"
 #include "chart/traffic.hpp"
 #include "ui/connections/editor.hpp"
-#include <uwd/circular_gauge.hpp>
+#include "ui/instruments/layout.hpp"
+#include <functional>
 #include <uwd/wind_instrument.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <uwd/vulkan_renderer.hpp>
@@ -23,11 +24,11 @@ namespace chart = chart_api::chart;
 
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, modes, pilot, anchor, settings, connections, playback, traffic, power, sleeping, mob, clearMob };
+enum class Panel { none, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob };
 
 struct Instruments {
     chart::GeoPosition position{};
-    double sog{}, depth{}, windSpeed{}, windAngle{};
+    double sog{};
     int cog{};
     bool operator==(const Instruments&) const = default;
 };
@@ -41,12 +42,10 @@ struct State {
     std::optional<gpsd::Report> gps;
     std::shared_ptr<const vessel::Snapshot> readings;
     std::optional<double> depth() const {
-        if (!gps) return boat.depth;
         return readings ? readings->depth() : std::nullopt;
     }
     std::optional<double> wind(vessel::Q q) const {
         if (!equipment.windSensor) return {};
-        if (!gps) return q == vessel::Q::ApparentWindKn ? boat.windSpeed : boat.windAngle;
         return readings ? readings->value(q) : std::nullopt;
     }
     std::optional<chart::GeoPosition> position() const {
@@ -126,9 +125,13 @@ class Helm {
     void addConnections();
     void connect(const vessel::Preferences&);
     vessel::Subscription readings;
-    uwd::CircularGauge* speedGauge{};
-    uwd::WindAngleGauge* windGauge{};
-    void updateWind();
+    dashboard::Layout instrumentLayout;
+    dashboard::Editor instrumentEditor;
+    std::filesystem::path instrumentFile;
+    bool layoutError{};
+    std::vector<std::function<void()>> instrumentUpdates;
+    void addInstrumentEditor();
+    void updateInstruments();
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     bool needsClock() const;
@@ -139,7 +142,6 @@ class Helm {
     void showTraffic(const vessel::TrafficUpdate&);
     void inspectTraffic(uwd::Point);
     void centerOnFix();
-    void updateSpeed();
     bool hidden{}, settings{}, canSetup{};
     std::optional<radar::Display> scope;
     bool vulkan{};
@@ -161,7 +163,7 @@ class Helm {
     void addHeader();
     void addHome();
     void addChart();
-    void addInstruments();
+    void addInstruments(std::span<const vessel::Q> slots);
     void addPanel();
     void show(Page page);
     void open(Panel panel);

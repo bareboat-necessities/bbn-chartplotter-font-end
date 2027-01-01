@@ -45,11 +45,11 @@ chartplotter-front-end --no-autopilot --no-wind-sensor --no-radar
 | Option | Effect |
 | --- | --- |
 | `--no-autopilot` | Hide the Autopilot launcher and standby controls. |
-| `--no-wind-sensor` or `--no-wind` | Remove apparent wind from Chart + Gauges and Chart + Data. |
+| `--no-wind-sensor` or `--no-wind` | Hide wind instruments on both panels. |
 | `--no-compass` or `--no-heading` | Ignore external heading and skip the Signal K heading subscription on both radar channels. Radar can still use true bearings supplied by the scanner. |
 | `--no-radar` | Hide Radar, disable **4** and skip radar connections, simulation and preference access. |
 
-**Boat data** also respects `--no-speed-through-water` (`--no-stw`) and
+**Boat data** and **Instruments** also respect `--no-speed-through-water` (`--no-stw`) and
 `--no-attitude`. Heading and attitude share a row while either is enabled.
 The helm accepts `--no-engine-rpm` (`--no-rpm`), `--no-oil-pressure` and
 `--no-fuel-gauge` (`--no-fuel`) for equipment without instruments yet.
@@ -138,11 +138,14 @@ Use `--demo` to disable live vessel inputs and show simulated instruments. The
 [earlier camera-only captures](docs/native/README.md) illustrate layout.
 The [Vulkan captures](docs/radar/README.md#native-captures) show chart rendering.
 
-Choose **Chart** for the full workspace, **Chart + Gauges** for speed over
-ground and apparent wind, or **Chart + Data** for speed, true course over
-ground, depth and apparent wind speed. The instruments move below the
-chart in portrait. Switching layouts, returning Home and resizing preserve
-the camera and readings.
+Choose **Chart** for the full workspace, **Chart + Gauges** for up to four
+gauges or **Chart + Data** for up to six numbers. Open **Settings → Instruments**
+or tap any instrument to add, change, reorder or remove readings. Choose
+**Save** to keep both layouts. The instruments move below the chart in portrait.
+Switching layouts and resizing preserve the camera and readings.
+
+See the [instrument guide and screenshots](docs/instruments/README.md) for
+available readings, units, depth references and data quality indicators.
 
 | Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
