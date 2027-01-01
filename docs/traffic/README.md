@@ -87,3 +87,10 @@ in a full chart test build. The load test pans and updates ownship while evaluat
 AIS contacts and an independent radar track. It reports elapsed time without rendering.
 Run `build/helm-tests --traffic NEW_DIRECTORY` on a Vulkan-capable display to generate
 day, dusk and night screenshots at 800×480 and 360×640 using a synthetic replay.
+
+## References and limits
+
+* [ITU-R M.1371-6](https://www.itu.int/rec/R-REC-m.1371/en), Annex 1 §2.1.5 and Annex 8 §6, describes the three optional alphanumeric identity characters after a locating-device broadcast. The helm recognizes that suffix and older text without it. OFF and CANCEL prompt verification. They cannot clear a local MOB. Status 15 also means undefined outside the locating-device context.
+* [IMO SN.1/Circ.322](https://wwwcdn.imo.org/localresources/en/OurWork/Safety/Documents/IMO%20Documents%20related%20to/SN.1-Circ.322.pdf) describes devices that use the older SART wording. The helm uses the MMSI prefix to identify the type even with that wording. Test reports are visible as silent notices, a departure from request-only presentation.
+* [IMO MSC.191(79) §6.4](https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.191%2879%29.pdf) describes target data, danger, loss and association. This experimental display uses simplified symbols and separate tracks. It deliberately omits automatic AIS/radar association. Retention of lost warnings is limited to existing threats.
+* The [radar contract](../radar/README.md) governs subscriptions and command permissions. Radar tracks and AIS data remain distinct. A stalled reader resynchronizes without re-announcing unchanged threats. Seeking a recording discards traffic warnings from the previous playback interval.

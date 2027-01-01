@@ -65,10 +65,21 @@ Beacon activation(const vessel::Details& d) {
     if (d.kind != Kind::mob && d.kind != Kind::sart && d.kind != Kind::epirb) return Beacon::none;
     // Prefix identifies the device, never proof of activation. Use the latest
     // explicit evidence. A generic safety broadcast cannot cancel an alert.
-    const auto& t = d.safety;
+    std::string_view t = d.safety;
+    // M.1371-6 §A8-6 permits exactly three supplemental ID characters
+    // after the status. Do not accept arbitrary text containing a keyword.
+    const auto matches = [t](std::string_view text) {
+        if (t == text) return true;
+        if (t.size() != text.size() + 4 || !t.starts_with(text) || t[text.size()] != ' ') return false;
+        return std::ranges::all_of(t.substr(text.size() + 1), [](char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        });
+    };
     if (!d.safetyDestination && d.safetyUs >= d.statusUs) {
-        if (t == "SART ACTIVE" || t == "MOB ACTIVE" || t == "EPIRB ACTIVE") return Beacon::active;
-        if (t == "SART TEST" || t == "MOB TEST" || t == "EPIRB TEST") return Beacon::test;
+        if (matches("SART ACTIVE") || matches("MOB ACTIVE") || matches("EPIRB ACTIVE")) return Beacon::active;
+        if (matches("SART TEST") || matches("MOB TEST") || matches("EPIRB TEST")) return Beacon::test;
+        if (matches("SART OFF") || matches("MOB OFF") || matches("EPIRB OFF") ||
+            matches("MOB CANCEL") || matches("EPIRB CANCEL")) return Beacon::uncertain;
     }
     if (d.status == 14) return Beacon::active;
     if (d.status == 15) return Beacon::test;

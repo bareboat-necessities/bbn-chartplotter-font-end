@@ -109,6 +109,14 @@ void beacons() {
     contacts.evaluate(alarms, {}, 1002);
     CHECK(alarms.size() == 3 && contacts.tracks.at({974123456}).report->beacon == Beacon::active);
     CHECK(!contacts.tracks.at({974123456}).estimate.range);
+    beacon(974123456, Kind::epirb, {}, "EPIRB ACTIVE 8AB");
+    CHECK(contacts.tracks.at({974123456}).report->beacon == Beacon::active);
+    beacon(974123456, Kind::epirb, 14, "EPIRB CANCEL 8AB");
+    CHECK(contacts.tracks.at({974123456}).report->beacon == Beacon::uncertain);
+    beacon(972123456, Kind::mob, {}, "SART TEST 123");
+    CHECK(contacts.tracks.at({972123456}).report->beacon == Beacon::test);
+    beacon(972123456, Kind::mob, {}, "MOB TEST NOT CONFIRMED");
+    CHECK(contacts.tracks.at({972123456}).report->beacon == Beacon::uncertain);
 }
 
 int main() {
