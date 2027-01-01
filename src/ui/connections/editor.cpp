@@ -112,13 +112,17 @@ void Helm::reviewConnections() {
     if (e.index >= 2 && e.index < sensors.inputs.size() + 2 && !e.removing) {
         auto& previous = sensors.inputs[e.index - 2].input;
         auto& next = e.pending.inputs[e.index - 2].input;
-        if (previous.address != next.address || previous.transport != next.transport ||
-            previous.protocol != next.protocol || previous.portOrBaud != next.portOrBaud) {
+        const bool replaced = previous.address != next.address || previous.transport != next.transport ||
+                              previous.protocol != next.protocol ||
+                              (previous.transport != Transport::serial && previous.portOrBaud != next.portOrBaud);
+        if (replaced || previous.portOrBaud != next.portOrBaud) {
             e.pending.preferred.forget(previous.id);
+            if (replaced) e.pending.forgetAntennas(previous.id);
             next.depthOffsetCm = 0;
             next.depthPeer.reset();
         }
     }
+    if (e.pending.remote != sensors.remote) e.pending.forgetAntennas(200);
     if (!e.pending.valid()) {
         e.message = "Check address, device name and port";
         ui.invalidate();
@@ -183,6 +187,7 @@ void Helm::saveConnections() {
 void Helm::addConnections() {
     auto& e = editor;
     if (e.page <= Tab::details) return addOverview();
+    if (e.page == Tab::antennas || e.page == Tab::antenna) return addAntennas();
     if (e.page == Tab::sources || e.page == Tab::depth) return addSources();
     auto& d = e.draft;
     auto i = e.index;
@@ -303,6 +308,7 @@ void Helm::addConnections() {
             [this, &e, i] {
                 e.pending = sensors;
                 e.pending.preferred.forget(id(sensors, i));
+                e.pending.forgetAntennas(id(sensors, i));
                 if (i >= 2)
                     e.pending.inputs.erase(e.pending.inputs.begin() + i - 2);
                 else if (i) {
@@ -342,6 +348,8 @@ void Helm::addConnections() {
         if (!e.removing && i >= 2 && i < sensors.inputs.size() + 2 && !e.calibrating &&
             sensors.inputs[i - 2].input.depthOffsetCm != e.pending.inputs[i - 2].input.depthOffsetCm)
             note(form, "Changing the input resets depth correction");
+        if (e.pending.antennas.size() < sensors.antennas.size())
+            note(form, label("Antenna settings will be removed", ui.language()));
         if (configError) note(form, "Invalid profile", "Saving replaces the existing file.");
         if (!e.preferring && !i && (!gpsEndpoint.empty() || !gpsDevice.empty()))
             note(form, "GPSD environment override", "Saved values may not take effect.");

@@ -1,5 +1,5 @@
 #pragma once
-#include "vessel_data/api/service.hpp"
+#include "vessel_data/api/preferences.hpp"
 #include <chart_api/chart/navigation.hpp>
 
 namespace helm::gpsd {
@@ -13,6 +13,7 @@ struct Report {
     chart_api::chart::NavigationState fix{};
     Clock::time_point expires{};
     std::string source;
+    vessel::GnssReceiver receiver;
     bool expire(Clock::time_point now);
 };
 

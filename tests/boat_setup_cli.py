@@ -35,7 +35,7 @@ def launch(binary, work, title):
 
             # SDL maps the window before the first Vulkan frame is ready.
             deadline = time.monotonic() + 20
-            steps = ['Welcome', 'Boat', 'GPS antenna', 'Charts', 'Ready']
+            steps = ['Welcome', 'Boat', 'Routes', 'Charts', 'Ready']
             expected = f"Setup status | {title} | {steps.index(title) + 1} / {len(steps)}"
             while expected not in log.read_text():
                 if process.poll() is not None or time.monotonic() > deadline:
@@ -80,9 +80,8 @@ def checkpoint(file, step, **fields):
 # Touch targets on an 800x480 screen.
 START, BOAT, CHARTS = (487, 32), (553, 32), (685, 32)  # The steps in the header
 NEXT = OK = (610, 450)
-LENGTH, BEAM, GPS = (262, 279), (363, 356), (655, 280)  # On the picture of the boat, and beside it
-ELEVATION, ABOVE, BELOW = (575, 295), (472, 84), (610, 84)
-CLEAR, DONE = (471, 431), (612, 388)  # Keypad
+LENGTH, BEAM = (262, 279), (363, 356)
+DONE = (612, 388)  # Keypad
 
 
 def enter(tap, digits, *before):
@@ -117,49 +116,23 @@ def exercise(binary, work):
         tap(*BEAM)
         enter(tap, "3.8")
         checkpoint(file, 1, beamMeters=3.8)
-        tap(*GPS)
-        checkpoint(file, 2, antennaElevationMeters=None)
-        # The antenna belongs to the boat. Both steps lead to an editable page.
+        tap(*NEXT)
+        saved = checkpoint(file, 2, lengthMeters=12, beamMeters=3.8)
+        assert not any(key.startswith("antenna") for key in saved["vessel"])
         tap(*BOAT)
         checkpoint(file, 1, lengthMeters=12, beamMeters=3.8)
-        tap(*START)
-        checkpoint(file, 0, lengthMeters=12)
         tap(*NEXT)
-        checkpoint(file, 1)
-        tap(*NEXT)
-        checkpoint(file, 2, beamMeters=3.8)
-        tap(210, 300)  # aft and starboard
-        tap(*ELEVATION)
-        enter(tap, "3.25", ABOVE)
-        saved = checkpoint(file, 2, antennaElevationMeters=3.25)
-        boat = saved["vessel"]
-        assert boat["antennaForwardMeters"] < 0 < boat["antennaStarboardMeters"]
-        assert "airDraftMeters" not in boat
-
-    # The restarted wizard must open the GPS page and retain the unedited magnitude.
-    with launch(binary, work, "GPS antenna") as tap:
-        tap(*ELEVATION)
-        enter(tap, "", BELOW)
-        boat["antennaElevationMeters"] = -3.25
-        checkpoint(file, 2, **boat)
-        tap(*ELEVATION)
-        enter(tap, "0", CLEAR)  # at the waterline
-        boat["antennaElevationMeters"] = 0
-        checkpoint(file, 2, **boat)
-        tap(*ELEVATION)
-        enter(tap, "", CLEAR)  # unknown
-        boat.pop("antennaElevationMeters")
-        saved = checkpoint(file, 2, antennaElevationMeters=None, **boat)
-
+        saved = checkpoint(file, 2)
     saved["units"]["dimensions"] = "ft"
     saved["vessel"]["airDraftMeters"] = 17.5
     file.write_text(json.dumps(saved))
-    with launch(binary, work, "GPS antenna") as tap:
-        tap(*ELEVATION)
+    with launch(binary, work, "Routes") as tap:
+        tap(500, 93)
         enter(tap, "10")
-        checkpoint(file, 2, antennaElevationMeters=3.048, **saved["vessel"])
         tap(*OK)
-        saved = checkpoint(file, 3, antennaElevationMeters=3.048, **saved["vessel"])
+        saved = checkpoint(file, 3, **saved["vessel"])
+        assert math.isclose(saved["routing"]["underKeelClearanceMeters"], 3.048)
+        assert not any(key.startswith("antenna") for key in saved["vessel"])
         assert saved["setup"]["selected"] == ["world-shapes"]
 
     # Offline startup must retain saved catalogue choices even before a new

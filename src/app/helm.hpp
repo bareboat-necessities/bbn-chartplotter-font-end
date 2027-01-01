@@ -86,6 +86,7 @@ class Helm {
 
     const State& state() const { return model; }
     const Layout& layout() const { return area; }
+    chart::Vessel vesselGeometry() const { return engine->navigation().snapshot().vessel; }
     chart::View view() const { return engine->actions().view(); }
 #ifndef CHART_API_CHART_CAMERA_ONLY
     bool nightShadowVisible() const {
@@ -117,6 +118,11 @@ class Helm {
     ReceiverEvents receiverEvents;
     void addOverview();
     void addSources();
+    ConnectionEditor::Receivers antennaSources() const;
+    void addAntennas();
+    void applyAntenna(const vessel::GnssReceiver&);
+    vessel::Antenna activeAntenna;
+    bool dimensionsInFeet{};
 
     void saveConnections();
     void reviewConnections();

@@ -23,7 +23,6 @@ Helm::Tools::Tools(chart::Engine& engine, const chart::setup::Profile* profile)
                        [file = profile->file, terms] { chart::setup::Profile::rememberNoaa(file, terms); });
     packs.setAutoRelief(profile->data.at("setup").value("autoRelief", false));
     const auto vessel = profile->vessel();
-    engine.navigation().setVessel(vessel).value();
     // Missing margins must never be interpreted as confirmed zero clearances.
     const auto& margins = profile->data.at("routing");
     const bool complete = vessel.lengthMeters && vessel.beamMeters && vessel.draftMeters && vessel.airDraftMeters &&

@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -85,6 +86,41 @@ std::string Preferences::receiverName(size_t index) const {
     return copies > 1 ? label + " (" + std::to_string(ordinal) + ")" : label;
 }
 
+bool Antenna::valid() const {
+    if (forward.has_value() != starboard.has_value()) return false;
+    for (auto distance : {forward, starboard, elevation})
+        if (distance && (!std::isfinite(*distance) || std::abs(*distance) > 1e6)) return false;
+    return true;
+}
+
+GnssReceiver gpsdReceiver(const std::string& endpoint, const std::string& device) {
+    // GPSD peer slots are reused after WATCH reconnects. A device path
+    // belongs to its daemon. Do not persist credentials from network URIs.
+    if (endpoint.empty() || endpoint == "off" || endpoint.find_first_of("@?#") != std::string::npos ||
+        device.find_first_of("@?#") != std::string::npos)
+        return {};
+    auto address = endpoint.find(':') == std::string::npos ? endpoint + ":2947" : endpoint;
+    return {gpsSource, device.empty() ? address : address + " · " + device};
+}
+
+GnssReceiver positionReceiver(const Snapshot& s) {
+    const auto& fix = s.data[Q::Position];
+    if (s.mode != Mode::live || !fix.valid) return {};
+    if (fix.source == gpsSource) return gpsdReceiver(s.endpoint, s.device);
+    if (matchesSource(200, fix.source))
+        return s.positionFeed.empty() ? GnssReceiver{} : GnssReceiver{200, s.positionFeed};
+    return {fix.source, fix.peer ? std::to_string(fix.peer) : ""};
+}
+
+Antenna Preferences::antenna(const GnssReceiver& receiver) const {
+    auto found = antennas.find(receiver);
+    return found == antennas.end() ? Antenna{} : found->second;
+}
+
+void Preferences::forgetAntennas(unsigned connection) {
+    std::erase_if(antennas, [connection](const auto& pair) { return pair.first.connection == connection; });
+}
+
 bool Preferences::valid() const {
     if (!text(gpsName, 128) || !text(remoteName, 128) || !text(disabledEndpoint, 256)) return false;
     if (gpsPriority < 0 || gpsPriority > 1000 || remotePriority < 0 || remotePriority > 1000) return false;
@@ -111,6 +147,22 @@ bool Preferences::valid() const {
                        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]") !=
                        std::string::npos)
             return false;
+    }
+    for (const auto& [receiver, offsets] : antennas) {
+        const auto& [id, identity] = receiver;
+        if (!offsets.valid() || offsets == Antenna{} || !text(identity, 512)) return false;
+        if (id == gpsSource || id == 200) {
+            if (identity.empty() || (id == 200 && remote.empty())) return false;
+            continue;
+        }
+        auto it = std::ranges::find_if(inputs, [id](const Entry& e) { return e.input.id == id; });
+        if (it == inputs.end() || !supports(2 + (it - inputs.begin()), Device::gnss)) return false;
+        if (it->input.transport == Transport::udp) {
+            uint64_t peer{};
+            auto end = identity.data() + identity.size();
+            auto result = std::from_chars(identity.data(), end, peer);
+            if (result.ec != std::errc{} || result.ptr != end || !peer) return false;
+        } else if (!identity.empty()) return false;
     }
     for (size_t k = 0; k < preferred.ids.size(); ++k) {
         auto id = preferred.ids[k];
@@ -225,6 +277,20 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
         }
         p.inputs.push_back({std::move(c), v.at("enabled").get<bool>(), v.value("name", "")});
     }
+    if (j.contains("antennas")) {
+        if (!j.at("antennas").is_array()) return {};
+        for (const auto& a : j.at("antennas")) {
+            GnssReceiver receiver{unsigned(integer(a, "connection", gpsSource, 200)),
+                                  a.at("receiver").get<std::string>()};
+            auto distance = [&](const char* key) -> std::optional<double> {
+                if (!a.contains(key)) return {};
+                if (!a.at(key).is_number()) throw std::invalid_argument(key);
+                return a.at(key).get<double>();
+            };
+            Antenna offsets{distance("forwardMeters"), distance("starboardMeters"), distance("elevationMeters")};
+            if (!p.antennas.emplace(receiver, offsets).second) return {};
+        }
+    }
     if (!p.valid()) return {};
     return p;
 } catch (const std::exception&) {
@@ -253,6 +319,13 @@ bool Preferences::save(const fs::path& path) const try {
         {"inputs", items}};
     for (size_t i = 0; i < deviceKeys.size(); ++i)
         j["preferredSources"][deviceKeys[i]] = preferred.ids[i];
+    for (const auto& [receiver, offsets] : antennas) {
+        Json a{{"connection", receiver.connection}, {"receiver", receiver.identity}};
+        if (offsets.forward) a["forwardMeters"] = *offsets.forward;
+        if (offsets.starboard) a["starboardMeters"] = *offsets.starboard;
+        if (offsets.elevation) a["elevationMeters"] = *offsets.elevation;
+        j["antennas"].push_back(std::move(a));
+    }
     j["gpsName"] = gpsName;
     j["remoteName"] = remoteName;
     j["disabledEndpoint"] = disabledEndpoint;

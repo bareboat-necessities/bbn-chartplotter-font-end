@@ -96,6 +96,16 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
 #endif
     engine->start().value();
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (profile && profile->complete()) {
+        // The shared profile supplies hull dimensions only. A GNSS offset
+        // becomes meaningful when its receiver supplies a live position.
+        const auto hull = profile->vessel();
+        engine->navigation().setVessel({.lengthMeters = hull.lengthMeters,
+                                        .beamMeters = hull.beamMeters,
+                                        .draftMeters = hull.draftMeters,
+                                        .airDraftMeters = hull.airDraftMeters}).value();
+        dimensionsInFeet = profile->data.at("units").value("dimensions", "m") == "ft";
+    }
     if (vulkan) tools = std::make_unique<Tools>(*engine, profile);
     canSetup = tools && profile;
 #endif
@@ -354,6 +364,13 @@ bool Helm::needsClock() const {
 bool Helm::render() {
     if (hidden) return false;
     refreshGps();
+    // Rebuild only the chooser when a receiver appears or changes. An
+    // open placement draft stays bound to the original physical receiver.
+    if (model.panel == Panel::connections && editor.page == ConnectionEditor::Page::antennas &&
+        editor.listed != antennaSources()) {
+        if (editor.list) editor.offset = editor.list->offset();
+        rebuild();
+    }
     if (needsClock() && gpsd::Clock::now() >= clockRefresh) {
         auto utc = std::chrono::system_clock::now();
         clockRefresh = gpsd::Clock::now() + std::chrono::duration_cast<gpsd::Clock::duration>(

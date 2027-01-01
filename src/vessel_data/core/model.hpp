@@ -30,6 +30,7 @@ class Model {
     Store store;
     Status status = Status::searching;
     std::string endpoint;
+    std::vector<std::string> remoteLabels;
     Mode mode = Mode::live;
     explicit Model(std::string device = {});
     ~Model();
