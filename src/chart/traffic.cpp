@@ -132,17 +132,29 @@ void Helm::showTraffic(const vessel::TrafficUpdate& update) {
 void Helm::monitorTraffic() {
     using namespace std::chrono;
     const auto now = vessel::Clock::now();
-    if (now < nextTraffic) return;
-    nextTraffic = now + milliseconds(500);
     auto& contacts = trafficLayer.contacts;
     const traffic::Reports empty;
     auto radarTracks = [&](const radar::Display& channel) -> const traffic::Reports& {
-        if (model.replay || hidden || model.page != Page::radar ||
-            !channel.data.online || channel.simulated() || channel.data.source.replay) return empty;
+        if (model.replay || hidden || model.page != Page::radar || model.panel == Panel::sleeping ||
+            channel.sheet == radar::Sheet::source || !channel.data.online || channel.simulated() ||
+            channel.data.source.replay) return empty;
         return channel.tracks;
     };
-    contacts.replaceRadar(scope ? radarTracks(*scope) : empty,
-                          scope && scope->secondary ? radarTracks(*scope->secondary) : empty);
+    const auto& first = scope ? radarTracks(*scope) : empty;
+    const auto& second = scope && scope->secondary ? radarTracks(*scope->secondary) : empty;
+    if (now < nextTraffic) {
+        // The adapter publishes an entire immutable channel snapshot at
+        // once. Withdraw lost registration immediately between age sweeps.
+        auto current = [&](const traffic::Reports& source) {
+            if (source.empty()) return true;
+            auto found = contacts.tracks.find(source.front()->id);
+            return found != contacts.tracks.end() && found->second.report == source.front();
+        };
+        auto n = std::distance(contacts.tracks.begin(), contacts.tracks.lower_bound({1}));
+        if (size_t(n) == first.size() + second.size() && current(first) && current(second)) return;
+    }
+    nextTraffic = now + milliseconds(500);
+    contacts.replaceRadar(first, second);
     traffic::Motion boat;
     if (auto p = model.position()) boat.position = traffic::GeoPoint{p->longitude, p->latitude};
     boat.knots = model.speed();
@@ -156,6 +168,8 @@ void Helm::monitorTraffic() {
         boat.speedAge = age(vessel::Q::SpeedOverGroundKn);
         boat.courseAge = age(vessel::Q::CourseTrueDeg);
     }
+    // Never use the demo vessel as the reference for live radar returns.
+    if (!model.replay && !model.gps) boat = {};
     contacts.evaluate(alarmService, boat, tick);
     if (!trafficLayer.sync(engine->overlays()))
         std::fputs("Traffic overlay update rejected\n", stderr);
