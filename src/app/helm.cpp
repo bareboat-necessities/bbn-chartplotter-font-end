@@ -57,8 +57,14 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
-    trafficLayer.contacts.limits = launch.encounters;
-    shallowMetres = launch.shallowMetres;
+    limitEditor.overrides = launch.alarmOverrides;
+    if (!this->preference.empty()) {
+        limitEditor.file = this->preference;
+        limitEditor.file += ".alarms.json";
+        if (auto limits = alarms::Limits::load(limitEditor.file)) limitEditor.saved = *limits;
+        else limitEditor.corrupt = true;
+    }
+    applyLimits();
     if (!this->preference.empty()) {
         instrumentFile = this->preference;
         instrumentFile += ".instruments.json";
@@ -212,6 +218,10 @@ void Helm::open(Panel panel) {
         editor.draft = sensors;
         if (configError) editor.message = "Invalid file. Save replaces it.";
     }
+    if (panel == Panel::limits && model.panel != Panel::limitKeypad) {
+        limitEditor.draft = limitEditor.saved;
+        limitEditor.error.clear();
+    }
     if (panel == Panel::alarms) {
         alarmIndex = 0;
         alarmHistory = false;
@@ -267,7 +277,10 @@ void Helm::zoom(double factor, Point anchor) {
 
 bool Helm::shortcut(SDL_Keycode key) {
     if (key == SDLK_ESCAPE || key == SDLK_AC_BACK || key == SDLK_BACKSPACE) {
-        if (model.panel == Panel::connections)
+        if (model.panel == Panel::limitKeypad) {
+            limitEditor.error.clear();
+            open(Panel::limits);
+        } else if (model.panel == Panel::connections)
             connectionBack();
         else if (model.panel == Panel::instruments && instrumentEditor.picking) {
             instrumentEditor.picking.reset();

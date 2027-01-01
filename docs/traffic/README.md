@@ -65,6 +65,9 @@ fresh positions without usable motion. Displayed motion and true heading are sep
 reported values. Accuracy, manoeuvres, latency, current and the local frame limit precision.
 The helm also applies its normal ownship fix timeout.
 
+Edit these shared AIS and radar limits in [Settings → Alarm limits](../../README.md#local-alarms).
+Explicit launch options override individual saved values for one run.
+
 | Launch option | Default | Behaviour |
 | --- | --- | --- |
 | `--close-nm` | 0.1 | Warn on immediate proximity even without velocity. |
@@ -101,3 +104,10 @@ day, dusk and night screenshots at 800×480 and 360×640 using a synthetic repla
 * [IMO SN.1/Circ.322](https://wwwcdn.imo.org/localresources/en/OurWork/Safety/Documents/IMO%20Documents%20related%20to/SN.1-Circ.322.pdf) describes devices that use the older SART wording. The helm uses the MMSI prefix to identify the type even with that wording. Test reports are visible as silent notices, a departure from request-only presentation.
 * [IMO MSC.191(79) §6.4](https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.191%2879%29.pdf) describes target data, danger, loss and association. This experimental display uses simplified symbols and separate tracks. It deliberately omits automatic AIS/radar association. Retention of lost warnings is limited to existing threats.
 * The [radar contract](../radar/README.md) governs subscriptions and command permissions. Radar tracks and AIS data remain distinct. A stalled reader resynchronizes without re-announcing unchanged threats. Seeking a recording discards traffic warnings from the previous playback interval.
+
+### Alarm controls on small screens
+
+| Display | Alarm limits | Numeric entry |
+| --- | --- | --- |
+| 800 × 480 | [Settings](alarm-limits-800.png) | [Keypad](alarm-keypad-800.png) |
+| 360 × 640 | [Settings](alarm-limits-360.png) | [Keypad](alarm-keypad-360.png) |

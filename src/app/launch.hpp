@@ -8,7 +8,7 @@
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include <chart_api/chart/tools/profile.hpp>
 #endif
-#include "traffic/encounter.hpp"
+#include "alarms/limits.hpp"
 #include <span>
 #include <string_view>
 
@@ -33,8 +33,7 @@ struct Launch {
     bool fullscreen{};
     bool demo{}, smoke{}, vulkanSmoke{};
     std::filesystem::path record, replay;
-    double shallowMetres{};
-    traffic::Limits encounters;
+    alarms::Limits::Overrides alarmOverrides{};
 };
 
 Launch parseLaunch(std::span<const std::string_view> args);

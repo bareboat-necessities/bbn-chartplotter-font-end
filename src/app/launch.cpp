@@ -7,7 +7,7 @@
 #ifdef CHART_API_CHART_CAMERA_ONLY
 #include <nlohmann/json.hpp>
 #endif
-#include <charconv>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -74,23 +74,14 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         else if (key == "--record") launch.record = path();
         else if (key == "--replay") launch.replay = path();
         else if (key == "--config") profile = path();
-        else if (key == "--cpa-nm" || key == "--close-nm" || key == "--tcpa-minutes") {
-            const auto value = argument();
-            const auto end = value.data() + value.size();
-            double n{};
-            const auto [last, error] = std::from_chars(value.data(), end, n);
-            if (last != end || error != std::errc{} || !(n > 0 && n <= (key == "--tcpa-minutes" ? 60 : 20)))
-                throw std::invalid_argument("Traffic limits must be positive, up to 20 NM or 60 minutes");
-            if (key == "--tcpa-minutes") launch.encounters.horizon = n * 60;
-            else if (key == "--close-nm") launch.encounters.close = n * 1852;
-            else launch.encounters.cpa = n * 1852;
-        }
-        else if (key == "--shallow-metres") {
-            const auto value = argument();
-            const auto end = value.data() + value.size();
-            const auto [last, error] = std::from_chars(value.data(), end, launch.shallowMetres);
-            if (last != end || error != std::errc{} || !(launch.shallowMetres > 0 && launch.shallowMetres <= 1000))
-                throw std::invalid_argument("--shallow-metres requires a positive depth up to 1000 m");
+        else if (auto field = std::ranges::find(alarms::Limits::fields, key, &alarms::Limits::Definition::option);
+                 field != std::end(alarms::Limits::fields)) {
+            const auto index = field - alarms::Limits::fields;
+            auto value = alarms::Limits::parse(index, argument());
+            if (!value) throw std::invalid_argument(std::string(key) + " requires a positive value up to " +
+                std::to_string(int(field->maximum)) + " " + field->unit +
+                (index == alarms::Limits::depth ? " or off" : ""));
+            launch.alarmOverrides[index] = *value;
         }
         else if (input == "--fullscreen") launch.fullscreen = true;
         else if (key == "--page") {

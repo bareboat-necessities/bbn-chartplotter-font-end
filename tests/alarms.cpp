@@ -1,9 +1,43 @@
 #include "alarms/service.hpp"
+#include "app/launch.hpp"
+#include <fstream>
 #include <stdexcept>
 using namespace helm::alarms;
 using namespace std::chrono_literals;
 #define CHECK(x) do { if (!(x)) throw std::runtime_error(#x); } while (false)
+void limits() {
+    for (size_t i = 0; i < Limits::count; ++i) {
+        const auto& field = Limits::fields[i];
+        for (auto bad : {"", "0", "-1", "inf", "nan", "1.0m", "1e500", "1000.001"}) {
+            CHECK(!Limits::parse(i, bad));
+            const std::string_view args[]{field.option, bad};
+            try { (void)helm::parseLaunch(args); CHECK(false); } catch (const std::invalid_argument&) {}
+        }
+        CHECK(Limits::parse(i, ".01") == .01);
+        CHECK(Limits::parse(i, std::to_string(field.maximum)) == field.maximum);
+        CHECK(!Limits::parse(i, std::to_string(field.maximum + .01)));
+    }
+    Limits saved;
+    saved.values = {.4, .7, 30, 2.5};
+    auto file = std::filesystem::temp_directory_path() /
+                ("limits-" + std::to_string(Clock::now().time_since_epoch().count()));
+    CHECK(Limits::load(file)->values == Limits{}.values);
+    CHECK(saved.save(file));
+    const std::string_view args[]{"--close-nm=.1", "--shallow-metres", "off"};
+    auto effective = Limits::load(file)->effective(helm::parseLaunch(args).alarmOverrides);
+    auto limits = effective.encounters();
+    CHECK(limits.close == .1 * 1852 && limits.cpa == .7 * 1852 && limits.horizon == 1800);
+    CHECK(!effective.values[Limits::depth] && Limits::load(file)->values == saved.values);
+    CHECK(!saved.save(file / "child"));
+    std::ofstream(file) << "bad";
+    CHECK(!Limits::load(file));
+    std::ofstream(file) << R"({"version":1,"closeNm":0.1,"cpaNm":0.5,"tcpaMinutes":61,"shallowMetres":"off"})";
+    CHECK(!Limits::load(file));
+    CHECK(Limits{}.save(file) && Limits::load(file)->values == Limits{}.values);
+    std::filesystem::remove(file);
+}
 int main() {
+    limits();
     Clock::time_point time{};
     bool working = true;
     int tones{};
@@ -67,6 +101,17 @@ int main() {
     CHECK(s.first()->audible());
     depth.sample(s, 2., 2.3, 0);
     CHECK(!s.first());
+    s.report(two);
+    depth.sample(s, 2., 1., 0);
+    CHECK(s.size() == 2);
+    depth.sample(s, 0, {}, 0);
+    CHECK(s.size() == 1 && s.first()->event.key == two.key);
+    depth.sample(s, 2., 2.1, 0);
+    CHECK(s.size() == 1);
+    depth.sample(s, 2., {}, 0);
+    CHECK(s.size() == 2);
+    depth.sample(s, 2., 1.9, 0);
+    CHECK(s.size() == 2);
     for (int i = 0; i < 500; ++i) {
         s.report(one);
         s.resolve(one.key);

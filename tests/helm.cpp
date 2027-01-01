@@ -831,7 +831,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
 
 void startupOptions(SDL_Window* window) {
     using namespace std::literals;
-    CHECK(parseLaunch(std::array{"--shallow-metres=2.5"sv}).shallowMetres == 2.5);
+    CHECK(parseLaunch(std::array{"--shallow-metres=2.5"sv}).alarmOverrides[alarms::Limits::depth] == 2.5);
     const auto defaults = parseLaunch({});
     CHECK(!defaults.fullscreen && defaults.page == Page::home);
     const auto replay = parseLaunch(std::array{"--replay=test.jsonl"sv});
@@ -1726,6 +1726,101 @@ void navigation(Fixture& f) {
     }
 }
 
+void alarmLimits(SDL_Window* window) {
+    using alarms::Limits;
+    const auto pref = std::filesystem::temp_directory_path() /
+                      ("helm-limits-" + std::to_string(alarms::Clock::now().time_since_epoch().count()));
+    auto path = pref;
+    path += ".alarms.json";
+    {
+        Fixture f{window, {window, pref}};
+        f.tap("Settings");
+        f.tap("Alarm limits");
+        f.tap("CPA");
+        f.tap("0");
+        f.tap("Done");
+        CHECK(f.app.state().panel == Panel::limitKeypad);
+        f.tap("Delete");
+        f.tap("1");
+        f.tap("Done");
+        f.tap("Cancel");
+        CHECK(!std::filesystem::exists(path));
+        f.tap("Alarm limits");
+        f.tap("TCPA");
+        f.tap("5");
+        f.tap("Done");
+        f.tap("Shallow depth");
+        f.tap("9");
+        f.tap(".");
+        f.tap("5");
+        f.tap("Done");
+        for (auto [w, h] : {std::pair{800, 480}, std::pair{360, 640}}) {
+            f.resize(w, h);
+            auto capture = [&](std::string name) {
+                if (!std::getenv("BBN_CAPTURE_LIMITS")) return;
+                f.app.render();
+                auto file = name + "-" + std::to_string(w) + ".bmp";
+                CHECK(!SDL_SaveBMP(SDL_GetWindowSurface(window), file.c_str()));
+            };
+            capture("alarm-limits");
+            f.tap("Immediate proximity");
+            f.tap(".");
+            f.tap("2");
+            capture("alarm-keypad");
+            f.tap("Back");
+        }
+        f.tap("Save");
+        f.app.monitor();
+        CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::depth);
+        const auto saved = Limits::load(path).value();
+        CHECK(saved.values[Limits::depth] == 9.5 && saved.values[Limits::tcpa] == 5 &&
+              saved.values[Limits::cpa] == .5 && saved.values[Limits::close] == .1);
+        f.tap("Alarm limits");
+        f.tap("Defaults");
+        f.tap("Cancel");
+        f.app.monitor();
+        CHECK(f.app.topAlarm());
+    }
+    {
+        const std::string_view args[]{"--tcpa-minutes=15"};
+        Fixture f{window, {window, pref, parseLaunch(args)}};
+        f.app.monitor();
+        CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::depth);
+        f.tap("Settings");
+        f.tap("Alarm limits");
+        f.tap("TCPA");
+        CHECK(f.app.state().panel == Panel::limits);
+        f.tap("Shallow depth");
+        f.tap("Off");
+        f.tap("Save");
+        f.app.monitor();
+        CHECK(!f.app.topAlarm() && Limits::load(path)->values[Limits::tcpa] == 5);
+        f.resize(800, 480);
+    }
+    {
+        Fixture f{window, {window, pref}};
+        f.tap("Settings");
+        f.tap("Alarm limits");
+        f.tap("Defaults");
+        f.tap("Save");
+        CHECK(Limits::load(path)->values == Limits{}.values);
+        std::filesystem::remove(path);
+        std::filesystem::create_directory(path);
+        f.tap("Alarm limits");
+        f.tap("Save");
+        CHECK(f.app.state().panel == Panel::limits);
+        std::filesystem::remove(path);
+    }
+    std::ofstream(path) << "broken";
+    Fixture f{window, {window, pref}};
+    CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::storage);
+    f.tap("Settings");
+    f.tap("Alarm limits");
+    f.tap("Save");
+    CHECK(!f.app.topAlarm());
+    std::filesystem::remove(path);
+}
+
 void demos(Fixture& f) {
     const auto& state = f.app.state();
     CHECK(state.mode == Mode::night && state.page == Page::home);
@@ -2151,6 +2246,10 @@ int main(int argc, char** argv) try {
         return 0;
     }
 #endif
+    if (argc == 2 && std::string_view(argv[1]) == "--alarm-limits") {
+        alarmLimits(window.get());
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--instruments") {
         instrumentLayouts(window.get());
         return 0;
