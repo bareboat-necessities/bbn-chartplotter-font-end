@@ -29,6 +29,8 @@ void remote() {
     CHECK(box->current->health(200)->lastAisUs == micros(clock));
     const auto target = box->traffic.live.at(234567890);
     CHECK(target->remote && target->position && target->position->longitude == -71);
+    CHECK(!target->details.highAccuracy && !target->details.raim && target->details.remoteMask);
+    CHECK(target->details.speedUs == micros(clock) && target->details.courseUs == micros(clock));
     CHECK(target->speedKn && std::abs(*target->speedKn - 10) < .001);
     CHECK(target->courseDeg && std::abs(*target->courseDeg - 90) < .001);
     CHECK(target->dynamicUs == micros(clock) && target->staticUs == micros(clock));
@@ -39,6 +41,34 @@ void remote() {
     box->publish(model, clock);
     const auto after = box->traffic.live.at(234567890);
     CHECK(after->staticUs == micros(clock) && after->dynamicUs == target->dynamicUs);
+    CHECK(after->details.speedUs == target->details.speedUs);
+    clock.monotonic += 181s;
+    box->publish(model, clock);
+    CHECK(box->traffic.live.at(234567890)->stale);
+    CHECK(input.delta(R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{
+        "$source":"ais","values":[{"path":"name","value":"New name"}]}]})",
+                      micros(clock), t + 182000000));
+    box->publish(model, clock);
+    CHECK(box->traffic.live.at(234567890)->stale);
+    auto position = [&](const std::string& source, int second, const std::string& value) {
+        clock.monotonic += 100ms;
+        auto change = R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{"$source":")" + source +
+                      R"(","timestamp":"2026-12-31T00:03:0)" + std::to_string(second) +
+                      R"(Z","values":[{"path":"navigation.position","value":)" + value + "}]}]}";
+        CHECK(input.delta(change, micros(clock), t + 184000000));
+        box->publish(model, clock);
+        return box->traffic.live.at(234567890);
+    };
+    auto recovered = position("ais", 3, R"({"latitude":40,"longitude":10})");
+    CHECK(!recovered->stale && recovered->trail.size() == 1);
+    CHECK(position("ais", 2, R"({"latitude":41,"longitude":10})")->position->latitude == 40);
+    CHECK(position("other", 4, "null")->position);
+    auto switched = position("other", 4, R"({"latitude":42,"longitude":12})");
+    CHECK(switched->trail.size() == 1 && switched->details.positionSource != recovered->details.positionSource);
+    CHECK(switched->details.nameSource == recovered->details.nameSource);
+    CHECK(position("ais", 4, "null")->position);
+    auto withdrawn = position("other", 4, "null");
+    CHECK(!withdrawn->position && withdrawn->stale && withdrawn->name == "New name");
 }
 
 int main() {
@@ -78,6 +108,10 @@ int main() {
     feed(base + 4096);
     box->publish(model, clock);
     CHECK(box->traffic.live.size() == 4096);
+    uint64_t stalled{};
+    auto full = box->traffic.since(stalled);
+    CHECK(full.reset && full.changes.size() == 4096);
+    for (const auto& change : full.changes) CHECK(change.target == box->traffic.live.at(change.mmsi));
     ais.own_vessel.mmsi.set(base, micros(clock));
     clock.monotonic += 2s;
     box->publish(model, clock);

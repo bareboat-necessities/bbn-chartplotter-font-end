@@ -31,8 +31,8 @@ if(FETCHCONTENT_SOURCE_DIR_SIGNALK_MINI)
         COMMAND_ERROR_IS_FATAL ANY)
 endif()
 FetchContent_Declare(signalk_mini
-    URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/e718e8b19b2db56017fbd20d6dd9bd3f0aae39ec
-    URL_HASH SHA256=94f1f9fd0b7813786990bdb57e8a6811391aa512bc5f784507d89eeabbb04eb5
+    URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/319c5f52ac01ffc09ffe4ef6f827c6cac1f9bf7a
+    URL_HASH SHA256=cfbe3292d7f8697a026608198abf13de32a6631d1ffeb206348ec6b3f0e81b15
     PATCH_COMMAND ${mini_patch})
 set(SIGNALK_MINI_JSON ON)
 if(CURL_VERSION_STRING VERSION_GREATER_EQUAL "8.14" OR CURL_VERSION VERSION_GREATER_EQUAL "8.14")

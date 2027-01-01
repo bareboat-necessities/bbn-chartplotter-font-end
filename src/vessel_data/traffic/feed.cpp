@@ -7,6 +7,57 @@
 
 namespace helm::vessel {
 using namespace ship_data_model;
+namespace {
+Kind category(const AisTargetData<double>& t) {
+    switch (t.mmsi.value / 1000000) {
+    case 970: return Kind::sart;
+    case 972: return Kind::mob;
+    case 974: return Kind::epirb;
+    }
+    if (t.sar_aircraft) return Kind::aircraft;
+    if (t.base_station) return Kind::base;
+    if (t.aid_to_navigation) {
+        if (!t.virtual_aid.valid || t.remote(AisField::Special)) return Kind::aid;
+        return t.virtual_aid.value ? Kind::virtualAid : Kind::physicalAid;
+    }
+    if (t.class_known) return t.class_b ? Kind::classB : Kind::classA;
+    return Kind::unknown;
+}
+
+Details describe(const AisTargetData<double>& t) {
+    Details d;
+    d.kind = category(t);
+    d.callSign = t.call_sign;
+    d.destination = t.destination;
+    d.safety = t.safety_text;
+    d.safetyUs = t.safety_us;
+    d.safetySource = t.safety_input_id;
+    d.safetyDestination = t.safety_destination;
+    d.seenUs = t.last_seen_us;
+    d.nameSource = t.name_input_id;
+    d.positionSource = t.position_input_id;
+    d.remoteMask = t.remote_mask;
+    if (d.remoteMask) d.remoteSources.assign(std::begin(t.remote_id), std::end(t.remote_id));
+    if (t.imo_number.valid && t.imo_number.value) d.imo = t.imo_number.value;
+    if (t.ship_type.valid && t.ship_type.value) d.shipType = t.ship_type.value;
+    if (t.navigation_status.valid) d.status = t.navigation_status.value;
+    if (t.aid_type.valid) d.aidType = t.aid_type.value;
+    if (t.length_m.valid) d.lengthM = t.length_m.value;
+    if (t.beam_m.valid) d.beamM = t.beam_m.value;
+    if (t.rate_of_turn_deg_min.valid) d.turnDegMin = t.rate_of_turn_deg_min.value;
+    if (t.latitude_deg.valid && t.longitude_deg.valid && !t.remote(AisField::Position)) {
+        d.highAccuracy = t.position_accuracy;
+        d.raim = t.raim;
+    }
+    d.speedUs = t.speed_over_ground_kn.last_update_us;
+    d.courseUs = t.course_over_ground_deg.last_update_us;
+    d.headingUs = t.true_heading_deg.last_update_us;
+    d.statusUs = t.navigation_status.last_update_us;
+    d.turnUs = t.rate_of_turn_deg_min.last_update_us;
+    return d;
+}
+} // namespace
+
 void TrafficFeed::attach(Table& table) {
     table.context = this;
     table.observer = [](void* context, AisEvent event, int32_t mmsi, uint64_t) {
@@ -39,6 +90,7 @@ void TrafficLog::flush(TrafficFeed& feed, const TrafficFeed::Table& table) {
             next = std::make_shared<Target>();
             next->mmsi = id;
             next->name = t.vessel_name;
+            next->details = describe(t);
             next->dynamicUs = std::max(t.last_dynamic_update_us, t.last_position_update_us);
             next->staticUs = t.last_static_update_us;
             next->remote = t.remote(AisField::Position);
@@ -50,7 +102,8 @@ void TrafficLog::flush(TrafficFeed& feed, const TrafficFeed::Table& table) {
                 next->position =
                     TrackPoint{t.latitude_deg.value, t.longitude_deg.value, t.last_position_update_us};
                 auto old = live.find(id);
-                if (old != live.end() && old->second->remote == next->remote && !old->second->stale)
+                if (old != live.end() && old->second->remote == next->remote &&
+                    old->second->details.positionSource == next->details.positionSource && !old->second->stale)
                     next->trail = old->second->trail;
                 if (next->trail.empty() || next->position->timeUs > next->trail.back().timeUs) {
                     if (next->trail.size() >= 64) next->trail.erase(next->trail.begin());
