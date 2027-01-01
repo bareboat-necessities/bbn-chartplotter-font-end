@@ -62,9 +62,8 @@ over ground and course over ground remain available with every combination.
 The full application opens setup on first use. Choose **Settings → Setup wizard** or press **F6** to change a section later. Use `--setup` to walk through all five steps or `--skip-setup` to bypass setup and chart repair for this run. A completed viewer profile also works here.
 
 1. **Welcome aboard.** Choose the language and units.
-2. **My boat.** Tap a measurement on the picture to enter it. Leave anything unknown blank. The trash key on the keypad clears a value. **Routes** holds the cruising speed and clearance margins. The profile stores dimensions in metres and cruising speed in knots. The routing planner can use the boat without replacing existing named routing profiles. Clearance margins alone do not account for tide, datum or survey uncertainty.
-3. **GPS antenna.** Place the antenna on the boat. Enter the length and beam first, then drag the marker on the hull or enter the distances from the bow or stern and from the centerline. The switch beside the number selects the side. **Center** sets both offsets to zero and **Clear** removes them. The GPS fix stays at the antenna. Positive offsets in the profile point forward and to starboard from the middle of the overall length.
-   - Tap **Elevation** for the vertical distance from the waterline to the antenna, and select **Above waterline** or **Below waterline**. Enter 0 for an antenna at the waterline. Clear the number if you do not know it. The profile and navigation API store `antennaElevationMeters` in metres, positive above the waterline and negative below. An absent value means unknown.
+2. **My boat.** Tap a measurement on the picture to enter it. Leave anything unknown blank. The trash key on the keypad clears a value.
+3. **Routes.** Enter cruising speed and clearance margins if known. The profile stores dimensions in metres and cruising speed in knots. The routing planner can use the boat without replacing existing named routing profiles. Clearance margins alone do not account for tide, datum or survey uncertainty.
 4. **Charts.** Select, import, install or update packs with the [engine’s chart manager](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/setup.md). Download and verification are part of this step.
 5. **All set.** Review the settings, choose a starting view and tap **Start Chartplotter**.
 
@@ -111,6 +110,26 @@ calculated from GNSS position and the offline World Magnetic Model.
 Use **Connections → Menu → Advanced** for numeric priority, independent motion
 and the shared recovery delay. The [connection guide](docs/vessel-data.md#touch-setup)
 describes the new v2 profile. Existing v1 profiles must be set up again.
+
+### GNSS antenna position
+
+Open **Settings → Boat data → GNSS → Antenna position** and choose the
+receiver. You can also open **Antenna position** from its connection details.
+Set the position for each receiver, including backups. Saving keeps the
+current source preference and the live connections running.
+
+With boat length and beam set, tap or drag the antenna on the hull.
+For precise entry, enter both distances and tap the direction buttons to
+change sides. Measure from the bow or stern, or from midships when length
+is unknown. Measure the lateral distance from the centerline. **Center** sets
+both distances to zero. **Clear** removes both and leaves elevation alone.
+Enter elevation above or below the waterline, or leave it blank if unknown.
+Choose **Save**. A position outside the hull needs a second tap to confirm.
+
+The reported fix stays at the antenna. The chart uses the offsets of the
+receiver supplying position, including during automatic failover. An old
+boat-wide offset cannot identify a receiver and is ignored. Enter it on the
+appropriate receiver after upgrading.
 
 ### GPSD
 
@@ -203,7 +222,7 @@ Each release includes `SHA256SUMS`. Check your download with
 
 Use Git, CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
 
-The front end uses public headers under `chart_api/` and exported CMake targets. It provides the boat and GPS pages to the engine wizard. The same engine controls handle pack selection, installation, measurement and waypoint overlays in both applications. To use a local widgets checkout, pass `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot`.
+The front end uses public headers under `chart_api/` and exported CMake targets. It provides the boat and route settings pages to the engine wizard. The same engine controls handle pack selection, installation, measurement and waypoint overlays in both applications. To use a local widgets checkout, pass `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot`.
 
 ### Debian 13 (amd64 or arm64)
 
@@ -319,7 +338,7 @@ The chart should take as much of the screen as the skipper wants. A small helm d
 
 ## Built around the boat
 
-A vessel profile gives the application context for the passage. Draft and air draft matter when reviewing a shallow channel or a bridge crossing. The GPS antenna location matters when showing the boat’s position at close range.
+A vessel profile gives the application context for the passage. Draft and air draft matter when reviewing a shallow channel or a bridge crossing. The active GNSS receiver supplies the antenna location for the close-range boat outline.
 
 The plotter should make it easy to see what a suggested route depends on, where clearance is uncertain and which information is missing. A charted depth, a live sounder reading and a tide prediction should each be clearly identified. If a sensor stops reporting, the skipper should be able to tell at a glance.
 

@@ -299,6 +299,86 @@ void liveInstruments(SDL_Window* window, int port) {
     CHECK(!state.depth() && !state.speed() && !state.wind(Q::ApparentWindKn));
 }
 
+void antennaPlacement() {
+    Placement p;
+    p.length = 12;
+    p.beam = 4;
+    p.scale = .3048;
+    CHECK(p.offsets() == vessel::Antenna{});
+    p.fields[0].digits = "10";
+    CHECK(!p.offsets());
+    p.fields[1].digits = "1";
+    p.fields[1].negative = true;
+    p.fields[2].digits = "0";
+    auto a = p.offsets();
+    CHECK(a && std::abs(*a->forward - 2.952) < 1e-8 && a->starboard == -.3048 && a->elevation == 0);
+    p.fields[0].negative = true;
+    p.fields[2].digits = "10";
+    p.fields[2].negative = true;
+    CHECK(std::abs(*p.offsets()->forward + 2.952) < 1e-8 && p.offsets()->elevation == -3.048);
+    p.set(0, 7.123456);
+    p.set(1, 0.);
+    p.set(2, {});
+    CHECK(p.outside(*p.offsets()) && std::abs(*p.offsets()->forward - 7.123456) < 1e-8);
+    CHECK(!p.offsets()->elevation);
+    for (auto bad : {"1.2.3", "-1", "nan", "inf", "1e2", "1 m"}) {
+        p.fields[1].digits = bad;
+        CHECK(!p.offsets());
+    }
+}
+
+void receiverSettings(SDL_Window* window) {
+    constexpr auto path = "test-antenna.connections.json";
+    vessel::Preferences saved;
+    saved.inputs = {{{11, vessel::Protocol::ubx, vessel::Transport::tcp, "localhost", 5001}, false, "Roof"}};
+    CHECK(saved.save(path));
+    Launch launch;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    auto& profile = launch.profile.emplace();
+    profile.data["setup"]["completed"] = true;
+    profile.data["units"]["dimensions"] = "ft";
+    profile.data["vessel"] = {{"lengthMeters", 12}, {"beamMeters", 4}, {"draftMeters", 1.25},
+                              {"antennaForwardMeters", 5}, {"antennaStarboardMeters", 1},
+                              {"antennaElevationMeters", 4}};
+#endif
+    Fixture f{window, {window, "test-antenna", launch}};
+    f.resize(800, 480);
+    CHECK(!f.app.vesselGeometry().antennaForwardMeters && !f.app.vesselGeometry().antennaElevationMeters);
+    f.click(540, 360);
+    f.tap("Boat data");
+    f.tap("Connections");
+    f.tap("Roof");
+    f.tap("Antenna position");
+    f.tap("Roof");
+    f.resize(360, 640);
+    f.tap("Center");
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(f.app.vesselGeometry().draftMeters == 1.25);
+    CHECK(f.find("Longitudinal (ft)") && f.find("From bow"));
+    const auto* deck = f.find("GNSS antenna diagram");
+    CHECK(deck);
+    auto c = middle(deck->bounds());
+    f.mouse(SDL_MOUSEBUTTONDOWN, int(c.x), int(c.y));
+    f.mouse(SDL_MOUSEMOTION, int(c.x + 8), int(c.y + 20));
+    f.mouse(SDL_MOUSEBUTTONUP, int(c.x + 8), int(c.y + 20));
+    CHECK(f.find("From stern"));
+#else
+    CHECK(f.find("Longitudinal (m)") && f.find("Forward"));
+#endif
+    f.tap("Save");
+    auto after = vessel::Preferences::load(path);
+    CHECK(after && !after->inputs.front().enabled && after->antennas.size() == 1);
+    auto a = after->antenna({11});
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    CHECK(a.forward && *a.forward < 0 && a.starboard && *a.starboard > 0);
+#else
+    CHECK(a.forward == 0 && a.starboard == 0);
+#endif
+    CHECK(!f.app.vesselGeometry().antennaForwardMeters);
+    f.resize(800, 480);
+    std::filesystem::remove(path);
+}
+
 void boatData(SDL_Window* window, int first, int second) {
     using namespace std::chrono_literals;
     using namespace helm::vessel;
@@ -307,6 +387,7 @@ void boatData(SDL_Window* window, int first, int second) {
     p.gpsd = "off";
     p.inputs = {{{11, Protocol::nmea0183, Transport::tcp, "127.0.0.1", first, 50}, true, "Helm GPS"},
                 {{12, Protocol::nmea0183, Transport::tcp, "127.0.0.1", second, 20}, true, "Cabin GPS"}};
+    p.antennas[{11}] = {2.25, -.75, 3.5};
     CHECK(p.save(path));
     Fixture f{window};
     f.resize(800, 480);
@@ -339,6 +420,7 @@ void boatData(SDL_Window* window, int first, int second) {
     f.tap("Heading / AHRS / INS");
     wait([&] { return state.readings->eligible(12, Q::HeadingMagneticDeg); });
     capture("connections-heading-Day.bmp");
+    CHECK(!f.find("Antenna position"));
     CHECK(!f.find("True heading") && !f.find("Magnetic heading"));
     f.tap("Cancel");
     auto row = f.find("GNSS");
@@ -348,6 +430,34 @@ void boatData(SDL_Window* window, int first, int second) {
     f.app.render();
     CHECK(f.find("GNSS") == row);
     f.touch(SDL_FINGERUP, .5f, .31f);
+    wait([&] { return state.readings->eligible(12, Q::Position); });
+    auto hull = [&] { return f.app.vesselGeometry(); };
+    CHECK(hull().antennaForwardMeters == 2.25 && hull().antennaStarboardMeters == -.75 &&
+          hull().antennaElevationMeters == 3.5);
+    f.tap("Antenna position");
+    f.tap("Helm GPS");
+    f.tap("Clear");
+    f.tap("Cancel");
+    CHECK(hull().antennaForwardMeters == 2.25);
+    f.tap("Cabin GPS");
+    f.tap("Center");
+    f.tap("Above waterline");
+    CHECK(f.find("Below waterline"));
+    auto height = f.find("Elevation (m)");
+    CHECK(height);
+    auto box = height->bounds();
+    f.click(int(box.x + box.width * .5), int(box.y + 22));
+    SDL_Event input{};
+    input.type = SDL_TEXTINPUT;
+    SDL_strlcpy(input.text.text, "0.45", sizeof input.text.text);
+    CHECK(f.app.handle(input));
+    f.key(SDLK_ESCAPE);
+    capture("connections-antenna-Day.bmp");
+    f.tap("Save");
+    auto placed = Preferences::load(path);
+    CHECK(placed && placed->antenna({12}).elevation == -.45 && placed->antenna({12}).forward == 0.);
+    CHECK(placed->antenna({11}).elevation == 3.5 && hull().antennaElevationMeters == 3.5);
+    f.tap("Back");
     wait([&] { return state.readings->eligible(12, Q::Position); });
     f.tap("Cabin GPS");
     capture("connections-prefer-Day.bmp");
@@ -381,6 +491,8 @@ void boatData(SDL_Window* window, int first, int second) {
     f.tap("Below surface");
     std::ofstream("drop-helm") << "drop";
     wait([&] { return state.depth() == 6.5 && state.position() && state.position()->latitude == 49; });
+    CHECK(hull().antennaForwardMeters == 0 && hull().antennaStarboardMeters == 0 &&
+          hull().antennaElevationMeters == -.45);
     f.tap("Review correction");
     CHECK(f.find("Review correction") && !f.find("Save & reconnect"));
     CHECK(Preferences::load(path)->inputs[0].input.depthOffsetCm == -80);
@@ -388,6 +500,7 @@ void boatData(SDL_Window* window, int first, int second) {
     f.tap("Cancel");
     std::filesystem::remove("drop-helm");
     wait([&] { return state.position() && state.position()->latitude == 48; });
+    CHECK(hull().antennaForwardMeters == 2.25);
     f.tap("GNSS");
     wait([&] { return state.readings->eligible(12, Q::Position); });
     f.tap("Cabin GPS");
@@ -404,6 +517,7 @@ void boatData(SDL_Window* window, int first, int second) {
                state.readings->data[Q::SpeedOverGroundKn].source == 12 &&
                state.readings->data[Q::CourseTrueDeg].source == 12;
     });
+    CHECK(hull().antennaElevationMeters == -.45);
     f.tap("GNSS");
     wait([&] { return state.readings->eligible(11, Q::Position); });
     f.tap("Automatic");
@@ -415,6 +529,16 @@ void boatData(SDL_Window* window, int first, int second) {
                state.depth() == 4.2;
     });
     CHECK(!Preferences::load(path)->preferred[Device::gnss]);
+    CHECK(hull().antennaForwardMeters == 2.25);
+    f.tap("GNSS");
+    f.tap("Antenna position");
+    f.tap("Helm GPS");
+    f.tap("Clear");
+    f.tap("Save");
+    CHECK(!hull().antennaForwardMeters && !hull().antennaStarboardMeters && hull().antennaElevationMeters == 3.5);
+    CHECK(state.position() && state.position()->latitude == 48);
+    f.app.receive({});
+    CHECK(!hull().antennaElevationMeters);
 }
 
 void voyage(SDL_Window* window) {
@@ -1181,6 +1305,8 @@ int main(int argc, char** argv) try {
         liveInstruments(window.get(), std::stoi(argv[2]));
         return 0;
     }
+    antennaPlacement();
+    receiverSettings(window.get());
     chartStorage();
     startupOptions(window.get());
     noRadar(window.get());

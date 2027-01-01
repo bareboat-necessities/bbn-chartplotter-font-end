@@ -216,6 +216,8 @@ void Helm::addSources() {
         if (r.receiver) e.index = *r.receiver;
         e.visit(r.receiver ? Tab::check : Tab::devices);
     });
+    if (d == Device::gnss)
+        action(buttons, "Antenna position", [&e] { e.visit(Tab::antennas); });
     if (d == Device::depth && std::ranges::any_of(sensors.inputs, [](const Entry& entry) {
             auto protocol = entry.input.protocol;
             return entry.enabled && (protocol == Protocol::nmea0183 || protocol == Protocol::seatalk);

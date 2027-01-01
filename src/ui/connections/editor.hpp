@@ -1,5 +1,5 @@
 #pragma once
-#include "vessel_data/api/preferences.hpp"
+#include "placement.hpp"
 #include <deque>
 #include <uwd/layout/scroll_view.hpp>
 
@@ -20,7 +20,9 @@ struct ConnectionEditor {
         confirm,
         advanced,
         sources,
-        depth
+        depth,
+        antennas,
+        antenna
     };
     Page page{};
     struct Location {
@@ -44,6 +46,7 @@ struct ConnectionEditor {
     unsigned proposal{}; // Stable connection ID, zero for automatic.
     signalk_mini::ReceiverId transducer;
     int reference{};
+    Placement placement;
     bool calibrating{}, preferring{};
     vessel::Device device{vessel::Device::none};
     vessel::Clock::time_point now{};

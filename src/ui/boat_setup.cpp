@@ -4,91 +4,58 @@
 
 namespace chart::app::setup {
 namespace {
-using namespace std::string_literals;
 using ui::tr;
 using widgets::Click;
-constexpr int boatPage = firstHostPage, gpsPage = secondHostPage;
+constexpr int boatPage = firstHostPage, routesPage = secondHostPage;
 
 struct BoatPages final : WizardPages {
     using Choice = WizardForm::Choice;
-    using Sides = WizardForm::Sides;
     WizardForm &form;
-    Bounds boat{};
-    bool forward{}, starboard{}, confirmed{}, recheck{};
-    int gpsFrom = boatPage;
+    bool recheck{};
 
-    explicit BoatPages(WizardForm &host) : form(host) {
-        const auto v = form.profile.vessel();
-        forward = v.antennaForwardMeters.value_or(0) >= 0;
-        starboard = v.antennaStarboardMeters.value_or(0) >= 0;
-    }
-    const char *name(int page) const override { return page == boatPage ? "Boat" : "GPS antenna"; }
-    std::string icon(int page) const override { return page == boatPage ? typeIcon() : "satellite-full"; }
-    void resetNavigation() override {
-        gpsFrom = boatPage;
-        recheck = false;
-    }
+    explicit BoatPages(WizardForm &host) : form(host) {}
+    const char *name(int page) const override { return page == boatPage ? "Boat" : "Routes"; }
+    std::string icon(int page) const override { return page == boatPage ? typeIcon() : "route"; }
+    void resetNavigation() override { recheck = false; }
     void tiles(std::vector<Tile> &cells, bool settings) override {
         const auto name = form.j["vessel"].value("name", "");
+        auto edit = [this, settings](int page) {
+            return [this, settings, page] {
+                recheck = !settings;
+                form.single = settings;
+                form.go(page);
+            };
+        };
         cells.push_back({typeIcon(), form.sky, tr("My boat"),
-                         name.empty() ? meters(form.profile.vessel().lengthMeters) : name, [this, settings] {
-                             recheck = !settings;
-                             form.single = settings;
-                             form.go(boatPage);
-                         }});
-        cells.push_back({"satellite-full", form.amber, tr("GPS antenna"), antennaSummary(), [this, settings] {
-                             form.single = settings;
-                             openGps();
-                         }});
-        if (settings)
-            cells.push_back({"route", form.accent, tr("Routes"), "", [this] { routingSettings(); }});
+                         name.empty() ? meters(form.profile.vessel().lengthMeters) : name, edit(boatPage)});
+        cells.push_back({"route", form.accent, tr("Routes"), "", edit(routesPage)});
     }
     void draw() override {
-        boat = {};
+        form.head(tr(form.step == boatPage ? "My boat" : "Routes"), [this] { back(); });
+        form.notices();
+        form.reserve();
         if (form.step == boatPage)
             boatPageView();
         else
-            antenna();
+            routingSettings();
+        const bool again = form.single || recheck;
+        form.footer(again ? "OK" : tr("Next"), again ? "check-google" : "arrow-right-google", [this] { next(); });
     }
-    bool beginDrag(Point p) override {
-        if (!boat.valid() || !widgets::contains({boat.west - 30, boat.south - 24, boat.east + 30, boat.north + 24}, p))
-            return false;
-        move(p);
-        return true;
-    }
-    void openGps() {
-        gpsFrom = form.step;
-        form.go(gpsPage);
-    }
+    bool beginDrag(Point) override { return false; }
+    void move(Point) override {}
+    bool validate(Click) override { return true; }
     void back() override {
-        if (form.step == gpsPage)
-            form.go(gpsFrom);
-        else
-            form.go(form.single ? settingsPage : recheck ? readyPage : startPage);
-    }
-    bool validate(Click retry) override {
-        const auto v = form.profile.vessel();
-        if (bool(v.antennaForwardMeters) != bool(v.antennaStarboardMeters)) {
-            if (form.step != gpsPage)
-                openGps();
-            form.message = "Required";
-            return false;
-        }
-        return checkHull(std::move(retry));
+        form.go(form.single ? settingsPage : recheck ? readyPage : form.step == routesPage ? boatPage : startPage);
     }
     void next() override {
-        if (!validate([this] { next(); }))
-            return;
-        if (form.step == boatPage && !form.single && !recheck)
-            openGps();
-        else if (form.step == gpsPage && gpsFrom == boatPage && !form.single && !recheck)
-            form.go(chartsPage);
-        else
+        if (form.single || recheck)
             back();
+        else
+            form.go(form.step == boatPage ? routesPage : chartsPage);
     }
     // Keep the exact stored value unless the digits on the screen changed.
     void measure(const std::string &name, const std::string &symbol, double conversion, std::optional<double> value,
-                 std::function<void(std::optional<double>)> save, double least = 0, std::optional<Sides> between = {}) {
+                 std::function<void(std::optional<double>)> save, double least = 0) {
         form.edit(
             name + " (" + symbol + ")", value ? trimmed(*value / conversion, 3) : "", true,
             [this, conversion, value, save, least](const std::string &s) {
@@ -96,9 +63,7 @@ struct BoatPages final : WizardPages {
                     save({});
                 else
                     save(form.unchanged() && value ? value : parse(s, least) * conversion);
-                confirmed = false;
-            },
-            std::move(between));
+            });
     }
     double factor() const { return form.j.at("units").at("dimensions") == "ft" ? .3048 : 1; }
     std::string meters(std::optional<double> v) const {
@@ -145,34 +110,32 @@ struct BoatPages final : WizardPages {
             span ? .0001 : 0);
     }
     void routingSettings() {
-        form.open(tr("Routes"), [this] {
-            const auto speed = form.j["units"].value("speed", "kn");
-            const double knots = speed == "km/h" ? 1 / 1.852 : speed == "mph" ? 1 / 1.150779448 : 1;
-            auto field = [&](std::string key, std::string name, std::string symbol, unsigned hue, double conversion,
-                             std::string label, double least) {
-                std::optional<double> value;
-                if (form.j["routing"].contains(key))
-                    value = form.j["routing"][key].get<double>();
-                form.row(
-                    tr(name),
-                    [=, this] {
-                        measure(
-                            tr(name), label, conversion, value,
-                            [this, key](auto v) {
-                                if (v)
-                                    form.j["routing"][key] = *v;
-                                else
-                                    form.j["routing"].erase(key);
-                            },
-                            least);
-                    },
-                    false, value ? trimmed(*value / conversion, 2) + " " + label : "+", symbol, hue);
-            };
-            field("underKeelClearanceMeters", "Under-keel clearance", "depth", form.sky, factor(), form.unit(), 0);
-            field("overheadClearanceMeters", "Overhead clearance", "altitude", form.amber, factor(), form.unit(), 0);
-            field("cruisingSpeedKnots", "Cruising speed", "speed", form.accent, knots, speed, .0001);
-            form.list({form.left, form.top, form.right, form.bottom});
-        });
+        const auto speed = form.j["units"].value("speed", "kn");
+        const double knots = speed == "km/h" ? 1 / 1.852 : speed == "mph" ? 1 / 1.150779448 : 1;
+        auto field = [&](std::string key, std::string name, std::string symbol, unsigned hue, double conversion,
+                         std::string label, double least) {
+            std::optional<double> value;
+            if (form.j["routing"].contains(key))
+                value = form.j["routing"][key].get<double>();
+            form.row(
+                tr(name),
+                [=, this] {
+                    measure(
+                        tr(name), label, conversion, value,
+                        [this, key](auto v) {
+                            if (v)
+                                form.j["routing"][key] = *v;
+                            else
+                                form.j["routing"].erase(key);
+                        },
+                        least);
+                },
+                false, value ? trimmed(*value / conversion, 2) + " " + label : "+", symbol, hue);
+        };
+        field("underKeelClearanceMeters", "Under-keel clearance", "depth", form.sky, factor(), form.unit(), 0);
+        field("overheadClearanceMeters", "Overhead clearance", "altitude", form.amber, factor(), form.unit(), 0);
+        field("cruisingSpeedKnots", "Cruising speed", "speed", form.accent, knots, speed, .0001);
+        form.list({form.left, form.top, form.right, form.bottom});
     }
     // An arrow with the number on it. The whole label opens the keypad.
     // At an edge of the picture (-1 or 1) a long name grows away from that edge.
@@ -298,43 +261,17 @@ struct BoatPages final : WizardPages {
         arrow({x(.74), middle - half * .76}, {x(.74), middle + half * .76}, form.coral);
         dimension({x(.74), middle}, tr("Beam"), v.beamMeters, form.coral,
                   [this] { editDimension("beamMeters", "Beam"); });
-        // Put the antenna where it is on the deck.
-        double along = .24, across = 0;
-        const bool placed = v.antennaForwardMeters && v.antennaStarboardMeters;
-        if (placed) {
-            along = std::clamp(.5 + *v.antennaForwardMeters / v.lengthMeters.value_or(12), -.02, 1.02);
-            across = std::clamp(*v.antennaStarboardMeters * 2 / v.beamMeters.value_or(4), -1.1, 1.1);
-        }
-        const Point at{x(along), middle + across * half};
-        form.paint.box({at.x - 17, at.y - 17, at.x + 17, at.y + 17},
-                       {placed ? form.bg : form.amber, placed ? form.amber : form.card, 2}, 5, 17);
-        form.icon(at, "satellite-full", 22, placed ? form.bg : form.amber);
-        form.press({area.west, area.south + upper + band, area.east, area.north}, [this] { openGps(); });
-    }
-    std::string antennaSummary() const {
-        const auto v = form.profile.vessel();
-        return v.antennaForwardMeters && v.antennaStarboardMeters ? "✓" : "+";
     }
     void boatPageView() {
-        form.head(tr("My boat"), [this] { back(); });
-        form.notices();
-        form.reserve();
-        const bool again = form.single || recheck;
-        auto finish = [&] {
-            form.footer(again ? "OK" : tr("Next"), again ? "check-google" : "arrow-right-google", [this] { next(); });
-        };
         const double height = form.bottom - form.top;
-        const bool two = !form.split() && height >= 430;
-        const double tiles = two ? 158 : 80;
+        const double tiles = 92;
         const auto name = form.j["vessel"].value("name", ""), type = form.j["vessel"].value("type", "");
-        const std::array<std::tuple<std::string, unsigned, std::string, std::string, Click>, 4> cells{
+        const std::array<std::tuple<std::string, unsigned, std::string, std::string, Click>, 2> cells{
             {{typeIcon(), form.sky, tr("Type"), type.empty() ? "+" : tr(type),
               [this, type] {
                   form.choose(tr("Type"), boatTypes(), [this](auto v) { form.j["vessel"]["type"] = v; }, type, 4);
               }},
-             {"edit-google", form.violet, tr("Name"), name.empty() ? "+" : name, [this] { editName(); }},
-             {"satellite-full", form.amber, tr("GPS antenna"), antennaSummary(), [this] { openGps(); }},
-             {"route", form.accent, tr("Routes"), "", [this] { routingSettings(); }}}};
+             {"edit-google", form.violet, tr("Name"), name.empty() ? "+" : name, [this] { editName(); }}}};
         if (!form.split() && height - tiles - 8 < 190) {
             // No room for the picture. List its measurements instead.
             const auto v = form.profile.vessel();
@@ -350,208 +287,14 @@ struct BoatPages final : WizardPages {
             for (auto &[symbol, hue, label, value, click] : cells)
                 form.row(label, click, false, value, symbol, hue);
             form.list({form.left, form.top, form.right, form.bottom});
-            finish();
             return;
         }
         auto [area, body] = form.panes(height < 280 ? .6 : .64, height - tiles - 8);
         picture(area);
-        form.grid(body, 4,
-                  form.split() ? 1
-                  : two        ? 2
-                               : 4,
-                  44, 96, [&](Bounds b, int i) {
-                      const auto &[symbol, hue, label, value, click] = cells[i];
-                      if (!form.split() && !two) {
-                          form.panel(b);
-                          form.icon({b.center().x, b.south + 24}, symbol, 28, hue);
-                          form.label({b.west, b.south + 38, b.east, b.north - 2}, label, 13, form.muted());
-                          form.press(b, click);
-                      } else
-                          form.tile(b, symbol, hue, label, value, click);
-                  });
-        finish();
-    }
-
-    // --- GPS antenna ---
-
-    void move(Point p) override {
-        const auto v = form.profile.vessel();
-        if (!v.lengthMeters || !v.beamMeters)
-            return;
-        const auto c = boat.center();
-        const double reach = *v.lengthMeters * .7, side = *v.beamMeters * .9;
-        double a = std::clamp((c.y - p.y) * *v.lengthMeters / (boat.north - boat.south), -reach, reach);
-        double b = std::clamp((p.x - c.x) * *v.beamMeters / (boat.east - boat.west), -side, side);
-        forward = a >= 0;
-        starboard = b >= 0;
-        confirmed = false;
-        form.j["vessel"]["antennaForwardMeters"] = a;
-        form.j["vessel"]["antennaStarboardMeters"] = b;
-    }
-    // The picture needs the size of the hull. Ask for what is missing.
-    void askHull() {
-        const auto v = form.profile.vessel();
-        if (!v.lengthMeters) {
-            editDimension("lengthMeters", "Length");
-            form.followUp = [this] {
-                if (!form.profile.vessel().beamMeters)
-                    editDimension("beamMeters", "Beam");
-            };
-        } else
-            editDimension("beamMeters", "Beam");
-    }
-    std::optional<double> antennaDistance(bool longitudinal) const {
-        const auto v = form.profile.vessel();
-        const auto value = longitudinal ? v.antennaForwardMeters : v.antennaStarboardMeters;
-        if (!value)
-            return {};
-        if (longitudinal && v.lengthMeters)
-            return *v.lengthMeters / 2 - (forward ? 1 : -1) * *value;
-        return std::abs(*value);
-    }
-    void editAntenna(bool longitudinal) {
-        const auto span = longitudinal ? form.profile.vessel().lengthMeters : std::nullopt;
-        Sides between = !longitudinal ? Sides{tr("Port"), tr("Starboard"), starboard}
-                        : span        ? Sides{tr("Bow"), tr("Stern"), !forward}
-                                      : Sides{tr("Forward"), tr("Aft"), !forward};
-        measure(
-            tr("GPS antenna"), form.unit(), factor(), antennaDistance(longitudinal),
-            [this, longitudinal, span](auto v) {
-                auto &vessel = form.j["vessel"];
-                const char *keys[] = {"antennaStarboardMeters", "antennaForwardMeters"};
-                if (!v) {
-                    vessel.erase(keys[longitudinal]);
-                    return;
-                }
-                auto &positive = longitudinal ? forward : starboard;
-                positive = longitudinal ? !form.second : form.second;
-                vessel[keys[longitudinal]] = *v == 0 && !span ? 0. : offset(*v, positive, span);
-                // Until told otherwise, the antenna is on the centerline or amidships.
-                if (!vessel.contains(keys[!longitudinal]))
-                    vessel[keys[!longitudinal]] = 0.;
-            },
-            0, std::move(between));
-    }
-    void editElevation() {
-        const auto height = form.profile.vessel().antennaElevationMeters;
-        measure(
-            tr("Antenna elevation"), form.unit(), factor(), height ? std::optional(std::abs(*height)) : std::nullopt,
-            [this](auto v) {
-                if (v)
-                    form.j["vessel"]["antennaElevationMeters"] = form.second && *v != 0 ? -*v : *v;
-                else
-                    form.j["vessel"].erase("antennaElevationMeters");
-            },
-            0, Sides{tr("Above waterline"), tr("Below waterline"), height && *height < 0});
-    }
-    // The hull with a marker to drag.
-    void deck(Bounds area, unsigned red, unsigned green) {
-        const auto v = form.profile.vessel();
-        form.paint.box(area, {form.edge(), form.sea, 1}, 1, 12);
-        const Point c = area.center();
-        const double l = form.tall(area) / 2 - (form.tall(area) < 220 ? 12 : 30),
-                     b = std::min(l * .42, form.wide(area) / 2 - 46);
-        boat = {c.x - b, c.y - l, c.x + b, c.y + l};
-        hullFromAbove([&](double along, double across) { return Point{c.x + across * b, c.y + l - along * 2 * l}; });
-        form.stroke({{c.x, boat.south}, {c.x, boat.north}}, widgets::withAlpha(form.accent, 150), 1, 4);
-        form.stroke({{boat.west, c.y}, {boat.east, c.y}}, widgets::withAlpha(form.accent, 150), 1, 4);
-        form.label({area.west + 4, area.south + 4, boat.west - 4, area.south + 28}, tr("Port"), 14, red, true);
-        form.label({boat.east + 4, area.south + 4, area.east - 4, area.south + 28}, tr("Starboard"), 14, green, true);
-        if (form.tall(area) >= 220) {
-            form.label({c.x - b, area.south, c.x + b, boat.south}, tr("Bow"), 14, form.ink, true);
-            form.label({c.x - b, boat.north, c.x + b, area.north}, tr("Stern"), 14, form.ink, true);
-        }
-        Point at = c;
-        const bool placed = v.antennaForwardMeters && v.antennaStarboardMeters;
-        if (placed) {
-            at.x += std::clamp(*v.antennaStarboardMeters * 2 / v.beamMeters.value_or(4), -1.8, 1.8) * b;
-            at.y -= std::clamp(*v.antennaForwardMeters * 2 / v.lengthMeters.value_or(12), -1.15, 1.15) * l;
-            arrow({at.x, forward ? boat.south : boat.north}, at, form.accent);
-            if (std::abs(at.x - c.x) > 18)
-                arrow({c.x, at.y}, at, starboard ? green : red);
-        }
-        const double r = 19;
-        form.paint.box({at.x - r, at.y - r, at.x + r, at.y + r},
-                       {placed ? form.bg : form.amber, placed ? form.amber : form.card, 2.5}, 5, r);
-        form.icon(at, "satellite-full", 24, placed ? form.bg : form.amber);
-        if (!v.lengthMeters || !v.beamMeters) {
-            form.press(area, [this] { askHull(); });
-            boat = {};
-        }
-    }
-    void antenna() {
-        form.head(tr("GPS antenna"), [this] { back(); });
-        const auto v = form.profile.vessel();
-        if (form.message.empty() && outside(v))
-            form.banner(tr("Outside vessel dimensions"));
-        form.notices();
-        form.reserve();
-        const double height = form.bottom - form.top;
-        const bool two = !form.split() && height >= 400;
-        // A very small window has no room for the hull. The distances remain.
-        const bool drawn = form.split() || height - 120 >= 110;
-        auto [area, body] = form.panes(.44, height - (two ? 176 : 112));
-        if (!drawn)
-            body = {form.left, form.top, form.right, form.bottom};
-        const unsigned red = form.coral, green = form.bg == color(32, 14, 21) ? form.accent : color(92, 214, 128);
-        if (drawn)
-            deck(area, red, green);
-
-        const std::string sideName = tr(starboard ? "Starboard" : "Port");
-        const std::string endName = tr(v.lengthMeters ? (forward ? "Bow" : "Stern") : (forward ? "Forward" : "Aft"));
-        const auto elevation = v.antennaElevationMeters;
-        const auto signedHeight = (elevation && *elevation > 0 ? "+"s : ""s) + meters(elevation);
-        struct Cell {
-            const char *icon;
-            unsigned hue;
-            std::string name, value;
-            Click click;
-        };
-        const Cell cells[] = {{"arrow-bidirectional-vertical", form.accent, endName, meters(antennaDistance(true)),
-                               [this] { editAntenna(true); }},
-                              {"arrow-bidirectional-horizontal", starboard ? green : red, sideName,
-                               meters(antennaDistance(false)), [this] { editAntenna(false); }},
-                              {"altitude", form.violet, tr("Elevation"), signedHeight, [this] { editElevation(); }}};
-        auto center = [this] {
-            form.j["vessel"]["antennaForwardMeters"] = 0.;
-            form.j["vessel"]["antennaStarboardMeters"] = 0.;
-            forward = starboard = true;
-            form.checkpoint();
-        };
-        auto clear = [this] {
-            form.j["vessel"].erase("antennaForwardMeters");
-            form.j["vessel"].erase("antennaStarboardMeters");
-            form.checkpoint();
-        };
-        const double gap = 8, tools = form.split() ? std::min(64., form.tall(body) * .24) : 48;
-        const Bounds upper{body.west, body.south, body.east, body.north - tools - gap};
-        form.grid(upper, 3, form.split() ? 1 : 3, 40, two ? 120 : 92, [&](Bounds b, int i) {
-            form.tile(b, cells[i].icon, cells[i].hue, cells[i].name, cells[i].value, cells[i].click);
+        form.grid(body, 2, form.split() ? 1 : 2, 44, 96, [&](Bounds b, int i) {
+            const auto &[symbol, hue, label, value, click] = cells[i];
+            form.tile(b, symbol, hue, label, value, click);
         });
-        const double middle = body.center().x,
-                     line = form.split() ? std::min(upper.north, body.south + 3 * 100) + gap : upper.north + gap;
-        auto action = [&](Bounds b, const char *symbol, unsigned hue, const std::string &name, Click click) {
-            form.panel(b);
-            const double y = b.center().y;
-            form.icon({b.west + 24, y}, symbol, 24, hue);
-            form.label({b.west + 40, b.south, b.east - 6, b.north}, name, 16);
-            form.press(b, std::move(click));
-        };
-        action({body.west, line, middle - gap / 2, line + tools}, "center-iec", form.accent, tr("Center"), center);
-        action({middle + gap / 2, line, body.east, line + tools}, "delete", form.coral, tr("Clear"), clear);
-        const bool returning = form.single || recheck || gpsFrom != boatPage;
-        form.footer(returning ? "OK" : tr("Next"), returning ? "check-google" : "arrow-right-google",
-                    [this] { next(); });
-    }
-    // An antenna beyond the hull is rare. Ask once.
-    bool checkHull(std::function<void()> then) {
-        if (!outside(form.profile.vessel()) || confirmed)
-            return true;
-        form.choose(tr("Outside hull"), {{"Confirm external antenna", "satellite-full"}}, [this, then](auto) {
-            confirmed = true;
-            then();
-        });
-        return false;
     }
 };
 } // namespace

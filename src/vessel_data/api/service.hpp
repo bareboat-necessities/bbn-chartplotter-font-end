@@ -93,6 +93,7 @@ struct Snapshot {
     std::vector<Candidate> candidates;
     Utc::time_point utc{};
     unsigned preferredHeading{};
+    std::string positionFeed; // Signal K feed numbers depend on arrival order.
     Heading heading() const;
     bool eligible(unsigned id, Q q) const {
         for (const auto& candidate : candidates)

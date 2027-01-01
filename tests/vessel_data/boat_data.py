@@ -1,5 +1,6 @@
 """Two local GNSS receivers, stable readings across touch interactions."""
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from functools import reduce
 from operator import xor
 from pathlib import Path
@@ -35,6 +36,11 @@ with ExitStack() as stack:
         drop = (Path(directory) / "drop-helm").exists()
         if drop:
             sockets[0].close()
+        # A repeated UTC epoch is still the original fix. Keep sending new
+        # fixes while the operator edits settings, even on slower runners.
+        now = datetime.now(timezone.utc)
+        epoch = now.strftime("%H%M%S.%f")[:-3]
+        date = now.strftime("%d%m%y")
         for i, server in enumerate(servers):
             if i == 0 and drop:
                 continue
@@ -47,7 +53,7 @@ with ExitStack() as stack:
                 continue
             try:
                 depth = "SDDPT,6.5,0" if i else "SDDPT,5.0,-1.5"
-                conn.sendall(sentence(f"GPRMC,123519,A,4{8+i}00.000,N,01131.000,E,8.5,084.4,311226,,,A")
+                conn.sendall(sentence(f"GPRMC,{epoch},A,4{8+i}00.000,N,01131.000,E,8.5,084.4,{date},,,A")
                              + sentence(depth)
                              + sentence("HCHDG,091.5,,,003.0,W")
                              + sentence("IIMWV,315.0,R,12.2,N,A"))

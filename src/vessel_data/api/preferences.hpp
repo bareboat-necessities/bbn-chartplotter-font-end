@@ -1,6 +1,7 @@
 #pragma once
 #include "service.hpp"
 #include <filesystem>
+#include <map>
 
 namespace helm::vessel {
 struct Entry {
@@ -8,6 +9,21 @@ struct Entry {
     bool enabled{};
     std::string name;
 };
+// A shared connection can carry multiple physical receivers.
+struct GnssReceiver {
+    unsigned connection{};
+    std::string identity;
+    auto operator<=>(const GnssReceiver&) const = default;
+};
+struct Antenna {
+    // Signed distances from midships, centreline and waterline respectively.
+    std::optional<double> forward, starboard, elevation;
+    bool operator==(const Antenna&) const = default;
+    bool valid() const;
+};
+GnssReceiver gpsdReceiver(const std::string& endpoint, const std::string& device);
+GnssReceiver positionReceiver(const Snapshot&);
+
 struct Preferences {
     std::string gpsd, device, remote;
     int recoveryMs{};
@@ -16,6 +32,9 @@ struct Preferences {
     DeviceSources preferred;
     std::vector<Entry> inputs;
     std::string gpsName, remoteName, disabledEndpoint;
+    std::map<GnssReceiver, Antenna> antennas;
+    Antenna antenna(const GnssReceiver&) const;
+    void forgetAntennas(unsigned connection);
     std::string receiverName(size_t index) const;
     static bool host(std::string_view, bool udp = false);
     static bool server(std::string_view);

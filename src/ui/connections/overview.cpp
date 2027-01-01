@@ -311,6 +311,8 @@ void Helm::addOverview() {
         action(buttons, "View details", [&e] { e.visit(Tab::details, e.focus); });
         action(buttons, "Menu", [&e] { e.visit(Tab::menu, e.focus); });
         action(buttons, "Edit", [edit, i] { edit(i); }, Style::primary);
+        if (sensors.supports(i, Device::gnss))
+            action(detail, "Antenna position", [&e] { e.visit(Tab::antennas); });
     }
     info(detail, [this, i, ais, &e](Painter& p, Rect b, const Theme& t) {
         auto status = condition(sensors, i, model.readings.get(), e.now);

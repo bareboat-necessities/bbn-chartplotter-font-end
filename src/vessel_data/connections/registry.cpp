@@ -214,6 +214,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         if (client) {
             client->poll();
             while (nextRemote < 212 && !remote.label(nextRemote).empty()) {
+                model.remoteLabels.push_back(remote.label(nextRemote));
                 model.selection.set_priority(nextRemote, options.remotePriority);
                 ++nextRemote;
             }

@@ -140,14 +140,11 @@ class Demo:
             number(445, 218, "1.3")
             number(78, 122, "12")
             time.sleep(.7)
-            tap(644, 365)  # Routes
+            tap(610, 445)
+            self.page("Routes")
             number(500, 93, "0.5")
             number(500, 162, "1")
             time.sleep(.5)
-            tap(38, 32)
-            tap(610, 445)
-            self.page("GPS antenna")
-            tap(210, 300, .8)
         config = self.profile()
         if ([config["vessel"][key] for key in ("lengthMeters", "beamMeters", "draftMeters", "airDraftMeters")]
                 != [8.5, 2.7, 1.3, 12] or config["routing"]["underKeelClearanceMeters"] != .5

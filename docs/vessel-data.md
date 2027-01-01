@@ -146,13 +146,28 @@ from live equipment.
 
 | Device | Readings and controls |
 | --- | --- |
-| GNSS | Position, speed over ground and course over ground. A preferred receiver must supply a valid fix. |
+| GNSS | Position, antenna position per receiver, speed over ground and course over ground. A preferred receiver must supply a valid fix. |
 | Depth sounder | Depth and the reference for the selected local transducer. |
 | Speed transducer | Speed through water, independent of GNSS ground speed. |
 | Wind transducer | Apparent and true wind speed, angle and direction where available. |
 | Heading / AHRS / INS | Magnetic heading, true heading, rate of turn, roll and pitch. |
 | AIS receiver | Combined traffic and input diagnostics. All enabled AIS feeds contribute. |
 | Autopilot | Opens the standby demo. There is no steering output. |
+
+**GNSS → Antenna position** lists saved receivers independently of the source
+preference. Serial, TCP and pinned GPSD inputs with a known host and device
+can be set up offline. A discovered GPSD device, UDP sender or Signal K feed
+needs a live fix for initial identification. Each
+saved entry in the optional `antennas` array in the connections profile
+uses the connection ID and, on shared links, the GPSD endpoint and device,
+UDP peer or Signal K source label. Feed numbers may change between sessions.
+A new identity starts without offsets. Removing a connection clears its entries.
+
+`forwardMeters` and `starboardMeters` are a pair measured from midships and
+the centerline. `elevationMeters` is independent and positive above the
+waterline. Zero is a known measurement. Missing values are unknown. The
+helm updates chart vessel geometry on live position changes and clears
+receiver offsets on fix loss. Demo and replay never use live antenna settings.
 
 **View details** shows bytes, accepted messages, mean rate, errors and
 recent events for that input where available. Signal K exposes errors

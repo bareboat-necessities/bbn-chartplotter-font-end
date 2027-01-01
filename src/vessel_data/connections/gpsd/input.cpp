@@ -149,9 +149,11 @@ Snapshot Model::snapshot(Time time) {
     ModelChange unused;
     while (store.changes().pop(unused)) {
     }
+    const unsigned feed = unsigned(frame[Q::Position].source) - 200;
     return {mode,       aggregate,
             endpoint,   gps->observed.value_or(gps->pin),
             frame,      time.monotonic,
-            connections, status, {}, time.utc, preferredHeading};
+            connections, status, {}, time.utc, preferredHeading,
+            feed < remoteLabels.size() ? remoteLabels[feed] : std::string{}};
 }
 } // namespace helm::vessel

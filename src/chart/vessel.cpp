@@ -9,6 +9,7 @@ using vessel::Q;
 bool Report::expire(Clock::time_point now) {
     if (status != Status::valid || now < expires) return false;
     fix = {};
+    receiver = {};
     status = Status::stale;
     return true;
 }
@@ -23,6 +24,7 @@ Report adapt(const vessel::Snapshot& view, Clock::time_point now) {
     report.expires = received + lifetime;
     if (view.mode == vessel::Mode::replay) now = view.captured;
     if (report.expire(now)) return report;
+    report.receiver = vessel::positionReceiver(view);
     fix.position = GeoPosition{p.value, p.longitude_deg};
     if (p.utc_us >= 0) fix.timestamp = Utc{microseconds(p.utc_us)};
     fix.sourceAge = std::max(Clock::duration::zero(), now - received);

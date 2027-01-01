@@ -49,6 +49,7 @@ void Helm::connect(const vessel::Preferences& profile) {
     if (!liveSession) return;
     showTraffic({.reset = true});
     model.readings.reset();
+    receive({});
     receiverEvents = {};
     auto options = profile.options(gpsEndpoint, gpsDevice);
     options.record = recording;
@@ -75,7 +76,8 @@ void Helm::refreshGps() {
         }
         auto previous = std::exchange(model.readings, update->snapshot);
         const auto& next = *model.readings;
-        bool changed = !previous || previous->status != next.status || previous->endpoint != next.endpoint;
+        bool changed = !previous || previous->status != next.status || previous->endpoint != next.endpoint ||
+                       previous->device != next.device || previous->positionFeed != next.positionFeed;
         for (size_t i = 0; !changed && i < signalk_mini::quantity_count; ++i)
             changed = next.data.changed(static_cast<vessel::Q>(i), previous->data);
         if (changed) receive(gpsd::adapt(next, gpsd::Clock::now()));
@@ -92,6 +94,17 @@ void Helm::centerOnFix() {
     awaitingFirstFix = false;
 }
 
+void Helm::applyAntenna(const vessel::GnssReceiver& receiver) {
+    const auto offsets = sensors.antenna(receiver);
+    if (offsets == activeAntenna) return;
+    auto hull = vesselGeometry();
+    hull.antennaForwardMeters = offsets.forward;
+    hull.antennaStarboardMeters = offsets.starboard;
+    hull.antennaElevationMeters = offsets.elevation;
+    engine->navigation().setVessel(hull).value();
+    activeAntenna = offsets;
+}
+
 void Helm::receive(gpsd::Report report) {
     if (!model.replay) report.expire(gpsd::Clock::now());
     if (!model.equipment.compass) {
@@ -101,6 +114,7 @@ void Helm::receive(gpsd::Report report) {
     auto &nav = engine->navigation();
     if (!model.gps) nav.setFreshness(model.replay ? std::chrono::hours(24) : gpsd::lifetime).value();
     if (report.status == gpsd::Status::valid) {
+        applyAntenna(report.receiver);
         auto fix = report.fix;
         // The engine ages a UTC fix against the host clock. Preserve voyage
         // UTC in the report and supply only playback age to this live feed.
@@ -110,6 +124,7 @@ void Helm::receive(gpsd::Report report) {
     if (report.status == gpsd::Status::valid) {
         if (follow && model.page != Page::radar) centerOnFix();
     } else {
+        applyAntenna({});
         nav.clearFix().value();
     }
     model.gps = std::move(report);
