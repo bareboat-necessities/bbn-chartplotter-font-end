@@ -72,6 +72,17 @@ struct Transport {
     void connect() {
         if (cancelled() || curl_easy_perform(handle.get()) != CURLE_OK) throw Disconnected{};
     }
+    void connectSocket() {
+        // libcurl's first WebSocket handshake lazily initializes the TLS
+        // backend even for ws://. Complete it once before connecting in parallel.
+        static std::once_flag firstSocket;
+        bool connected = false;
+        std::call_once(firstSocket, [&] {
+            connect();
+            connected = true;
+        });
+        if (!connected) connect();
+    }
     Json request(const char *method = "GET", const std::string &body = {}) {
         if (!body.empty()) curl_easy_setopt(handle.get(), CURLOPT_POSTFIELDS, body.c_str());
         curl_easy_setopt(handle.get(), CURLOPT_CUSTOMREQUEST, method);
@@ -205,7 +216,7 @@ void AlarmStream::run(std::stop_token stop, const Selection& sel) {
                 backoff = 5s;
             } else {
                 Transport stream(sel.root, "/signalk/v1/stream?subscribe=none&sendCachedValues=true", cancelled, true);
-                stream.connect();
+                stream.connectSocket();
                 stream.subscribe(Json::array({{{"path", "notifications.radar." + sel.id + ".*"}}}));
                 status(Monitoring::live);
                 std::string self = "vessels.self";
@@ -448,7 +459,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
     capabilities(s, caps, sel);
     s.source.generation = ++generation;
     Transport stream(sel.root, "/signalk/v1/stream?subscribe=none&sendCachedValues=true", cancelled, true);
-    stream.connect();
+    stream.connectSocket();
     stream.subscribe(sel.id, useCompass);
     // Start listening before taking snapshots. Buffered deltas are applied
     // afterwards so the REST reads cannot overwrite a newer stream value.
@@ -481,7 +492,7 @@ void Client::session(std::stop_token stop, Selection sel, std::uint64_t current,
     };
     snapshot();
     Transport spokes(sel.root, path + "/spokes", cancelled, true);
-    if (visible) spokes.connect();
+    if (visible) spokes.connectSocket();
     s.online = true;
     s.connection = "Connected";
     auto refresh = Clock::now() + 5s, confirm = Clock::time_point::max();
