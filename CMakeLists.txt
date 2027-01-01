@@ -58,8 +58,8 @@ FetchContent_Declare(chart_api
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
 FetchContent_Declare(uwd
-    URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/ff4c6bc030ba29fe66ca25bfc26453dd0d6ea179
-    URL_HASH SHA256=16986ad808eccda002c9dbf60124fdf7579453a219343a093a0b16cad6d08ea6)
+    URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/fdf22faa6b48b1734b742941ee4e0db640a534c9
+    URL_HASH SHA256=fc93bb06cc3adc1ec7f130ff453d92e18bd5735f87e2b0af453c8a13a4db7a13)
 if(HELM_INSTALLED_SDK)
     if(NOT HELM_FULL_CHART)
         message(FATAL_ERROR "HELM_INSTALLED_SDK requires HELM_FULL_CHART")
