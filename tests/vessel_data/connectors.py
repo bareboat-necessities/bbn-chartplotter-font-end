@@ -5,6 +5,7 @@ import operator
 import os
 import socket
 import subprocess
+import tempfile
 import sys
 import json
 
@@ -34,12 +35,17 @@ with contextlib.ExitStack() as stack:
         unplug.callback(os.close, master)
         stack.callback(os.close, slave)
         device = os.ttyname(slave)
+        aliases = stack.enter_context(tempfile.TemporaryDirectory())
+        os.symlink(device, os.path.join(aliases, "serial-by-id"))
     ais = bind(socket.SOCK_STREAM)
     args = [sys.argv[1], str(gps.getsockname()[1]), str(destination[1]), device, str(ais.getsockname()[1])]
     if len(sys.argv) > 2:
         stalled = bind(socket.SOCK_STREAM)
         args.append("http://127.0.0.1:%d/signalk" % stalled.getsockname()[1])
-    app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE))
+    env = os.environ.copy()
+    if device:
+        env["TEST_SERIAL_ALIAS"] = os.path.join(aliases, "serial-by-id")
+    app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE, env=env))
 
     def check():
         if app.stdout.readline().strip() != b"ok":
