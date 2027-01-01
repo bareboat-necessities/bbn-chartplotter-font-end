@@ -58,9 +58,10 @@ void diagram(Painter& p, Rect b, const Theme& t, int reference) {
     p.line({x + 60, y}, {x + 60, b.bottom() - 8}, 2, t.amber);
     p.line({x + 54, b.bottom() - 15}, {x + 60, b.bottom() - 8}, 2, t.amber);
     p.line({x + 66, b.bottom() - 15}, {x + 60, b.bottom() - 8}, 2, t.amber);
-    p.text(reference < 0   ? "Below keel"
-           : reference > 0 ? "Below surface"
-                           : "Transducer",
+    p.text(label(reference < 0   ? "Below keel"
+                 : reference > 0 ? "Below surface"
+                                 : "Transducer",
+                 p.language()),
            {x + 101, y}, 16, t.amber, Align::left, true, b.width - 193);
     p.line({left, b.bottom() - 5}, {b.right() - 12, b.bottom() - 5}, 2, t.muted);
 }
@@ -96,26 +97,28 @@ void Helm::addSources() {
                 },
                 e.reference == ref ? Style::primary : Style::plain);
         if (e.reference) {
-            auto& value = form.add_field<TextInput>(e.reference < 0 ? "Sensor above keel (m)"
-                                                                    : "Sensor below surface (m)",
-                                                    e.distance, InputKind::number);
+            auto& value = form.add_field<TextInput>(
+                label(e.reference < 0 ? "Sensor above keel (m)" : "Sensor below surface (m)", ui.language()),
+                e.distance, InputKind::number);
             value.set_max_length(6);
             value.on_change = [&e, this](std::string_view text) {
                 e.distance = text;
                 e.message.clear();
                 ui.invalidate();
             };
-            form.set_validator(value,
-                               [&e]() -> Label { return correction(e) ? "" : "Enter 0.01 to 10.00 m"; });
+            form.set_validator(value, [&e]() -> Label {
+                return correction(e) ? "" : label("Enter 0.01 to 10.00 m", language());
+            });
         }
         info(form, [this, &e](Painter& p, Rect b, const Theme& t) {
             auto s = model.readings;
             if (!current(s.get(), e.transducer))
-                return line(p, b, t, "Preview paused", "Depth expired or receiver changed", true);
+                return line(p, b, t, label("Preview paused", p.language()),
+                            label("Depth expired or receiver changed", p.language()), true);
             auto cm = correction(e);
             if (!cm)
-                return line(p, b, t, "Enter a positive distance", "Choose Transducer for zero correction",
-                            true);
+                return line(p, b, t, label("Enter a positive distance", p.language()),
+                            label("Choose Transducer for zero correction", p.language()), true);
             auto raw = *s->value(depthKey);
             line(p, b, t,
                  "Raw " + number(raw, "%.2f m") + (*cm < 0 ? " - " : " + ") +
@@ -144,9 +147,10 @@ void Helm::addSources() {
     ui.add<Illustration>([this, &e](Painter& p, Rect b, const Theme& t) {
           auto s = model.readings;
           if (!s || !s->value(e.quantity))
-              return line(p, b, t, "No valid reading", "Automatic fallback is active", true);
+              return line(p, b, t, label("No valid reading", p.language()), "Automatic fallback is active",
+                          true);
           auto& m = s->data[e.quantity];
-          line(p, b, t, "In use now", sourceName(sensors, *s, m.source, m.peer));
+          line(p, b, t, label("In use now", p.language()), sourceName(sensors, *s, m.source, m.peer));
       }).set_bounds({10, body.y + 60, body.width - 20, 60});
     auto& settings = form.add<Row>();
     settings.set_padding(0);
@@ -200,9 +204,10 @@ void Helm::addSources() {
                 b.x += 24;
                 b.width -= 24;
                 line(p, b, t, name(sensors, i),
-                     active  ? "In use now"
-                     : valid ? "Valid alternative"
-                             : "No eligible reading",
+                     label(active  ? "In use now"
+                           : valid ? "Valid alternative"
+                                   : "No eligible reading",
+                           p.language()),
                      selected && !valid);
             },
             [this, &e, i, source, &form] {

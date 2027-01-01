@@ -335,16 +335,18 @@ void Helm::addConnections() {
         title = "Advanced";
         auto& rank = i >= 2 ? d.inputs[i - 2].input.priority : i == 1 ? d.remotePriority : d.gpsPriority;
         auto& priority = form.add_field<NumberInput>(
-            "Priority", NumberInput::Options{.value = double(rank), .high = 1000, .step = 10});
+            label("Priority", ui.language()),
+            NumberInput::Options{.value = double(rank), .high = 1000, .step = 10});
         priority.on_change = [&rank](double v) { rank = int(v); };
         if (i >= 2) {
             auto& c = d.inputs[i - 2].input;
-            auto& motion =
-                form.add_field<Switch>("Motion", "Independent speed and course", c.independentMotion);
+            auto& motion = form.add_field<Switch>(label("Motion", ui.language()),
+                                                  label("Independent speed and course", ui.language()),
+                                                  c.independentMotion);
             motion.on_change = [&c](bool on) { c.independentMotion = on; };
         }
         auto& delay = form.add_field<NumberInput>(
-            "Shared recovery",
+            label("Shared recovery", ui.language()),
             NumberInput::Options{.value = double(d.recoveryMs), .high = 60000, .step = 500, .unit = "ms"});
         delay.on_change = [&d](double v) { d.recoveryMs = int(v); };
         button(
@@ -376,7 +378,7 @@ void Helm::addConnections() {
         auto validatePort = [&](TextInput& input, std::string& text) {
             form.set_validator(input, [&text]() -> Label {
                 int n = integer(text);
-                return n > 0 && n <= 65535 ? "" : "Enter a port from 1 to 65535";
+                return n > 0 && n <= 65535 ? "" : label("Enter a port from 1 to 65535", language());
             });
         };
         auto* entry = i >= 2 ? &d.inputs[i - 2] : nullptr;
@@ -387,7 +389,8 @@ void Helm::addConnections() {
                 note(form, "Environment override",
                      std::string(gpsEndpoint.empty() ? "" : "BBN_GPSD ") +
                          (gpsDevice.empty() ? "" : "BBN_GPSD_DEVICE"));
-            auto& discover = form.add_field<Switch>("GPSD", "Discover automatically", e.automatic);
+            auto& discover =
+                form.add_field<Switch>("GPSD", label("Discover automatically", ui.language()), e.automatic);
             discover.on_change = [&e, this](bool on) {
                 if (e.testing) vesselData.cancelTest();
                 e.testing = false;
@@ -415,7 +418,8 @@ void Helm::addConnections() {
         } else {
             bool serial = c->transport == Transport::serial;
             bool udp = c->transport == Transport::udp;
-            auto& format = form.add_field<Button>("Data format", protocols[int(c->protocol)]);
+            auto& format =
+                form.add_field<Button>(label("Data format", ui.language()), protocols[int(c->protocol)]);
             format.on_tap = [gotoPage] { gotoPage(Tab::protocol); };
             auto& address = field(serial ? "Serial port"
                                   : udp  ? "UDP listen address"
@@ -425,10 +429,12 @@ void Helm::addConnections() {
                                     : udp  ? "0.0.0.0"
                                            : "Host or IP address");
             form.set_validator(address, [c, serial, udp]() -> Label {
-                if (serial) return Preferences::serialPort(c->address) ? "" : "Enter a serial port";
+                if (serial)
+                    return Preferences::serialPort(c->address) ? ""
+                                                               : label("Enter a serial port", language());
                 return Preferences::host(c->address, udp) ? ""
-                       : udp                              ? "Enter an IPv4 listen address"
-                                                          : "Enter a host or IP address";
+                       : udp                              ? label("Enter an IPv4 listen address", language())
+                                                          : label("Enter a host or IP address", language());
             });
             if (serial) {
                 auto& choices = form.add<Row>();
@@ -437,15 +443,18 @@ void Helm::addConnections() {
                 action(choices, "Baud presets", [gotoPage] { gotoPage(Tab::baud); });
                 auto& rate = field("Baud", e.port, 6, true);
                 form.set_validator(rate, [&e]() -> Label {
-                    return Preferences::baud(integer(e.port)) ? "" : "Choose a supported baud rate";
+                    return Preferences::baud(integer(e.port))
+                               ? ""
+                               : label("Choose a supported baud rate", language());
                 });
             } else
                 validatePort(field("Port", e.port, 5, true), e.port);
         }
         auto& text = field("Device name", entry ? entry->name : i ? d.remoteName : d.gpsName);
         text.set_placeholder(name(d, i));
-        form.set_validator(
-            text, [&text]() -> Label { return text.text().size() <= 128 ? "" : "Use a shorter name"; });
+        form.set_validator(text, [&text]() -> Label {
+            return text.text().size() <= 128 ? "" : label("Use a shorter name", language());
+        });
         auto prepare = [&form, &d, &e, c, i] {
             if (!form.validate()) return false;
             if (c) c->portOrBaud = integer(e.port);
@@ -469,10 +478,11 @@ void Helm::addConnections() {
         });
         test.set_size(check, area.compact ? 110 : 165);
         test.add<Illustration>([this, &e, gated, testable](Painter& p, Rect b, const Theme& t) {
-            p.text(e.testing  ? describe(vesselData.probe())
-                   : gated    ? "Setup only"
-                   : testable ? "5 seconds · bytes only"
-                              : "Validation only",
+            p.text(label(e.testing  ? describe(vesselData.probe())
+                         : gated    ? "Setup only"
+                         : testable ? "5 seconds · bytes only"
+                                    : "Validation only",
+                         p.language()),
                    middle(b), 15, t.muted, Align::center, false, b.width - 6);
         });
         auto review = [this, &e, prepare, i](bool active) {

@@ -194,7 +194,7 @@ void Helm::addOverview() {
         tool(wide ? "+ Add device" : "+ Add", wide ? 168 : 86, add, Style::primary);
     if (home && !model.replay) tool("Devices", wide ? 144 : 94, [&e] { e.visit(Tab::devices); });
     std::string title = home ? "Boat data" : devices ? "Devices" : stats ? "Details" : name(sensors, e.index);
-    if (home || devices) title = label(title, ui.language());
+    if (home || devices || stats) title = label(title, ui.language());
     ui.add<HelmButton>(
           "Back",
           [title](Painter& p, Rect b, const Theme& t) {
@@ -260,7 +260,7 @@ void Helm::addOverview() {
                         e.quantity = item.key;
                         if (r.receiver) {
                             e.index = *r.receiver;
-                            e.readingLabel = r.label;
+                            e.readingLabel = label(r.label, ui.language());
                             e.proposal.reset();
                             e.preferring = e.calibrating = e.removing = false;
                             e.visit(r.available && item.key != Q::Count ? Tab::sources : Tab::check,
@@ -282,7 +282,8 @@ void Helm::addOverview() {
                     [this, &e, i, title, split](Painter& p, Rect b, const Theme& t) {
                         bool selected = split && e.index == i;
                         p.box(b.inset(1), 8, selected ? t.face : t.panel, selected ? t.blue : t.border, 1);
-                        line(p, b, t, title, condition(sensors, i, model.readings.get(), e.now));
+                        line(p, b, t, title,
+                             label(condition(sensors, i, model.readings.get(), e.now), p.language()));
                     },
                     [&e, i, split] {
                         e.index = i;
@@ -319,10 +320,11 @@ void Helm::addOverview() {
     info(detail, [this, i, ais, &e](Painter& p, Rect b, const Theme& t) {
         auto status = condition(sensors, i, model.readings.get(), e.now);
         if (e.quantity == Q::Count && ais && status == "Receiving" && !traffic.records.size()) {
-            line(p, b, t, "No targets", "Valid AIS messages are arriving.");
+            line(p, b, t, label("No targets", p.language()), "Valid AIS messages are arriving.");
             return;
         }
-        line(p, b, t, status, advice(status, ais), status != "Receiving" && status != "Streaming");
+        line(p, b, t, label(status, p.language()), label(advice(status, ais), p.language()),
+             status != "Receiving" && status != "Streaming");
     });
     note(detail, name(sensors, i), endpoint(sensors, i));
     if (!i)
@@ -353,7 +355,8 @@ void Helm::addOverview() {
                    : "No live counters");
         });
         info(detail, [this](Painter& p, Rect b, const Theme& t) {
-            line(p, b, t, "Recent events", std::to_string(receiverEvents.omitted) + " older events omitted");
+            line(p, b, t, label("Recent events", p.language()),
+                 std::to_string(receiverEvents.omitted) + " older events omitted");
         });
         for (int n = 0; n < 12; ++n)
             info(
@@ -378,6 +381,8 @@ void Helm::addOverview() {
             continue;
         info(detail, [get, i, item](Painter& p, Rect b, const Theme& t) {
             auto r = get(item);
+            r.label = label(r.label, p.language());
+            r.value = label(r.value, p.language());
             if (r.available && r.receiver == i)
                 line(p, b, t, r.label + " · " + r.value, r.source + " · " + r.age);
             else

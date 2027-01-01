@@ -56,7 +56,7 @@ inline void line(Painter& p, Rect b, const Theme& t, std::string_view title, std
 }
 inline Button& action(Container& parent, std::string title, std::function<void()> fn,
                       Style style = Style::plain) {
-    auto& button = parent.add<Button>(label(title,parent.ui()->language()), style);
+    auto& button = parent.add<Button>(label(title, parent.ui()->language()), style);
     button.on_tap = std::move(fn);
     return button;
 }

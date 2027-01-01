@@ -292,7 +292,7 @@ void liveInstruments(SDL_Window* window, int port) {
     CHECK(!state.depth() && !state.speed() && !state.wind(Q::ApparentWindKn));
 }
 
-void boatData(SDL_Window* window,int first,int second) {
+void boatData(SDL_Window* window, int first, int second) {
     using namespace std::chrono_literals;
     using namespace helm::vessel;
     constexpr auto path = "test-mode.connections.json";
@@ -358,6 +358,32 @@ void boatData(SDL_Window* window,int first,int second) {
     f.tap("Save & reconnect");
     auto saved = Preferences::load(path);
     CHECK(saved && saved->inputs[0].input.depthOffsetCm == -80 && saved->inputs[1].input.depthOffsetCm == 0);
+    wait([&] { return state.depth() == 4.2; });
+    f.tap("Back");
+    f.tap("Depth");
+    f.tap("Depth reference");
+    f.tap("Below surface");
+    std::ofstream("drop-helm") << "drop";
+    wait([&] { return state.depth() == 6.5 && state.position() && state.position()->latitude == 49; });
+    f.tap("Review correction");
+    CHECK(f.find("Review correction") && !f.find("Save & reconnect"));
+    CHECK(Preferences::load(path)->inputs[0].input.depthOffsetCm == -80);
+    f.tap("Cancel");
+    f.tap("Cancel");
+    std::filesystem::remove("drop-helm");
+    wait([&] { return state.position() && state.position()->latitude == 48; });
+    f.tap("GPS position");
+    wait([&] { return state.readings->eligible(12, Q::Position); });
+    f.tap("Cabin GPS");
+    f.tap("Review preference");
+    f.tap("Save & reconnect");
+    saved = Preferences::load(path);
+    CHECK(saved && saved->inputs[0].input.priority == 50 && saved->inputs[1].input.priority == 51);
+    wait([&] {
+        auto firstLink = state.readings ? state.readings->health(11) : nullptr;
+        return firstLink && firstLink->messages && state.position() && state.position()->latitude == 49 &&
+               state.depth() == 6.5;
+    });
 }
 
 void voyage(SDL_Window* window) {
@@ -1031,6 +1057,14 @@ int main(int argc, char** argv) try {
         f.tap("Bootsdaten");
         f.resize(360, 640);
         CHECK(f.find("Geschwindigkeit über Grund"));
+        f.tap("+ Neu");
+        f.tap("Bordnetz");
+        f.tap("UDP-Empfang");
+        CHECK(f.find("UDP-Empfangsadresse"));
+        CHECK(f.find("Gerätename"));
+        f.tap("Abbrechen");
+        f.tap("Abbrechen");
+        f.tap("Abbrechen");
         f.tap("Geräte");
         f.tap("Back");
         f.tap("MOB");

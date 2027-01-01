@@ -4,6 +4,7 @@ from functools import reduce
 from operator import xor
 from pathlib import Path
 import os
+import select
 import socket
 import subprocess
 import sys
@@ -28,14 +29,33 @@ with ExitStack() as stack:
     app = stack.enter_context(subprocess.Popen(
         [sys.argv[1], "--boat-data", *(str(s.getsockname()[1]) for s in servers)], cwd=directory, env=env))
     sockets = [stack.enter_context(s.accept()[0]) for s in servers]
-    deadline = time.monotonic() + 18
+    connections = [1, 1]
+    deadline = time.monotonic() + 23
     while app.poll() is None and time.monotonic() < deadline:
-        for i, conn in enumerate(sockets):
+        drop = (Path(directory) / "drop-helm").exists()
+        if drop:
+            sockets[0].close()
+        for i, server in enumerate(servers):
+            if i == 0 and drop:
+                continue
+            if select.select([server], [], [], 0)[0]:
+                sockets[i].close()
+                sockets[i] = stack.enter_context(server.accept()[0])
+                connections[i] += 1
+            conn = sockets[i]
+            if conn.fileno() == -1:
+                continue
             try:
+                depth = "SDDPT,6.5,0" if i else "SDDPT,5.0,-1.5"
                 conn.sendall(sentence(f"GPRMC,123519,A,4{8+i}00.000,N,01131.000,E,8.5,084.4,311226,,,A")
-                             + (sentence("SDDPT,5.0,-1.5") if not i else b""))
-            except (BrokenPipeError, ConnectionResetError):
-                break
-        time.sleep(.15)
+                             + sentence(depth))
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                conn.close()
+        time.sleep(.08)
+    if app.poll() is None:
+        app.kill()
     if app.wait(timeout=2):
         raise RuntimeError("Boat data interaction failed")
+    # Two approved saves reconnect both feeds. Only the failed input retries.
+    if connections != [4, 3]:
+        raise RuntimeError(f"Unexpected reconnects during navigation or editing: {connections}")
