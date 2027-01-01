@@ -188,6 +188,7 @@ void Contacts::evaluate(alarms::Service& alarms, const Motion& boat, uint64_t no
                             *r.courseDeg >= 0 && *r.courseDeg < 360;
         const bool previouslyDangerous = t.danger();
         t.estimate = eligible ? calculate(boat, motion) : Encounter{};
+        if (t.state == State::lost || t.state == State::expired) t.estimate.approach.reason = Reason::stale;
         if (r.beacon != Beacon::none) {
             // Keep a last-known range visible even for a stale beacon, with age.
             motion.positionAge = 0;

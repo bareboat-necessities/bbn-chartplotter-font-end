@@ -32,7 +32,7 @@ plus the selection. The list retains every contact.
   Only explicit ground speed and true ground course qualify for local prediction.
 * Radar monitoring requires a live channel on the Radar page. Overlay and split views
   can show AIS and radar together. Leaving Radar, opening Source, hiding the window or
-  losing the stream stops monitoring that channel. Alarms indicates the unavailable source.
+  losing the stream stops monitoring that channel. Alarms shows the unavailable source.
   Scanner simulation and replay are excluded from live traffic. Voyage replay disables
   radar and uses recorded AIS and ownship time. Acquire and cancel remain in the scanner's
   Targets controls with the existing authorization checks and confirmation.

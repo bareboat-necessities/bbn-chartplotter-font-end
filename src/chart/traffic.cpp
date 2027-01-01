@@ -73,8 +73,8 @@ bool TrafficLayer::sync(Graphics& graphics) {
                 continue;
             }
         }
-        const auto ink = dangerous ? 0xffe33c39u : lost ? 0xff888888u :
-                         selected ? 0xffffb631u : key.radar() ? 0xff18b4d4u : 0xff58c639u;
+        const auto ink = dangerous ? 0xff393ce3u : lost ? 0xff888888u :
+                         selected ? 0xff31b6ffu : key.radar() ? 0xffd4b418u : 0xff39c658u;
         chart::DynamicOverlay item;
         item.geometry = chart::OverlaySymbol{p, bearing.value_or(0), glyph};
         item.style.stroke = ink;
