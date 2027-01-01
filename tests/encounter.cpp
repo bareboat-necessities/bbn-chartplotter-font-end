@@ -47,10 +47,21 @@ void contacts() {
     CHECK(contacts.selection()->report->providerCpaM == 2300);
     CHECK(alarms.size() == 6); // close range and future CPA, independent for each source
     contacts.evaluate(alarms, {}, now + 1);
-    CHECK(alarms.size() == 6 && contacts.selection()->risk.uncertain);
+    CHECK(alarms.size() == 6 && contacts.selection()->risk.uncertain());
     for (auto& e : alarms.list()) CHECK(e.event.status == Status::unavailable);
     contacts.evaluate(alarms, boat, now + 2);
-    CHECK(alarms.size() == 6 && !contacts.selection()->risk.uncertain);
+    CHECK(alarms.size() == 6 && !contacts.selection()->risk.uncertain());
+    // Motion drops out while both positions remain current and close.
+    contacts.evaluate(alarms, {boat.position}, now + 2);
+    CHECK(alarms.size() == 6 && contacts.selection()->risk.predictionLost);
+    CHECK(!contacts.selection()->risk.rangeLost);
+    for (const auto& e : alarms.list()) {
+        if (e.event.key.condition == Condition::proximity) {
+            CHECK(e.event.status == Status::active);
+            CHECK(e.event.message.find("lost") == std::string::npos);
+        } else CHECK(e.event.status == Status::unavailable);
+    }
+    contacts.evaluate(alarms, boat, now + 2);
     auto old = first->id;
     contacts.replaceRadar({radar("A", 2)}, {second});
     CHECK(!contacts.selection() && contacts.tracks.size() == 3 && !contacts.tracks.contains(old));
@@ -62,7 +73,7 @@ void contacts() {
     contacts.replaceRadar({}, {second});
     CHECK(contacts.selection() && contacts.tracks.size() == 1);
     contacts.evaluate(alarms, boat, now + 31000000);
-    CHECK(contacts.selection()->state == State::lost && contacts.selection()->risk.uncertain);
+    CHECK(contacts.selection()->state == State::lost && contacts.selection()->risk.uncertain());
     CHECK(!contacts.selection()->estimate.approach.seconds && !contacts.selection()->vectorAvailable);
     contacts.evaluate(alarms, boat, now + 181000000);
     CHECK(contacts.selection()->state == State::expired);
@@ -117,6 +128,24 @@ void beacons() {
     CHECK(contacts.tracks.at({972123456}).report->beacon == Beacon::test);
     beacon(972123456, Kind::mob, {}, "MOB TEST NOT CONFIRMED");
     CHECK(contacts.tracks.at({972123456}).report->beacon == Beacon::uncertain);
+    auto report = [&](int status, uint64_t time, std::string text, uint64_t broadcast) {
+        auto t = std::make_shared<helm::vessel::Target>();
+        t->mmsi = 972123456;
+        t->details.kind = Kind::mob;
+        t->details.status = status;
+        t->details.statusUs = time;
+        t->details.safety = std::move(text);
+        t->details.safetyUs = broadcast;
+        contacts.receive(fromAis(t));
+        contacts.evaluate(alarms, {}, 1100);
+        return contacts.tracks.at({t->mmsi}).report->beacon;
+    };
+    CHECK(report(15, 1010, "MOB ACTIVE", 1020) == Beacon::active);
+    CHECK(report(15, 1010, "ASSISTANCE", 1030) == Beacon::active);
+    CHECK(contacts.tracks.at({972123456}).report->ais->details.safety == "ASSISTANCE");
+    for (const auto& e : alarms.list())
+        if (e.event.key.source == Identity{972123456}.source()) CHECK(e.event.severity == Severity::emergency);
+    CHECK(report(15, 1040, "ASSISTANCE", 1030) == Beacon::test);
 }
 
 int main() {
@@ -166,7 +195,7 @@ int main() {
     risk.update(headOn, {});
     CHECK(risk.approaching && !risk.nearNow);
     risk.update({}, {});
-    CHECK(risk.approaching && risk.uncertain);
+    CHECK(risk.approaching && risk.uncertain());
     risk.update({90, {}, {Reason::past}}, {});
     CHECK(!risk.approaching && risk.nearNow);
     risk.update({190}, {});

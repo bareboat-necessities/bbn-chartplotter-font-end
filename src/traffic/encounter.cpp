@@ -65,16 +65,16 @@ Encounter calculate(const Motion& boat, const Motion& target) {
 }
 
 void Risk::update(const Encounter& e, Limits limits) {
-    uncertain = false;
+    rangeLost = nearNow && !e.range;
+    predictionLost = false;
     if (e.range) nearNow = *e.range <= limits.close * (nearNow ? 1.1 : 1.);
-    else uncertain = nearNow;
     const auto& a = e.approach;
     if (a.distance && a.seconds) {
         const auto margin = approaching ? 1.1 : 1.;
         approaching = *a.distance <= limits.cpa * margin && *a.seconds <= limits.horizon * margin;
     } else if (a.reason == Reason::past || a.reason == Reason::horizon || a.reason == Reason::parallel)
         approaching = false;
-    else if (approaching) uncertain = true;
+    else predictionLost = approaching;
 }
 
 std::string_view description(Reason reason) {

@@ -27,7 +27,8 @@ struct Limits {
     double close = 0.1 * 1852, cpa = 0.5 * 1852, horizon = 15 * 60;
 };
 struct Risk {
-    bool nearNow{}, approaching{}, uncertain{};
+    bool nearNow{}, approaching{}, rangeLost{}, predictionLost{};
+    bool uncertain() const { return rangeLost || predictionLost; }
     void update(const Encounter&, Limits);
 };
 Approach closest(Vector r, Vector v);

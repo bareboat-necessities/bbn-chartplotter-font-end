@@ -23,7 +23,7 @@ struct Identity {
     std::string source() const;
 };
 enum class State { acquiring, tracking, unregistered, lost, expired };
-enum class Beacon { none, test, uncertain, active };
+using vessel::Beacon;
 enum class Filter { all, ais, radar };
 enum class Order { danger, range, tcpa };
 
@@ -31,6 +31,7 @@ struct Report {
     Identity id;
     State state{};
     Beacon beacon{};
+    uint64_t activationUs{};
     std::optional<GeoPoint> position;
     uint64_t observedUs{}, speedUs{}, courseUs{};
     std::optional<double> speedKn, courseDeg, headingDeg;

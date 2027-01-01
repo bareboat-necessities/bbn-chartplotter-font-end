@@ -12,6 +12,8 @@ namespace helm::vessel {
 struct TrafficFeed {
     using Table = ship_data_model::AisTargetTableData<double>;
     std::unordered_map<int32_t, ship_data_model::AisEvent> dirty;
+    const Table* targets{};
+    std::unordered_map<int32_t, Activation> activations;
     uint64_t lastSweep{};
     int32_t own{};
     void attach(Table&);

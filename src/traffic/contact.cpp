@@ -61,30 +61,6 @@ std::string providerSummary(const Report& r) {
 }
 
 namespace {
-Beacon activation(const vessel::Details& d) {
-    if (d.kind != Kind::mob && d.kind != Kind::sart && d.kind != Kind::epirb) return Beacon::none;
-    // Prefix identifies the device, never proof of activation. Use the latest
-    // explicit evidence. A generic safety broadcast cannot cancel an alert.
-    std::string_view t = d.safety;
-    // M.1371-6 §A8-6 permits exactly three supplemental ID characters
-    // after the status. Do not accept arbitrary text containing a keyword.
-    const auto matches = [t](std::string_view text) {
-        if (t == text) return true;
-        if (t.size() != text.size() + 4 || !t.starts_with(text) || t[text.size()] != ' ') return false;
-        return std::ranges::all_of(t.substr(text.size() + 1), [](char c) {
-            return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-        });
-    };
-    if (!d.safetyDestination && d.safetyUs >= d.statusUs) {
-        if (matches("SART ACTIVE") || matches("MOB ACTIVE") || matches("EPIRB ACTIVE")) return Beacon::active;
-        if (matches("SART TEST") || matches("MOB TEST") || matches("EPIRB TEST")) return Beacon::test;
-        if (matches("SART OFF") || matches("MOB OFF") || matches("EPIRB OFF") ||
-            matches("MOB CANCEL") || matches("EPIRB CANCEL")) return Beacon::uncertain;
-    }
-    if (d.status == 14) return Beacon::active;
-    if (d.status == 15) return Beacon::test;
-    return Beacon::uncertain;
-}
 double age(uint64_t now, uint64_t then) {
     return then && now >= then ? (now - then) / 1e6 : std::numeric_limits<double>::infinity();
 }
@@ -103,7 +79,9 @@ Observation fromAis(std::shared_ptr<const vessel::Target> t) {
     r->headingDeg = t->headingDeg;
     r->speedUs = t->details.speedUs;
     r->courseUs = t->details.courseUs;
-    r->beacon = activation(t->details);
+    const auto evidence = t->details.activation();
+    r->beacon = evidence.state;
+    r->activationUs = evidence.timeUs;
     for (const auto& p : t->trail) r->trail.push_back({p.longitude, p.latitude});
     r->ais = std::move(t);
     return r;
@@ -119,11 +97,20 @@ int Track::danger() const {
 std::string Track::summary() const {
     const auto& r = *report;
     if (r.beacon != Beacon::none) return std::format("{} · {}", r.type(), label(r.beacon));
-    const auto warning = risk.uncertain ? "CHECK · " : risk.nearNow ? "CLOSE · " : risk.approaching ? "CPA · " : "";
+    const auto warning = risk.nearNow && !risk.rangeLost ? "CLOSE · " : risk.uncertain() ? "CHECK · " :
+                         risk.approaching ? "CPA · " : "";
     return std::format("{}{}", warning, label(state));
 }
 void Contacts::receive(Observation r) {
     auto& t = tracks[r->id];
+    // Older journals carry only the current text and status. Keep stronger
+    // temporal evidence from an earlier report within this replay interval.
+    if (t.report && r->beacon != Beacon::none && t.report->activationUs > r->activationUs) {
+        auto retained = std::make_shared<Report>(*r);
+        retained->beacon = t.report->beacon;
+        retained->activationUs = t.report->activationUs;
+        r = std::move(retained);
+    }
     t.state = r->state;
     t.report = std::move(r);
 }
@@ -236,14 +223,15 @@ void Contacts::evaluate(alarms::Service& alarms, const Motion& boat, uint64_t no
         }
         t.risk.update(t.estimate, limits);
         if (!previouslyDangerous && !t.danger()) continue;
-        auto alert = [&](Condition condition, bool active, Severity level, std::string_view text) {
+        auto alert = [&](Condition condition, bool active, bool unavailable, Severity level, std::string_view text) {
             Key key{condition, id.source()};
             if (!active) return alarms.resolve(key);
-            alarms.report({key, level, std::format("{} · {}{}", text, id.label(), t.risk.uncertain ? " · fix lost" : ""),
-                           t.risk.uncertain ? Status::unavailable : Status::active});
+            auto message = std::format("{} · {}", text, id.label());
+            if (unavailable) message += condition == Condition::proximity ? " · fix lost" : " · prediction lost";
+            alarms.report({key, level, std::move(message), unavailable ? Status::unavailable : Status::active});
         };
-        alert(Condition::proximity, t.risk.nearNow, Severity::danger, "Close");
-        alert(Condition::encounter, t.risk.approaching, Severity::warning, "Approach");
+        alert(Condition::proximity, t.risk.nearNow, t.risk.rangeLost, Severity::danger, "Close");
+        alert(Condition::encounter, t.risk.approaching, t.risk.predictionLost, Severity::warning, "Approach");
     }
 }
 const Track* Contacts::selection() const {

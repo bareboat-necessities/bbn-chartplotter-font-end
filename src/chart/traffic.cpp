@@ -80,7 +80,7 @@ bool TrafficLayer::sync(Graphics& graphics, double metresPerPixel) {
                              density.at(cell(*r.position)) > 32;
         const bool vector = t.vectorAvailable;
         const int style = int(glyph) + (int(t.state) << 2) + (t.danger() << 5) +
-                          256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain +
+                          256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain() +
                           4096 * compact + 8192 * dot;
         auto found = symbols.find(key);
         const auto& p = *r.position;

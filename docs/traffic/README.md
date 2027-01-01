@@ -78,7 +78,8 @@ AIS-SART, AIS-MOB and EPIRB-AIS appear separately from collision predictions. A 
 identifier alone leaves activation uncertain. Navigation status 14 or a decoded broadcast
 such as `MOB ACTIVE` identifies an active device. Status 15 or an explicit test broadcast
 identifies a test. Newer recognized broadcast text takes precedence over older status.
-Uncertain devices prompt a check. Tests are notices. Active devices trigger emergency
+A later unrelated safety message updates the displayed text without changing
+the last recognized activation. Uncertain devices prompt a check. Tests are notices. Active devices trigger emergency
 alerts. Inspect each device's safety text, last known position and age. Range and bearing
 need an ownship fix but no ownship motion. Receiving these reports leaves the skipper's
 MOB mark unchanged and sends no message.

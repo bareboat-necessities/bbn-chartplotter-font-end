@@ -4,6 +4,7 @@
 
 #include "feed.hpp"
 #include <algorithm>
+#include <string_view>
 
 namespace helm::vessel {
 using namespace ship_data_model;
@@ -58,11 +59,55 @@ Details describe(const AisTargetData<double>& t) {
 }
 } // namespace
 
+Activation Details::activation() const {
+    if (kind != Kind::mob && kind != Kind::sart && kind != Kind::epirb) return {};
+    Activation latest = evidence;
+    if (latest.state == Beacon::none || statusUs > latest.timeUs) {
+        if (status == 14) latest = {Beacon::active, statusUs};
+        if (status == 15) latest = {Beacon::test, statusUs};
+    }
+    const std::string_view t = safety;
+    // M.1371-6 §A8-6 permits exactly three supplemental ID characters
+    // after the status. Do not accept arbitrary text containing a keyword.
+    const auto matches = [t](std::string_view text) {
+        if (t == text) return true;
+        if (t.size() != text.size() + 4 || !t.starts_with(text) || t[text.size()] != ' ') return false;
+        return std::ranges::all_of(t.substr(text.size() + 1), [](char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        });
+    };
+    if (!safetyDestination && safetyUs >= latest.timeUs) {
+        if (matches("SART ACTIVE") || matches("MOB ACTIVE") || matches("EPIRB ACTIVE"))
+            return {Beacon::active, safetyUs};
+        if (matches("SART TEST") || matches("MOB TEST") || matches("EPIRB TEST"))
+            return {Beacon::test, safetyUs};
+        if (matches("SART OFF") || matches("MOB OFF") || matches("EPIRB OFF") ||
+            matches("MOB CANCEL") || matches("EPIRB CANCEL")) return {Beacon::uncertain, safetyUs};
+    }
+    if (latest.state == Beacon::none) latest.state = Beacon::uncertain;
+    return latest;
+}
+
 void TrafficFeed::attach(Table& table) {
+    targets = &table;
     table.context = this;
     table.observer = [](void* context, AisEvent event, int32_t mmsi, uint64_t) {
         auto& feed = *static_cast<TrafficFeed*>(context);
         feed.dirty[mmsi] = event;
+        if (event == AisEvent::Expired || event == AisEvent::Evicted) {
+            feed.activations.erase(mmsi);
+            return;
+        }
+        // Several reports can be coalesced into a single immutable snapshot.
+        // Capture explicit evidence before another safety message replaces it.
+        int prefix = mmsi / 1000000;
+        if (prefix != 970 && prefix != 972 && prefix != 974) return;
+        auto slot = feed.targets->find(mmsi);
+        if (slot < 0) return;
+        auto details = describe(feed.targets->targets[slot]);
+        auto& last = feed.activations[mmsi];
+        details.evidence = last;
+        last = details.activation();
     };
 }
 
@@ -91,6 +136,8 @@ void TrafficLog::flush(TrafficFeed& feed, const TrafficFeed::Table& table) {
             next->mmsi = id;
             next->name = t.vessel_name;
             next->details = describe(t);
+            if (auto e = feed.activations.find(id); e != feed.activations.end())
+                next->details.evidence = e->second;
             next->dynamicUs = std::max(t.last_dynamic_update_us, t.last_position_update_us);
             next->staticUs = t.last_static_update_us;
             next->remote = t.remote(AisField::Position);

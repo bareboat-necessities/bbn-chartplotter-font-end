@@ -15,7 +15,15 @@ struct TrackPoint {
     uint64_t timeUs;
 };
 enum class Kind { unknown, classA, classB, base, aid, physicalAid, virtualAid, aircraft, sart, mob, epirb };
+enum class Beacon { none, test, uncertain, active };
+struct Activation {
+    Beacon state{};
+    uint64_t timeUs{};
+    bool operator==(const Activation&) const = default;
+};
 struct Details {
+    Activation evidence;
+    Activation activation() const;
     Kind kind{};
     std::string callSign, destination, safety;
     std::optional<int> imo, shipType, status, aidType;
