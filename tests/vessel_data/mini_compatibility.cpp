@@ -32,6 +32,11 @@ int main() {
     {
         Replay r;
         r.send("GPRMC,123519,A,4800.000,N,01131.000,E,8.5,084.4,311226,003.1,W", 11);
+        r.nmea.feed_line("$GPVTG,272.0,T,,M,18.0,N,33.336,K,N*XX", 11, 10000000);
+        const auto healthy = r.store.snapshot(10000000);
+        check(healthy[Q::SpeedOverGroundKn].valid && healthy[Q::SpeedOverGroundKn].value == 8.5 &&
+                  healthy[Q::CourseTrueDeg].valid && std::abs(healthy[Q::CourseTrueDeg].value - 84.4) < .001,
+              "bad checksum changed motion");
         r.send("GPVTG,272.0,T,,M,18.0,N,33.336,K,N", 11);
         auto s = r.store.snapshot(10000000);
         check(s[Q::Position].valid && !s[Q::SpeedOverGroundKn].valid && !s[Q::CourseTrueDeg].valid, "VTG N");

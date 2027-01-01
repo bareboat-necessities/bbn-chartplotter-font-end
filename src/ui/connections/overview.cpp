@@ -55,7 +55,8 @@ double age(const Snapshot& s, uint64_t tick, Clock::time_point now) {
 }
 std::string condition(const Preferences& p, size_t i, const Snapshot* s, Clock::time_point now) {
     if (i >= 2 && !p.inputs[i - 2].enabled) return "Disabled";
-    if (i == 1 || (i >= 2 && p.inputs[i - 2].input.protocol == Protocol::nmea0183)) return "Setup only";
+    if (i == 1 && !Service::signalKSupported()) return "Setup only";
+    if (i == 1 && !p.remoteEnabled) return "Disabled";
     if (!s || s->mode != vessel::Mode::live) return "Offline";
     auto h = s->health(id(p, i));
     if (!i) {
@@ -73,6 +74,7 @@ std::string condition(const Preferences& p, size_t i, const Snapshot* s, Clock::
         }
     }
     if (!h || !h->connected) return h && h->errors ? "Disconnected · retrying" : "Connecting";
+    if (i == 1) return "Streaming";
     if (!h->lastInputUs || age(*s, h->lastInputUs, now) > 5) return "Open · silent";
     if (!h->lastAcceptedUs || age(*s, h->lastAcceptedUs, now) > 5) return "Bytes · no accepted data";
     return "Receiving";
@@ -123,7 +125,7 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
                           : number(q == Q::DepthTransducerM ? *s->depth() : m.value, item.format);
             if (s->mode == vessel::Mode::live)
                 for (size_t i = 0; i < p.inputs.size() + 2; ++i)
-                    if (id(p, i) == m.source) r.receiver = i;
+                    if (matches(id(p, i), m.source)) r.receiver = i;
             return r;
         }
     }
@@ -142,10 +144,10 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
         if (!supports(p, i, q)) continue;
         auto h = s->health(id(p, i));
         int rank = h ? 3 : 1;
-        if (q != Q::Count && s->data[q].source == id(p, i)) rank = 4;
-        if (q == Q::Count && i >= 2 && p.inputs[i - 2].input.protocol == Protocol::ais) {
-            rank += 2;
-            if (h && h->connected && h->lastAcceptedUs && age(*s, h->lastAcceptedUs, now) <= 5) rank = 6;
+        if (q != Q::Count && matches(id(p, i), s->data[q].source)) rank = 4;
+        if (q == Q::Count && i >= 2) {
+            if (p.inputs[i - 2].input.protocol == Protocol::ais) rank += 2;
+            if (h && h->connected && h->lastAisUs && age(*s, h->lastAisUs, now) <= 5) rank = 6;
         }
         if (rank <= best) continue;
         best = rank;
@@ -153,10 +155,10 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
         r.source = name(p, i);
         r.age = "Check receiver";
         if (rank == 6) {
-            r.source += peerName(h->lastPeer);
+            r.source += peerName(h->aisPeer);
             r.available = true;
             r.value = targets ? std::to_string(targets) + " total" : "No targets";
-            r.age = number(age(*s, h->lastAcceptedUs, now)) + " s ago";
+            r.age = number(age(*s, h->lastAisUs, now)) + " s ago";
         }
     }
     if (q == Q::Position && s->gpsStatus == Status::noFix) r.value = "No fix";
@@ -353,7 +355,7 @@ void Helm::addOverview() {
                 [this, source, n](Painter& p, Rect b, const Theme& t) {
                     int k = 0;
                     for (auto it = receiverEvents.recent.rbegin(); it != receiverEvents.recent.rend(); ++it) {
-                        if (it->source != source || k++ != n) continue;
+                        if (!matches(source, it->source) || k++ != n) continue;
                         constexpr const char* kinds[]{"Lost", "Selected", "Expired", "Link", "Error", "AIS"};
                         line(p, b, t,
                              "#" + std::to_string(it->sequence) + " · " + kinds[int(it->kind)] +
