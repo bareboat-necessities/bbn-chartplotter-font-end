@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #include "vessel_data/api/service.hpp"
 #include <cmath>
 #include <numbers>

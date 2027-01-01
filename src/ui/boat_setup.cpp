@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "boat_setup.hpp"
 #include <chart_api/chart/language.hpp>
 #include <ranges>

@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include <uwd/language.hpp>
 #include <cstdlib>

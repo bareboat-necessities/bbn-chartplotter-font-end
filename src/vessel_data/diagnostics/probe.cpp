@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "probe.hpp"
 #include <algorithm>
 #ifndef _WIN32

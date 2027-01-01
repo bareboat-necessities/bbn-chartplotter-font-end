@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include <chart_api/chart/widgets/panel_colors.hpp>
 #include "planner.hpp"
 namespace chart::app {

@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #include "instruments.hpp"
 #include <uwd/controls/form.hpp>
 #include <uwd/controls/text_input.hpp>

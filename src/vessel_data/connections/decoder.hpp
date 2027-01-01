@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #pragma once
 #include "vessel_data/core/model.hpp"
 #include <signalk_mini/nmea0183_input.hpp>

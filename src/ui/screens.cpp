@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "ui/drawing.hpp"
 #include "connections/labels.hpp"
 

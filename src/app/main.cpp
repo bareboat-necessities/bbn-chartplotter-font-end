@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "app/helm.hpp"
 #include "app/launch.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY

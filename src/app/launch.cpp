@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "app/launch.hpp"
 
 #ifdef CHART_API_CHART_CAMERA_ONLY

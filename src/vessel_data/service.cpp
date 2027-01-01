@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "api/service.hpp"
 #include "events/mailbox.hpp"
 #include "connections/registry.hpp"

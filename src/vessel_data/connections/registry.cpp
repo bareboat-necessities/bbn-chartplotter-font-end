@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2026 Mikhail Grushinskiy
+*/
+
 #include "registry.hpp"
 #include "decoder.hpp"
 #include "baud.hpp"

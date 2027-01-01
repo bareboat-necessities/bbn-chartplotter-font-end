@@ -1,3 +1,7 @@
+/*
+  Copyright (c) 2027 Mikhail Grushinskiy
+*/
+
 #include "vessel_data/api/serial.hpp"
 #include <algorithm>
 #ifdef _WIN32
