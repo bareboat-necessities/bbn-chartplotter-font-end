@@ -121,13 +121,35 @@ bool Model::read(std::string_view line, Time time) {
 
 Snapshot Model::snapshot(Time time) {
     auto frame = store.snapshot(micros(time));
-    if (!frame[Q::Position].valid &&
-        (status == Status::valid || (frame[Q::Position].revision && status == Status::disabled)))
+    const auto fix = selection.latest(gps->receiver(), Q::Position);
+    if (status == Status::valid && (!fix.valid || microseconds(fix.age_us(frame.now_us)) >= lifetime))
         status = Status::stale;
+    auto aggregate = frame[Q::Position].valid ? Status::valid : status;
+    if (aggregate == Status::disabled && frame[Q::Position].revision) aggregate = Status::stale;
+
+    // Only changed targets from the remote client count as Signal K traffic.
+    // A local update, stale sweep or eviction is not evidence of reception.
+    for (auto& link : connections) {
+        if (link.id != 200) continue;
+        if (!link.connected) {
+            link.lastAisUs = 0;
+            continue;
+        }
+        const auto& targets = store.model().ais.targets;
+        for (auto [mmsi, event] : traffic.dirty) {
+            if (event != ship_data_model::AisEvent::Updated) continue;
+            auto slot = targets.find(mmsi);
+            if (slot < 0) continue;
+            const auto& target = targets.targets[slot];
+            if (target.source.value == ship_data_model::SensorSource::signalk)
+                link.lastAisUs = std::max({link.lastAisUs, target.last_dynamic_update_us,
+                                           target.last_static_update_us});
+        }
+    }
     ModelChange unused;
     while (store.changes().pop(unused)) {
     }
-    return {mode,       frame[Q::Position].valid ? Status::valid : status,
+    return {mode,       aggregate,
             endpoint,   gps->observed.value_or(gps->pin),
             frame,      time.monotonic,
             connections, status};

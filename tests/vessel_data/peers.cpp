@@ -63,6 +63,17 @@ int main() {
         checkPeers(peer, other);
         checkPeers(other, peer);
     }
+    {
+        Fixture local;
+        local.model.status = Status::disabled;
+        local.send(11, a);
+        Time now{Clock::time_point{std::chrono::seconds(11)}, {}};
+        auto view = local.model.snapshot(now);
+        CHECK(view.status == Status::valid && view.gpsStatus == Status::disabled);
+        now.monotonic += std::chrono::seconds(5);
+        view = local.model.snapshot(now);
+        CHECK(view.status == Status::stale && view.gpsStatus == Status::disabled);
+    }
     Fixture f;
     f.model.selection.set_priority(11, 100);
     f.model.selection.set_recovery(500000);
