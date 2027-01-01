@@ -47,6 +47,7 @@ chartplotter-front-end --no-autopilot --no-wind-sensor --no-radar
 | `--no-autopilot` | Hide the Autopilot launcher and standby controls. |
 | `--no-wind-sensor` or `--no-wind` | Hide wind instruments on both panels. |
 | `--no-compass` or `--no-heading` | Ignore external heading and skip the Signal K heading subscription on both radar channels. Radar can still use true bearings supplied by the scanner. |
+| `--close-nm`, `--cpa-nm`, `--tcpa-minutes` | Set [traffic warning thresholds](docs/traffic/README.md). Defaults are 0.1 NM, 0.5 NM and 15 minutes. |
 | `--no-radar` | Hide Radar, disable **4** and skip radar connections, simulation and preference access. |
 
 **Boat data** and **Instruments** also respect `--no-speed-through-water` (`--no-stw`) and
@@ -170,6 +171,7 @@ available readings, units, depth references and data quality indicators.
 | --- | --- | --- |
 | Choose a layout | Tap a large launcher on Home | **1**, **2**, **3** |
 | Open radar | Tap Radar on Home | **4** |
+| Inspect [traffic](docs/traffic/README.md) | Tap Traffic on the chart or under Radar → Targets | **F7** |
 | Return Home | Tap the grid or title at top left | **Home** |
 | Select Day, Dusk or Night | Tap the current mode in the header or Display Mode on Home | **D**, then **Tab** and **Enter** |
 | Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
