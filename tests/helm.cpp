@@ -118,6 +118,134 @@ void eventually(Fixture& f, auto check) {
     }
 }
 
+// Live-session wiring with generated receiver reports, no external equipment.
+void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool captures) {
+    std::filesystem::create_directories(cache);
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = cache;
+    storage.navigationDatabase = cache / "routes.sqlite";
+    const auto pref = cache / "mode";
+    auto fix = [&](Fixture& f, double longitude) {
+        gpsd::Report report{gpsd::Status::valid};
+        report.expires = gpsd::Clock::now() + gpsd::lifetime;
+        report.receiver = {11, "fixture"};
+        report.fix.position = chart_api::chart::GeoPosition{42, longitude};
+        report.fix.fix = chart_api::chart::FixQuality::standard;
+        report.fix.horizontalAccuracyMeters = 2.5;
+        f.app.receive(report);
+        f.app.monitor();
+    };
+    {
+        Fixture f{window, {window, pref, storage}};
+        f.app.startGps("off");
+        f.app.monitor();
+        const auto& watch = f.app.anchorWatch();
+        f.tap("Anchor Watch");
+        f.tap("Arm at GNSS");
+        CHECK(!watch.guard());
+        gpsd::Report stale{gpsd::Status::valid};
+        stale.fix.position = chart_api::chart::GeoPosition{42, -71.};
+        stale.receiver = {11, "fixture"};
+        stale.fix.fix = chart_api::chart::FixQuality::standard;
+        stale.expires = gpsd::Clock::now();
+        f.app.receive(stale);
+        f.tap("Arm at GNSS");
+        CHECK(!watch.guard());
+        fix(f, -71.);
+        f.tap("Arm at GNSS");
+        CHECK(watch.guard() && f.app.state().page == Page::chart);
+        fix(f, -70.99975);
+        CHECK(watch.status() == anchor::Status::inside && watch.distance && *watch.distance > 18);
+        auto center = watch.guard()->center;
+        f.tap("Inspect anchor");
+        f.tap("+5 m");
+        CHECK(watch.guard()->radius == 50);
+        f.tap("Save radius");
+        CHECK(watch.guard()->radius == 55 && watch.guard()->center == center);
+        f.tap("Show circle");
+        if (captures) {
+            for (auto [w, h] : {std::pair{800, 480}, std::pair{360, 640}}) {
+                SDL_SetWindowSize(window, w, h);
+                SDL_Event event{};
+                event.type = SDL_WINDOWEVENT;
+                event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+                CHECK(f.app.handle(event));
+                for (auto mode : modeNames) {
+                    f.key(SDLK_d);
+                    f.tap(mode);
+                    fix(f, -70.99975);
+                    f.app.render();
+                    auto save = [&](std::string name) {
+                        f.app.snapshot(cache / (name + "-" + std::to_string(w) + "-" + mode + ".png"));
+                    };
+                    save("guard");
+                    f.key(SDLK_F9);
+                    f.app.render();
+                    save("watch");
+                    f.tap("Close");
+                }
+            }
+        }
+        f.key(SDLK_2);
+        f.app.receive({gpsd::Status::noFix});
+        f.app.monitor();
+        CHECK(watch.status() == anchor::Status::noFix && watch.guard()->center == center);
+        f.key(SDLK_3);
+        fix(f, -70.999);
+        CHECK(watch.status() == anchor::Status::pending);
+        f.key(SDLK_HOME);
+        if (captures) {
+            // Keep injecting fresh observations while the helm is on Home.
+            for (int i = 0; i < 26; ++i) {
+                SDL_Delay(200);
+                fix(f, -70.999);
+            }
+            CHECK(watch.breached());
+            CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::anchor &&
+                  !f.app.topAlarm()->acknowledged);
+            f.tap("Alarms");
+            f.tap("Acknowledge");
+            CHECK(f.app.topAlarm() && f.app.topAlarm()->acknowledged);
+            CHECK(watch.breached() && watch.guard()->center == center);
+            f.tap("Close");
+        }
+    }
+    {
+        Fixture demo{window, {window, pref, Launch{.storage = storage, .demo = true}}};
+        CHECK(!demo.app.anchorWatch().guard());
+    }
+    Fixture f{window, {window, pref, storage}};
+    f.app.startGps("off");
+    const auto& watch = f.app.anchorWatch();
+    CHECK(watch.guard() && watch.gap() && watch.guard()->radius == 55);
+    f.app.monitor();
+    CHECK(watch.status() == anchor::Status::noFix);
+    f.key(SDLK_F9);
+    f.tap("Review gap");
+    fix(f, -71.);
+    f.key(SDLK_F9);
+    f.tap("Disarm…");
+    f.tap("Keep armed");
+    CHECK(watch.guard());
+    f.tap("Disarm…");
+    f.tap("Disarm now");
+    CHECK(!watch.guard());
+    f.key(SDLK_F9);
+    f.tap("Pick on chart");
+    f.key(SDLK_RIGHT);
+    f.tap("Use crosshair");
+    f.app.receive({gpsd::Status::noFix});
+    f.tap("Arm at chart point");
+    CHECK(!watch.guard());
+    fix(f, -71.);
+    f.tap("Arm at chart point");
+    CHECK(watch.guard() && std::abs(watch.guard()->center.longitude + 71.) > 1e-7);
+    f.key(SDLK_F9);
+    f.tap("Disarm…");
+    f.tap("Disarm now");
+    CHECK(!watch.guard());
+}
+
 void storageFailures(SDL_Window* window, const std::filesystem::path& cache) {
     namespace fs = std::filesystem;
     const auto path = cache / "man-overboard";
@@ -1682,7 +1810,9 @@ void connectionSettings(SDL_Window* window) {
 int main(int argc, char** argv) try {
     unsigned flags = SDL_WINDOW_RESIZABLE;
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (argc == 3 && std::string_view(argv[1]) == "--chart-tools") {
+    const bool captureAnchor = argc == 3 && std::string_view(argv[1]) == "--anchor-watch";
+    if (captureAnchor || (argc == 3 && std::string_view(argv[1]) == "--chart-tools")) {
+        SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
         chart_api::chart::initializeRuntime();
         flags |= SDL_WINDOW_VULKAN;
     }
@@ -1698,6 +1828,11 @@ int main(int argc, char** argv) try {
     CHECK(window);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (flags & SDL_WINDOW_VULKAN) {
+        if (captureAnchor) {
+            anchorWatch(window.get(), argv[2], true);
+            return 0;
+        }
+        anchorWatch(window.get(), std::filesystem::path(argv[2]) / "watch", false);
         storageFailures(window.get(), std::filesystem::path(argv[2]) / "storage");
         radarReset(window.get(), std::filesystem::path(argv[2]) / "radar");
         helmSafety(window.get(), std::filesystem::path(argv[2]) / "typing");

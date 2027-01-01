@@ -28,6 +28,16 @@ void Helm::startGps(std::string endpoint, std::string device) {
         awaitingFirstFix = true;
     }
     if (tools) {
+        if (!liveSession && !preference.empty()) {
+            auto file = preference;
+            file += ".anchor.json";
+            watch.restore(file);
+            if (watch.guard()) {
+                model.radius = watch.guard()->radius;
+                drawGuard();
+                rebuild();
+            }
+        }
         tools->restore();
         if (tools->mob.active()) {
             model.mobActive = true;

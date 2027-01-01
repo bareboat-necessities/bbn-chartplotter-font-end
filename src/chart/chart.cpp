@@ -196,8 +196,9 @@ void Helm::addChart() {
 
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools && model.page == Page::chart) {
-        if (chartBusy()) return;
-        ui.add<HelmButton>(
+        if (choosingAnchor || (watch.guard() && !chartBusy())) addAnchorChart();
+        if (chartBusy() && !choosingAnchor) return;
+        if (!choosingAnchor) ui.add<HelmButton>(
               "Routes", [](Painter& p, Rect b, const Theme& t) {
                   p.box(b.inset(2), 9, t.panel, t.border, 1);
                   p.text("Routes", middle(b), 15, t.text, Align::center, true);

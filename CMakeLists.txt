@@ -98,7 +98,7 @@ if(HELM_FULL_CHART)
     if(NOT TARGET CHART_API::ChartTools)
         message(FATAL_ERROR "Use a matching bbn-chartplotter checkout or SDK with ChartTools")
     endif()
-    target_sources(helm PRIVATE src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/mark_store.cpp src/ui/boat_setup.cpp
+    target_sources(helm PRIVATE src/anchor/watch.cpp src/ui/anchor.cpp src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/mark_store.cpp src/ui/boat_setup.cpp
         src/ui/route/actions.cpp src/ui/route/planner.cpp src/ui/route/console.cpp src/ui/route/touch.cpp
         src/chart/tools.cpp)
     target_link_libraries(helm PUBLIC CHART_API::ChartTools)
@@ -117,6 +117,9 @@ include(cmake/runtime.cmake)
 
 if(BUILD_TESTING)
     if(HELM_FULL_CHART)
+        add_executable(anchor-tests tests/anchor.cpp)
+        target_link_libraries(anchor-tests PRIVATE helm)
+        add_test(NAME anchor-watch COMMAND anchor-tests)
         add_executable(man-overboard-tests tests/man_overboard_tests.cpp)
         target_link_libraries(man-overboard-tests PRIVATE helm)
         add_test(NAME man-overboard-tests COMMAND man-overboard-tests)
