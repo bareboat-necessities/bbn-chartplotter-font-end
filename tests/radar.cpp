@@ -78,6 +78,27 @@ int main() {
     replay.source.replay = true;
     delta(replay, nav, "A", 100000);
     CHECK(replay.nav.gps && replay.nav.heading && replay.nav.course);
+    {
+        auto target = [&](const char* time, Json value) {
+            Json item = {{"path", "radars.A.targets.7"}, {"value", value}};
+            Json change = {{"timestamp", time}, {"values", Json::array({item})}};
+            delta(replay, {{"updates", Json::array({change})}}, "A");
+        };
+        replay.range = 2000;
+        target("1970-01-01T00:01:40Z", {{"status", "tracking"}});
+        CHECK(!live.rewindReplay(100000, 40000));
+        CHECK(!replay.rewindReplay(100000, 99900)); // reordered spoke
+        CHECK(replay.range == 2000 && replay.targetTimes.at("7").utcMs == 100000);
+        CHECK(replay.rewindReplay(100000, 40000));
+        CHECK(!replay.range && replay.targets.empty() && replay.targetTimes.empty());
+        target("1970-01-01T00:00:40Z", {{"status", "acquiring"}});
+        CHECK(replay.targetTimes.at("7").utcMs == 40000);
+        target("1970-01-01T00:00:39Z", {{"status", "lost"}});
+        target("1970-01-01T00:00:39Z", nullptr);
+        CHECK(replay.targets.at("7").at("status") == "acquiring");
+        target("1970-01-01T00:00:41Z", nullptr);
+        CHECK(replay.targets.empty() && replay.targetTimes.empty());
+    }
     nav["updates"][0]["timestamp"] = "1970-01-01T00:01:40.500Z";
     delta(live, nav, "A", 100000);
     CHECK(live.nav.gps && live.nav.heading && live.nav.course && live.nav.fixMs == 100500);

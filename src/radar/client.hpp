@@ -70,6 +70,7 @@ struct State {
     bool online{}, demo{}, authorized{}, targetsSupported{};
     std::uint64_t rejected{}, dropped{}, bytes{};
     double range{};
+    bool rewindReplay(std::int64_t latest, std::int64_t stamp);
     bool writable(const std::string &key) const;
     std::string power() const;
 };

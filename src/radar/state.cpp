@@ -281,6 +281,16 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
     state.nav.starboard = starboard;
 }
 
+bool State::rewindReplay(std::int64_t latest, std::int64_t stamp) {
+    if (!source.replay || stamp <= 0 || latest <= stamp || latest - stamp < 1000) return false;
+    // A range reset starts a new spoke generation. Retire its targets and
+    // their ordering watermarks at the same boundary, even at equal range.
+    range = 0;
+    targets.clear();
+    targetTimes.clear();
+    return true;
+}
+
 std::string State::power() const {
     if (!online || !values.contains("power")) return connection;
     auto &p = values.at("power");

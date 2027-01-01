@@ -9,11 +9,15 @@
 #include <cstdio>
 namespace helm::radar {
 std::optional<uwd::Point> Display::point(const traffic::Report& r) const {
-    if (scope.empty() || !(data.range > 0) || !r.rangeM || *r.rangeM > data.range || !r.bearingDeg) return {};
+    // Provider bearings are true. Bow-relative echoes can outlive the
+    // north reference, but a true bearing cannot be drawn or picked then.
+    if (!north || scope.empty() || !(data.range > 0) || !r.rangeM || *r.rangeM > data.range || !r.bearingDeg)
+        return {};
     const float radius = std::min(scope.width, scope.height) / 2 - 26;
-    const bool course = north && data.nav.course && freshNavigation(data.nav.courseMs, utcMillis());
-    const bool head = orientation == Orientation::head || !north;
-    const float up = head ? heading.value_or(0) * 360.f / std::max(1u, data.source.slots) :
+    const bool course = data.nav.course && freshNavigation(data.nav.courseMs, utcMillis());
+    const bool head = orientation == Orientation::head;
+    if (head && (!heading || !data.source.slots)) return {};
+    const float up = head ? *heading * 360.f / data.source.slots :
         orientation == Orientation::course && course ? float(*data.nav.course / uwd::radians_per_degree) : 0;
     return uwd::polar({scope.x + scope.width / 2, scope.y + scope.height / 2},
                       radius * float(*r.rangeM / data.range), float(*r.bearingDeg) - up);
