@@ -190,6 +190,28 @@ void capabilities(State &state, const Json &c, const Selection &sel) {
     state.source = std::move(s);
     state.definitions = std::move(defs);
 }
+std::optional<Notification> notification(const Json& update, const Json& item, const std::string& id,
+                                         std::int64_t wall) {
+    const auto path = item.at("path").get<std::string>();
+    const auto prefix = "notifications.radar." + id + ".";
+    if (!path.starts_with(prefix)) return {};
+    auto name = path.substr(prefix.size());
+    if (name.empty() || name.size() > 128 || name.find('/') != name.npos) return {};
+    const auto& value = item.at("value");
+    if (!value.is_null() && (!value.is_object() || !value.contains("state") || value.dump().size() > 8192))
+        return {};
+    fields(value, {"state", "message", "timestamp"}, Json::value_t::string);
+    auto state = value.is_null() ? "normal" : value.value("state", "");
+    const auto stamp = value.contains("timestamp") ? timestamp(value.at("timestamp")) :
+                                                     timestamp(update.value("timestamp", ""));
+    if (state.empty() || stamp > wall + clockTolerance.count() ||
+        (!stamp && (value.contains("timestamp") || update.contains("timestamp")))) return {};
+    // A cached active alarm may be long-lived. Only a current explicit clear
+    // can retire it. Missing keys on reconnect have no meaning.
+    if (state == "normal" && (!stamp || wall - stamp > 30000)) return {};
+    return Notification{name, state, value.is_null() ? name : value.value("message", name), stamp ? stamp : wall};
+}
+
 void delta(State &state, const Json &msg, const std::string &id, std::int64_t wall, bool useCompass) {
     const std::string base = "radars." + id + ".", notification = "notifications.radar." + id + ".";
     if (!msg.contains("updates")) return;

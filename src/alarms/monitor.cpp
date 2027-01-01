@@ -45,43 +45,59 @@ void Helm::monitor() {
           Severity::warning, !model.position() ? "Route · fix lost" : route && route->missed ? "Waypoint missed" : "Off track",
           model.position() ? Status::active : Status::unavailable);
 
-    std::set<Key> next;
-    auto radarAlarms = [&](const radar::Display& d) {
-        if (d.selection.root.empty() || d.selection.id.empty()) return;
-        const auto source = d.selection.root + "/" + d.selection.id;
-        const bool available = !hidden && model.page == Page::radar && model.panel != Panel::sleeping &&
-                               d.sheet != radar::Sheet::source && d.data.online && !d.simulated() && !d.data.source.replay;
-        if (!available) {
-            Key key{Condition::monitoring, source};
-            next.insert(key);
-            alarmService.report({key, Severity::notice, d.selection.id + " · radar not monitored", Status::unavailable});
-            return;
-        }
-        for (const auto& [name, value] : d.data.alarms.items()) {
-            Key key{Condition::radar, source + "/" + name};
-            next.insert(key);
-            auto state = value.value("state", "");
-            auto level = state == "emergency" ? Severity::emergency :
-                         state == "alarm" ? Severity::danger : Severity::warning;
-            alarmService.report({key, level, d.selection.id + " · " + value.value("message", name)});
-        }
-    };
-    if (scope) {
-        radarAlarms(*scope);
-        if (scope->secondary) radarAlarms(*scope->secondary);
-        else if (!scope->selection.root.empty() && !scope->splitChannel.empty() &&
-                 scope->splitChannel != scope->selection.id) {
-            Key key{Condition::monitoring, scope->selection.root + "/" + scope->splitChannel};
-            next.insert(key);
-            alarmService.report({key, Severity::notice, scope->splitChannel + " · radar not monitored",
-                                 Status::unavailable});
-        }
-    }
-    for (const auto& key : reportedRadar)
-        if (!next.contains(key)) alarmService.resolve(key);
-    reportedRadar = std::move(next);
+    if (liveSession && scope) monitorScanners();
     monitorTraffic();
     alarmService.tick();
     if (before != alarmService.revision()) ui.invalidate();
+}
+
+void Helm::monitorScanners() {
+    const auto& primary = scope->selection;
+    std::set<std::string> configured;
+    for (const auto& id : {primary.id, scope->splitChannel}) {
+        if (primary.root.empty() || id.empty()) continue;
+        auto source = primary.root + "/" + id;
+        configured.insert(source);
+        auto& scanner = scanners[source];
+        if (!scanner.stream)
+            scanner.stream = std::make_unique<radar::AlarmStream>(radar::Selection{primary.root, id});
+    }
+    for (auto it = scanners.begin(); it != scanners.end();) {
+        auto current = it++;
+        auto& [source, scanner] = *current;
+        const auto id = source.substr(source.rfind('/') + 1);
+        const bool selected = configured.contains(source);
+        auto update = scanner.stream ? scanner.stream->take() : radar::AlarmUpdates{};
+        // Drain in order, even on disconnect. A clear and a recurrence can
+        // both arrive between helm ticks. Never diff an incomplete snapshot.
+        for (const auto& n : update.changes) {
+            if (!scanner.stamps.contains(n.name) && scanner.stamps.size() >= 512) continue;
+            auto& last = scanner.stamps[n.name];
+            if (n.stamp < last || (n.clear() && n.stamp == last)) continue;
+            last = n.stamp;
+            Key key{Condition::radar, source + "/" + n.name};
+            if (n.clear()) {
+                alarmService.resolve(key);
+                scanner.active.erase(n.name);
+            } else {
+                scanner.active.insert(n.name);
+                auto level = n.state == "emergency" ? Severity::emergency :
+                             n.state == "alarm" ? Severity::danger : Severity::warning;
+                alarmService.report({key, level, id + " · " + n.message});
+            }
+        }
+        Key monitoring{Condition::monitoring, source};
+        if (selected && update.status == radar::Monitoring::live)
+            alarmService.resolve(monitoring);
+        else if (!scanner.active.empty() || (selected && update.status == radar::Monitoring::lost))
+            alarmService.report({monitoring, Severity::notice, id + " · radar monitoring unavailable",
+                                 Status::unavailable});
+        else
+            alarmService.resolve(monitoring);
+        if (!selected) {
+            scanner.stream.reset();
+            if (scanner.active.empty()) scanners.erase(current);
+        }
+    }
 }
 } // namespace helm

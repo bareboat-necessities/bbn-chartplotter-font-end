@@ -23,6 +23,10 @@ if(BUILD_TESTING)
             execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import websockets.asyncio.server"
                             RESULT_VARIABLE no_websockets ERROR_QUIET)
             if(NOT no_websockets)
+                add_executable(scanner-tests tests/scanner.cpp)
+                target_link_libraries(scanner-tests PRIVATE helm)
+                add_test(NAME scanner-alarms COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/scanner.py" $<TARGET_FILE:scanner-tests>)
+                set_tests_properties(scanner-alarms PROPERTIES TIMEOUT 30 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
                 foreach(mode readonly no-compass reconnect range replay commands failure http-error no-reply unsupported disabled
                              targets slow-refresh revoke)
                     add_test(NAME radar-${mode} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.py"

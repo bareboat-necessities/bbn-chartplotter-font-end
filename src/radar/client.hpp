@@ -78,6 +78,28 @@ struct Selection {
     std::string root, id; // empty root selects local simulation
     bool operator==(const Selection &) const = default;
 };
+struct Notification {
+    std::string name, state, message;
+    std::int64_t stamp{};
+    bool clear() const { return state == "normal"; }
+};
+enum class Monitoring { connecting, live, lost, excluded };
+struct AlarmUpdates {
+    Monitoring status = Monitoring::connecting;
+    std::deque<Notification> changes;
+};
+// A fixed channel, independent of the display client. No control or spoke API.
+class AlarmStream {
+public:
+    explicit AlarmStream(Selection);
+    AlarmUpdates take();
+
+private:
+    std::mutex mutex;
+    AlarmUpdates pending;
+    std::jthread worker;
+    void run(std::stop_token, const Selection&);
+};
 struct Intent {
     std::string key;
     Json body;
@@ -87,6 +109,8 @@ bool safeKey(const std::string &);
 void discover(State &, const Json &);
 void capabilities(State &, const Json &, const Selection &);
 void delta(State &, const Json &, const std::string &id, std::int64_t wall = utcMillis(), bool useCompass = true);
+std::optional<Notification> notification(const Json& update, const Json& item, const std::string& id,
+                                         std::int64_t wall);
 bool allowed(const State &, const Intent &);
 Returns decode(std::span<const std::uint8_t>, const State &, RadarTime, std::int64_t nowMs,
                std::uint64_t &sequence);

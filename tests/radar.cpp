@@ -18,6 +18,16 @@ template <class F> void invalid(F f) {
 }
 
 int main() {
+    constexpr int64_t wall = 1735689600000;
+    Json update{{"timestamp", "2025-01-01T00:00:00Z"}};
+    Json clear{{"path", "notifications.radar.A.guard"}, {"value", nullptr}};
+    CHECK(notification(update, clear, "A", wall)->clear());
+    CHECK(!notification(update, clear, "B", wall));
+    CHECK(!notification(update, clear, "A", wall + 30001));
+    CHECK(!notification(update, clear, "A", wall - 501));
+    CHECK(!notification(Json::object(), clear, "A", wall));
+    clear["value"] = {{"state", "normal"}, {"timestamp", "2024-01-01T00:00:00Z"}};
+    CHECK(!notification(update, clear, "A", wall));
     State s;
     auto list = Json::parse(R"({"version":"3.4.0","radars":{"A":{},"B":{"replay":true}}})");
     discover(s, list);

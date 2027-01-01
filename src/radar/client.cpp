@@ -92,6 +92,9 @@ struct Transport {
               std::string("navigation.courseOverGroundTrue"), std::string("navigation.gnss.fixValid")})
             paths.push_back({{"path", path}});
         if (useCompass) paths.push_back({{"path", "navigation.headingTrue"}});
+        subscribe(paths);
+    }
+    void subscribe(const Json &paths) {
         auto text = Json{{"context", "vessels.self"}, {"subscribe", paths}}.dump();
         size_t sent{};
         if (curl_ws_send(handle.get(), text.data(), text.size(), &sent, 0, CURLWS_TEXT) != CURLE_OK ||
@@ -165,6 +168,90 @@ Returns simulate(const State &s, std::uint64_t &sequence, RadarTime now, unsigne
     return rows;
 }
 } // namespace
+
+AlarmStream::AlarmStream(Selection channel)
+    : worker([this, channel](std::stop_token stop) { run(stop, channel); }) {}
+
+AlarmUpdates AlarmStream::take() {
+    std::lock_guard lock(mutex);
+    return {pending.status, std::exchange(pending.changes, {})};
+}
+
+void AlarmStream::run(std::stop_token stop, const Selection& sel) {
+    auto status = [&](Monitoring state) {
+        std::lock_guard lock(mutex);
+        pending.status = state;
+    };
+#ifndef HELM_RADAR_NETWORK
+    status(Monitoring::lost);
+#else
+    static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
+    if (initialized != CURLE_OK || !safeKey(sel.id) ||
+        (!sel.root.starts_with("http://") && !sel.root.starts_with("https://")) ||
+        sel.root.size() > 320 || sel.root.find_first_of("@?# \t\n\r") != sel.root.npos)
+        return status(Monitoring::lost);
+    auto cancelled = [&] { return stop.stop_requested(); };
+    auto live = [&] {
+        State info;
+        discover(info, Transport(sel.root, "/signalk/v2/api/vessels/self/radars", cancelled).request());
+        const auto& scanner = info.radars.at(sel.id);
+        return !scanner.value("replay", false) && scanner.value("brand", "") != "Emulator";
+    };
+    auto backoff = 250ms;
+    while (!cancelled()) {
+        try {
+            if (!live()) {
+                status(Monitoring::excluded);
+                backoff = 5s;
+            } else {
+                Transport stream(sel.root, "/signalk/v1/stream?subscribe=none&sendCachedValues=true", cancelled, true);
+                stream.connect();
+                stream.subscribe(Json::array({{{"path", "notifications.radar." + sel.id + ".*"}}}));
+                status(Monitoring::live);
+                std::string self = "vessels.self";
+                auto refresh = Clock::now() + 5s;
+                while (!cancelled()) {
+                    if (Clock::now() >= refresh) {
+                        if (!live()) throw Disconnected{};
+                        refresh = Clock::now() + 5s;
+                        backoff = 250ms;
+                    }
+                    auto data = stream.receive(CURLWS_TEXT);
+                    if (!data) {
+                        std::this_thread::sleep_for(20ms);
+                        continue;
+                    }
+                    const auto message = Json::parse(*data);
+                    if (!message.contains("updates")) {
+                        if (message.contains("self")) self = message.at("self").get<std::string>();
+                        continue;
+                    }
+                    auto context = message.value("context", "vessels.self");
+                    if (context != "vessels.self" && context != self) continue;
+                    const auto wall = utcMillis();
+                    for (const auto& update : message.at("updates")) {
+                        if (!update.contains("values")) continue;
+                        for (const auto& item : update.at("values")) {
+                            auto change = notification(update, item, sel.id, wall);
+                            if (!change) continue;
+                            std::lock_guard lock(mutex);
+                            if (pending.changes.size() >= 1024) throw Disconnected{};
+                            pending.changes.push_back(std::move(*change));
+                        }
+                    }
+                }
+            }
+        } catch (const Disconnected&) {
+            status(Monitoring::lost);
+        } catch (const std::exception&) {
+            status(Monitoring::lost);
+        }
+        for (auto end = Clock::now() + backoff; !cancelled() && Clock::now() < end;)
+            std::this_thread::sleep_for(25ms);
+        backoff = std::min(8000ms, 2 * backoff);
+    }
+#endif
+}
 
 void Client::display(Selection sel, unsigned mask) {
     std::lock_guard lock(mutex);
