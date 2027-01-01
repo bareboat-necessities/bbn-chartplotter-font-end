@@ -1,6 +1,6 @@
 # VesselDataService
 
-The helm embeds SignalK Mini 0.4.0 at `e718e8b19b2db56017fbd20d6dd9bd3f0aae39ec`
+The helm embeds SignalK Mini 0.4.0 at `319c5f52ac01ffc09ffe4ef6f827c6cac1f9bf7a`
 and ArduinoJson 7.4.3. CMake checks both archive hashes. Their MIT notices
 are installed with the helm. No Signal K server or publisher is started.
 Local instruments work offline. All additional receivers start disabled.
@@ -360,7 +360,7 @@ data is sent to instruments. A malformed file yields an unavailable
 snapshot and the playback error flag.
 
 Version 1 uses UTF-8 JSON Lines, one selected snapshot per change, up to
-64 MiB per file and 2 MiB per complete line. A lower `limitBytes` is
+64 MiB per file and 8 MiB per complete line. A lower `limitBytes` is
 supported. Recording stops at the cap. The writer flushes each line
 on the service thread and never writes from the render loop. A write
 failure stops recording and attempts to truncate the file to the last
@@ -381,7 +381,13 @@ bytes, credentials and connection profiles are excluded.
 * `reset` clears traffic before applying `ais`. Each entry contains MMSI
   only for a deletion, otherwise MMSI, name, remote and stale flags,
   dynamic and static ticks, optional speed, course and heading, and
-  optionally a latitude, longitude and tick tuple.
+  optionally a latitude, longitude and tick tuple. New writers append a
+  details array after the tuple (null for missing position). It records
+  category, call sign, destination, safety text, IMO, ship type, navigation
+  status, aid type, accuracy and RAIM flags, turn, length, beam, individual
+  motion, status, turn, safety and last-seen ticks, position, name and safety
+  sources, safety recipient and remote ownership mask and sources. Missing
+  values stay unknown when reading earlier recordings.
 
 ## Measuring the helm
 

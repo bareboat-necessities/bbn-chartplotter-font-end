@@ -50,6 +50,25 @@ void remote() {
                       micros(clock), t + 182000000));
     box->publish(model, clock);
     CHECK(box->traffic.live.at(234567890)->stale);
+    auto position = [&](const std::string& source, int second, const std::string& value) {
+        clock.monotonic += 100ms;
+        auto change = R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{"$source":")" + source +
+                      R"(","timestamp":"2026-12-31T00:03:0)" + std::to_string(second) +
+                      R"(Z","values":[{"path":"navigation.position","value":)" + value + "}]}]}";
+        CHECK(input.delta(change, micros(clock), t + 184000000));
+        box->publish(model, clock);
+        return box->traffic.live.at(234567890);
+    };
+    auto recovered = position("ais", 3, R"({"latitude":40,"longitude":10})");
+    CHECK(!recovered->stale && recovered->trail.size() == 1);
+    CHECK(position("ais", 2, R"({"latitude":41,"longitude":10})")->position->latitude == 40);
+    CHECK(position("other", 4, "null")->position);
+    auto switched = position("other", 4, R"({"latitude":42,"longitude":12})");
+    CHECK(switched->trail.size() == 1 && switched->details.positionSource != recovered->details.positionSource);
+    CHECK(switched->details.nameSource == recovered->details.nameSource);
+    CHECK(position("ais", 4, "null")->position);
+    auto withdrawn = position("other", 4, "null");
+    CHECK(!withdrawn->position && withdrawn->stale && withdrawn->name == "New name");
 }
 
 int main() {
