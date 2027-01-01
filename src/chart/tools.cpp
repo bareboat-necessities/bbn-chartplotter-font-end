@@ -253,6 +253,15 @@ bool Helm::toolInput(SDL_Event event) {
     return handled;
 }
 
+void Helm::refreshMarkStorage() {
+    auto& t = *tools;
+    t.save();
+    using Status = ::chart::MarkStore::Status;
+    const auto warning = t.storage == Status::unsaved ? MobWarning::unsaved
+                       : t.storage == Status::removalFailed ? MobWarning::removalFailed : MobWarning::none;
+    if (std::exchange(model.mobWarning, warning) != warning) ui.invalidate();
+}
+
 void Helm::updateTools() {
     auto& t = *tools;
     t.tick(model);
@@ -267,11 +276,7 @@ void Helm::updateTools() {
         rebuild();
     }
     if (!t.mob.active()) t.framing = false;
-    t.save();
-    using Status = ::chart::MarkStore::Status;
-    const auto warning = t.storage == Status::unsaved ? MobWarning::unsaved
-                       : t.storage == Status::removalFailed ? MobWarning::removalFailed : MobWarning::none;
-    if (std::exchange(model.mobWarning, warning) != warning) ui.invalidate();
+    refreshMarkStorage();
     if (t.packs.tick()) engine->rendering().requestFrame();
     if (t.planner.finish(*engine)) engine->rendering().requestFrame();
     if (auto target = std::exchange(t.planner.locate, {})) {

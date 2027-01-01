@@ -4,6 +4,7 @@
 
 #include <chart_api/chart/language.hpp>
 #include "ui/man_overboard.hpp"
+#include "ui/mark_store.hpp"
 #include <chart_api/chart/widgets/shapes.hpp>
 
 #include <algorithm>
@@ -465,6 +466,23 @@ void testStorage() {
     expect(readManOverboard(directory).has_value(), "Ending one mark removed another");
     for (int again = 0; again < 2; ++again) removeManOverboard(directory, theirs);
     expect(!readManOverboard(directory), "An ended mark came back");
+    // A rapid replacement may be coalesced before it reaches disk. The
+    // writer must remove the mark that actually made it to the file.
+    writeManOverboard(directory, ours);
+    {
+        MarkStore store(directory);
+        store.update({});
+        store.update(theirs);
+        store.update({});
+    }
+    expect(!fs::exists(directory / "man-overboard"), "A superseded mark returned");
+    writeManOverboard(directory, ours);
+    {
+        MarkStore store(directory);
+        writeManOverboard(directory, theirs);
+        store.update({});
+    }
+    expect(readManOverboard(directory) == theirs, "Removed another viewer's mark");
     for (const auto* damaged : {"", "MAN-OVERBOARD-1", "MAN-OVERBOARD-2\n1 0 0\n", "MAN-OVERBOARD-1\n1 0 1 40.5\n",
                                 "MAN-OVERBOARD-1\n1 0 1 91 0\n", "MAN-OVERBOARD-1\n1 0 1 nan 0\n", "MAN-OVERBOARD-1\n-1 0 0\n",
                                 "MAN-OVERBOARD-1\n1 0 0 7\n", "MAN-OVERBOARD-1\n1 999 0\n", "MAN-OVERBOARD-1\n99999999999999999 0 0\n"}) {

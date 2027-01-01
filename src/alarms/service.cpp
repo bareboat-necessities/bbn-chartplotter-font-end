@@ -70,9 +70,22 @@ void Service::silence() {
     audio(false);
 }
 
+void Service::gnss(bool enabled, bool fix) {
+    const Key key{Condition::gnss, "ownship"};
+    if (!fix) {
+        recovered.reset();
+        report({key, enabled ? Severity::warning : Severity::notice,
+                enabled ? "GNSS fix lost" : "GNSS off", Status::unavailable});
+    } else if (open.contains(key)) {
+        if (!recovered) recovered = now();
+        if (now() - *recovered >= std::chrono::seconds(2)) resolve(key);
+        else report({key, open.at(key).event.severity, "GNSS recovering", Status::unavailable});
+    }
+}
+
 void Service::play() {
     bool ok = audio(true);
-    if (failed == ok) ++changes;
+    if (failed != !ok) ++changes;
     failed = !ok;
 }
 

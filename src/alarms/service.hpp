@@ -47,6 +47,7 @@ class Service {
     void resolve(const Key&);
     void acknowledge(const Key&);
     void silence();
+    void gnss(bool enabled, bool fix);
     void test();
     void tick();
     std::vector<Entry> list() const;
@@ -64,6 +65,7 @@ class Service {
     std::map<Key, Entry> open;
     std::deque<Entry> past;
     Clock::time_point next{};
+    std::optional<Clock::time_point> recovered;
     bool failed{};
     size_t changes{};
 };
