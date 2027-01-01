@@ -386,6 +386,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
 
 void startupOptions(SDL_Window* window) {
     using namespace std::literals;
+    CHECK(parseLaunch(std::array{"--shallow-metres=2.5"sv}).shallowMetres == 2.5);
     const auto defaults = parseLaunch({});
     CHECK(!defaults.fullscreen && defaults.page == Page::home);
     const auto replay = parseLaunch(std::array{"--replay=test.jsonl"sv});
@@ -1709,6 +1710,25 @@ int main(int argc, char** argv) try {
     antennaPlacement();
     receiverSettings(window.get());
     chartStorage();
+    {
+        Fixture f{window.get()};
+        f.key(SDLK_m);
+        f.app.monitor();
+        auto mark = f.app.state().mark;
+        CHECK(mark);
+        f.tap("Alarms");
+        CHECK(f.app.state().panel == Panel::alarms);
+        f.tap("Silence all");
+        f.tap("Acknowledge");
+        CHECK(f.app.state().mark == mark);
+        f.tap("Close");
+        f.key(SDLK_F8);
+        CHECK(f.app.state().panel == Panel::alarms);
+        f.resize(360, 640);
+        f.tap("History / List");
+        f.tap("Close");
+        f.resize(800, 480);
+    }
     startupOptions(window.get());
     noRadar(window.get());
     hardwareOptions(window.get());

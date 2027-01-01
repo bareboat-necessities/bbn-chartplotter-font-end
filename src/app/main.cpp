@@ -73,16 +73,19 @@ int run(const helm::Launch& launch) {
     if (launch.smoke) return 0;
     for (;;) {
         SDL_Event event;
-        const int timeout = app.timeout();
+        // Cap the wait independently of rendering deadlines and bound
+        // event draining so a sustained stream cannot starve monitoring.
+        const int wait = app.timeout();
+        const int timeout = wait < 0 ? 250 : std::min(250, wait);
+        unsigned budget = 64;
         if (SDL_WaitEventTimeout(&event, timeout)) {
             do {
                 const bool running = app.handle(event);
                 if ((!running || app.settingsRequested()) && app.prepareToClose())
                     return running ? reopenSettings : 0;
-            } while (SDL_PollEvent(&event));
-        } else if (timeout < 0) {
-            throw std::runtime_error(SDL_GetError());
+            } while (--budget && SDL_PollEvent(&event));
         }
+        app.monitor();
         app.render();
     }
 }

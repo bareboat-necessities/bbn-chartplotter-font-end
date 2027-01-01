@@ -70,7 +70,8 @@ else()
 endif()
 FetchContent_MakeAvailable(uwd)
 
-add_library(helm STATIC src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
+add_library(helm STATIC src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
+     src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
     src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp
     src/chart/chart.cpp src/chart/composition.cpp src/chart/input.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
@@ -81,6 +82,9 @@ add_subdirectory(src/vessel_data)
 target_sources(helm PRIVATE src/chart/vessel.cpp src/chart/traffic.cpp src/ui/connections/editor.cpp src/ui/connections/antenna.cpp src/ui/connections/overview.cpp src/ui/connections/sources.cpp)
 target_link_libraries(helm PUBLIC VesselDataService)
 if(BUILD_TESTING)
+    add_executable(alarm-tests tests/alarms.cpp)
+    target_link_libraries(alarm-tests PRIVATE helm)
+    add_test(NAME alarm-service COMMAND alarm-tests)
     add_executable(gpsd-tests tests/gpsd.cpp)
     target_link_libraries(gpsd-tests PRIVATE helm)
     add_test(NAME gpsd-protocol COMMAND gpsd-tests)

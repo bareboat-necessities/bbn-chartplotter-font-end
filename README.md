@@ -399,3 +399,25 @@ The primary targets are **Linux and Windows on ARM64 and AMD64**. Raspberry Pi 4
 The longer-term vision includes Android phones and tablets, iPhones and iPads. The controls should feel familiar across devices, with layouts suited to the screen and the task at hand.
 
 Community OSEA charts are for evaluation only and are unsuitable for navigation. A suggested route cannot establish safe passage.
+
+### Local alarms
+
+Tap **Alarms** beside the display mode or press **F8**. Previous and Next step through
+open conditions in priority order. History shows the last 128 transitions in the
+current session. **Silence all** stops current tones. **Acknowledge** records local
+awareness of the displayed event. Neither action clears a mark, changes a watch,
+sends a command, nor acknowledges an instrument. Only the source resolves an event.
+Escalation and recurrence sound again. Unacknowledged warnings repeat every 12 s.
+Use **Test sound** before relying on the speakers. A device or queue failure shows
+**Sound failed**. The application cannot detect muted speakers.
+
+Use `--shallow-metres=2.5` to alert at or below 2.5 m on the selected corrected
+sounder reading (transducer plus the configured signed offset). The threshold is off
+by default. Recovery needs 0.3 m of clearance above the threshold. Missing depth
+is reported separately and does not clear a shallow condition. The monitor checks
+GNSS, depth, the active leg, MOB and mark storage between bounded input batches,
+including while hidden. Radar notifications come only from monitored channels.
+Leaving Radar or opening Source stops the stream and shows monitoring unavailable
+for a configured source. No autonomous radar monitoring or control is implied.
+Alarms and acknowledgements are local to this run. A restored MOB alarms again.
+This experimental software is not a substitute for certified marine alarms.

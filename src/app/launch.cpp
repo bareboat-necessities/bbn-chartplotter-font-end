@@ -7,6 +7,7 @@
 #ifdef CHART_API_CHART_CAMERA_ONLY
 #include <nlohmann/json.hpp>
 #endif
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -73,6 +74,13 @@ Launch parseLaunch(std::span<const std::string_view> args) {
         else if (key == "--record") launch.record = path();
         else if (key == "--replay") launch.replay = path();
         else if (key == "--config") profile = path();
+        else if (key == "--shallow-metres") {
+            const auto value = argument();
+            const auto end = value.data() + value.size();
+            const auto [last, error] = std::from_chars(value.data(), end, launch.shallowMetres);
+            if (last != end || error != std::errc{} || !(launch.shallowMetres > 0 && launch.shallowMetres <= 1000))
+                throw std::invalid_argument("--shallow-metres requires a positive depth up to 1000 m");
+        }
         else if (input == "--fullscreen") launch.fullscreen = true;
         else if (key == "--page") {
             const auto page = argument();

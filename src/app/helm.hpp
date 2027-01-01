@@ -6,6 +6,9 @@
 
 #include <chart_api/chart/engine.hpp>
 #include "app/launch.hpp"
+#include "alarms/audio.hpp"
+#include "alarms/service.hpp"
+#include <set>
 #include "radar/display.hpp"
 #include "chart/vessel.hpp"
 #include "chart/traffic.hpp"
@@ -29,7 +32,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob };
+enum class Panel { none, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -86,6 +89,7 @@ class Helm {
     void startGps(std::string endpoint, std::string device = {});
     void receive(gpsd::Report report);
     bool handle(const SDL_Event& event); // False requests application exit.
+    void monitor();
     bool render();
     void snapshot(const std::filesystem::path&);
     int timeout() const;
@@ -172,6 +176,15 @@ class Helm {
 #endif
     void addRadar();
     void rebuild();
+    alarms::Audio sound;
+    alarms::Service alarmService{std::ref(sound)};
+    alarms::Depth depthAlarm;
+    double shallowMetres{};
+    std::set<alarms::Key> reportedRadar;
+    size_t alarmIndex{};
+    bool alarmHistory{};
+    std::optional<alarms::Entry> alarmShown;
+    void addAlarms();
     void addHeader();
     void addHome();
     void addChart();
