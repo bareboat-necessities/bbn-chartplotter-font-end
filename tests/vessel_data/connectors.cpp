@@ -1,5 +1,6 @@
 #include "vessel_data/api/service.hpp"
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 
@@ -21,6 +22,15 @@ int main(int argc, char** argv) try {
     Service service;
     service.start(options);
     auto reader = service.subscribe();
+    if (*argv[3]) {
+        auto alias = std::getenv("TEST_SERIAL_ALIAS");
+        CHECK(alias);
+        CHECK(service.test({15, Protocol::nmea0183, Transport::serial, alias, 9600}));
+        auto end = Clock::now() + 2s;
+        while (service.probe().state == ProbeState::testing && Clock::now() < end)
+            std::this_thread::sleep_for(10ms);
+        CHECK(service.probe().state == ProbeState::busy);
+    }
     auto wait = [&](auto ready) {
         auto end = Clock::now() + 4s;
         do {
