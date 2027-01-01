@@ -21,9 +21,29 @@ struct Time {
     Utc::time_point utc;
     static Time now() { return {Clock::now(), Utc::now()}; }
 };
+enum class Protocol { nmea0183, seatalk, ubx };
+enum class Transport { serial, tcp, udp };
+struct Input {
+    signalk_mini::SourceId id; // stable 11..199, unique within this helm
+    Protocol protocol;
+    Transport transport;
+    std::string address;
+    int portOrBaud;
+    int priority{};
+    bool independentMotion{};
+};
+struct Health {
+    signalk_mini::SourceId id{};
+    bool connected{};
+    uint64_t messages{}, errors{}, lastInputUs{};
+    bool operator==(const Health&) const = default;
+};
 struct Options {
     Mode mode = Mode::live;
     std::string endpoint, device;
+    std::vector<Input> inputs;
+    std::string signalk; // optional discovery URL
+    std::chrono::milliseconds recovery{};
     std::function<Time()> clock = Time::now;
 };
 struct Snapshot {
@@ -32,6 +52,7 @@ struct Snapshot {
     std::string endpoint, device;
     signalk_mini::NavigationSnapshot data;
     Clock::time_point captured{};
+    std::vector<Health> connections;
     std::optional<double> value(Q q) const {
         if (!data[q].valid) return {};
         return data[q].value;

@@ -182,7 +182,7 @@ The front end uses public headers under `chart_api/` and exported CMake targets.
 ### Debian 13 (amd64 or arm64)
 
 ```sh
-sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libavahi-client-dev python3-websockets \
+sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libevent-dev libavahi-client-dev python3-websockets \
   fonts-dejavu-core glslang-tools pkg-config libgdal-dev libeccodes-dev libarchive-dev liblzma-dev \
   libcairo2-dev libgeos-dev libproj-dev liblua5.4-dev libpng-dev libpango1.0-dev libfribidi-dev \
   librsvg2-dev libsqlite3-dev libssl-dev libvulkan-dev libxml2-dev libzstd-dev mesa-vulkan-drivers

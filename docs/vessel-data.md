@@ -82,3 +82,49 @@ The normal application build adds the TPV and chart-engine integration suites.
 Use `ctest --test-dir build -R 'gpsd|vessel' --output-on-failure`.
 The tests run offline with loopback sockets. The release workflows retain
 the full Vulkan application, packages and installation smoke tests.
+
+## Additional receivers in the embedded library
+
+Build with libevent development headers. The optional remote client requires
+libcurl 8.14+ with AsynchDNS and WebSocket support. The offline inputs
+remain usable if the loaded libcurl cannot stream Signal K.
+
+These inputs are opt-in for development. The shipping helm still uses
+GPSD or demo. Do not rely on the additional inputs for navigation until
+the compatibility checks below pass on the pinned revision.
+
+```cpp
+Options options;
+options.endpoint = "off";  // only disables GPSD
+options.inputs = {
+    {11, Protocol::nmea0183, Transport::tcp, "127.0.0.1", 10110, 100},
+    {12, Protocol::nmea0183, Transport::udp, "0.0.0.0", 10111, 50},
+    {13, Protocol::ubx, Transport::serial, "/dev/ttyACM0", 9600},
+    {14, Protocol::seatalk, Transport::serial, "/dev/ttyUSB0", 4800}
+};
+options.recovery = std::chrono::milliseconds(1500);
+options.signalk = "https://boat.example/signalk";  // omit for local-only operation
+service.start(options);
+```
+
+Use COM names such as COM7 on Windows. Serial input requires permission to
+open the port. SeaTalk requires a suitable interface. Supply up to 16 local
+inputs with distinct IDs 11–199. The last two optional fields are priority
+(higher wins) and an independent motion override. UDP uses the sender address
+and port as a peer identity. Use 0.0.0.0 to receive IPv4 broadcasts. The TCP
+connector is a client. NMEA lines including AIS require checksums. The
+registry has no transmit interface. Remote IDs start at 200. The client takes
+a discovery URL without embedded credentials or query parameters. Omit local
+inputs and disable GPSD for remote-only use. `Snapshot::connections` provides
+connection status, local accepted messages, errors and last read times.
+
+### Upstream compatibility check
+
+```sh
+cmake --build build-vessel --target mini-compatibility
+build-vessel/mini-compatibility
+```
+
+This separate diagnostic returns nonzero at 62f2a49 for invalid VTG,
+same-tick invalid depth offset and delayed Signal K scalar updates. Keep
+parser fixes in Mini and re-run before enabling either path in the helm.

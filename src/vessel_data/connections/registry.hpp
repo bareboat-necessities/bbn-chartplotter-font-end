@@ -1,0 +1,7 @@
+#pragma once
+#include "gpsd/watch.hpp"
+
+namespace helm::vessel {
+void validate(const Options&);
+void runConnections(std::stop_token, Model&, const Options&, const Publish&);
+} // namespace helm::vessel

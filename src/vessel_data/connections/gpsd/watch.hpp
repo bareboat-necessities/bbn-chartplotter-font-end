@@ -6,5 +6,5 @@ using Publish = std::function<void(Time)>;
 using Attempt = std::function<bool(const std::string&)>;
 using Discover = std::function<std::vector<std::string>()>;
 Status connectGpsd(const std::string& endpoint, const Attempt&, const Discover&);
-void watchGpsd(std::stop_token, Model&, const Options&, const Publish&);
+void watchGpsd(std::stop_token, Model&, const Options&, const Publish&, const std::function<void()>&);
 } // namespace helm::vessel

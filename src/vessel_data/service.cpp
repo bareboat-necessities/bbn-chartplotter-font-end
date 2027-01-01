@@ -1,6 +1,6 @@
 #include "api/service.hpp"
 #include "events/mailbox.hpp"
-#include "connections/gpsd/watch.hpp"
+#include "connections/registry.hpp"
 #include <latch>
 
 namespace helm::vessel {
@@ -17,6 +17,7 @@ void Service::stop() {
 }
 
 void Service::start(Options options, std::function<void()> wake) {
+    validate(options);
     stop();
     mailbox = std::make_shared<Mailbox>();
     std::latch ready(1);
@@ -32,8 +33,9 @@ void Service::start(Options options, std::function<void()> wake) {
             box->publish(model, now);
             box->pending = false;
             ready.count_down();
-            if (model.mode == Mode::live && model.status != Status::disabled)
-                watchGpsd(stop, model, options, [&](Time time) {
+            if (model.mode == Mode::live &&
+                (model.status != Status::disabled || !options.inputs.empty() || !options.signalk.empty()))
+                runConnections(stop, model, options, [&](Time time) {
                     if (box->publish(model, time) && wake) wake();
                 });
         });

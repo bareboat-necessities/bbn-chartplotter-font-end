@@ -1,52 +1,26 @@
 #include "watch.hpp"
 #include "network/discovery.hpp"
-#include <curl/curl.h>
+#include "../tcp.hpp"
+#include <future>
 #include <gpsd.hpp>
 
 namespace helm::vessel {
 using namespace std::chrono_literals;
 namespace {
-struct Socket {
-    CURL* easy = curl_easy_init();
-    CURLM* multi = curl_multi_init();
-    ~Socket() {
-        if (multi && easy) curl_multi_remove_handle(multi, easy);
-        if (multi) curl_multi_cleanup(multi);
-        if (easy) curl_easy_cleanup(easy);
-    }
-    bool connect(std::stop_token stop, const std::string& endpoint) {
-        if (!easy || !multi || endpoint.empty() || endpoint.size() > 300 ||
-            endpoint.find_first_not_of(
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-_[]") != std::string::npos)
-            return false;
-        auto url = "http://" + endpoint;
-        if (endpoint.find(':') == std::string::npos) url += ":2947";
-        curl_easy_setopt(easy, CURLOPT_URL, url.c_str());
-        curl_easy_setopt(easy, CURLOPT_PROXY, "");
-        curl_easy_setopt(easy, CURLOPT_CONNECT_ONLY, 1L);
-        curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-        curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT_MS, 1200L);
-        if (curl_multi_add_handle(multi, easy) != CURLM_OK) return false;
-        int running;
-        while (!stop.stop_requested() && curl_multi_perform(multi, &running) == CURLM_OK) {
-            if (!running) {
-                int left;
-                auto msg = curl_multi_info_read(multi, &left);
-                return msg && msg->msg == CURLMSG_DONE && msg->data.result == CURLE_OK;
-            }
-            if (curl_multi_poll(multi, nullptr, 0, 40, nullptr) != CURLM_OK) break;
-        }
-        return false;
-    }
-};
-
 bool watch(std::stop_token stop, Model& model, const Options& options, const Publish& publish,
-           const std::string& endpoint) {
-    Socket socket;
+           const std::string& endpoint, const std::function<void()>& tick) {
+    Tcp socket;
     char request[256];
     if (!gpsd::make_watch_command(request, sizeof(request), options.device.c_str()) ||
-        !socket.connect(stop, endpoint))
+        !socket.open(endpoint.find(':') == std::string::npos ? endpoint + ":2947" : endpoint))
         return false;
+    while (!stop.stop_requested()) {
+        auto rc = socket.poll();
+        if (rc == CURLE_OK) break;
+        if (rc != CURLE_AGAIN) return false;
+        tick();
+        std::this_thread::sleep_for(20ms);
+    }
     std::string_view pending(request);
     std::string buffer;
     bool received = false;
@@ -58,7 +32,7 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
         auto result = writing ? curl_easy_send(socket.easy, pending.data(), pending.size(), &n)
                               : curl_easy_recv(socket.easy, data, sizeof(data), &n);
         if (result == CURLE_AGAIN) {
-            if (received) publish(options.clock());
+            tick();
             std::this_thread::sleep_for(40ms);
             continue;
         }
@@ -83,7 +57,7 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
         }
         buffer.erase(0, start);
         if (buffer.size() > gpsd::DefaultMaxRecordLength) break;
-        if (received) publish(options.clock());
+        tick();
     }
     // Even an incomplete TPV can identify a device for this WATCH.
     auto time = options.clock();
@@ -104,27 +78,28 @@ Status connectGpsd(const std::string& endpoint, const Attempt& attempt, const Di
     return Status::disconnected;
 }
 
-void watchGpsd(std::stop_token stop, Model& model, const Options& options, const Publish& publish) {
-    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
-        model.status = Status::disabled;
-        publish(options.clock());
-        return;
-    }
+void watchGpsd(std::stop_token stop, Model& model, const Options& options, const Publish& publish,
+               const std::function<void()>& tick) {
     auto cancelled = [&] { return stop.stop_requested(); };
     while (!cancelled()) {
         model.status = connectGpsd(
             options.endpoint,
             [&](const std::string& endpoint) {
-                return !cancelled() && watch(stop, model, options, publish, endpoint);
+                return !cancelled() && watch(stop, model, options, publish, endpoint, tick);
             },
             [&] {
                 if (cancelled()) return std::vector<std::string>{};
-                return network::discover("_gpsd._tcp", cancelled);
+                auto answers = std::async(std::launch::async,
+                                          [&] { return network::discover("_gpsd._tcp", cancelled); });
+                while (answers.wait_for(20ms) != std::future_status::ready && !cancelled())
+                    tick();
+                return answers.get();
             });
         publish(options.clock());
-        for (int i = 0; i < 75 && !cancelled(); ++i)
+        for (int i = 0; i < 75 && !cancelled(); ++i) {
+            tick();
             std::this_thread::sleep_for(40ms);
+        }
     }
-    curl_global_cleanup();
 }
 } // namespace helm::vessel
