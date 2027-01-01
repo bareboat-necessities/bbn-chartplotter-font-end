@@ -91,6 +91,7 @@ void ConnectionEditor::begin(size_t i) {
 void Helm::connectionBack() {
     auto& e = editor;
     if (e.testing) vesselData.cancelTest();
+    e.calibrating = e.preferring = false;
     if (!e.back())
         open(Panel::settings);
     else if (e.page <= Tab::details) {
@@ -101,6 +102,15 @@ void Helm::connectionBack() {
 
 void Helm::reviewConnections() {
     auto& e = editor;
+    if (e.index >= 2 && e.index < sensors.inputs.size() + 2 && !e.removing) {
+        auto& previous = sensors.inputs[e.index - 2].input;
+        auto& next = e.pending.inputs[e.index - 2].input;
+        if (previous.address != next.address || previous.transport != next.transport ||
+            previous.protocol != next.protocol || previous.portOrBaud != next.portOrBaud) {
+            next.depthOffsetCm = 0;
+            next.depthPeer.reset();
+        }
+    }
     if (!e.pending.valid()) {
         e.message = "Check address, device name and port";
         ui.invalidate();
@@ -120,6 +130,22 @@ void Helm::reviewConnections() {
 
 void Helm::saveConnections() {
     auto& e = editor;
+    if (e.preferring || e.calibrating) {
+        refreshGps();
+        auto s = model.readings;
+        const auto key = vessel::Q::DepthTransducerM;
+        const bool valid =
+            s && (e.preferring ? s->eligible(id(sensors, e.index), e.quantity)
+                               : s->data[key].valid && s->data[key].receiver() == e.transducer &&
+                                     std::chrono::microseconds(s->data[key].age_us(s->data.now_us)) +
+                                             (Clock::now() - s->captured) <=
+                                         lifetime);
+        if (!valid) {
+            e.message = "Reading changed · review again";
+            ui.invalidate();
+            return;
+        }
+    }
     if (!e.pending.save(sensorFile)) {
         e.message = "Save failed · previous settings kept";
         ui.invalidate();
@@ -142,6 +168,7 @@ void Helm::saveConnections() {
 void Helm::addConnections() {
     auto& e = editor;
     if (e.page <= Tab::details) return addOverview();
+    if (e.page == Tab::sources || e.page == Tab::depth) return addSources();
     auto& d = e.draft;
     auto i = e.index;
     const auto frame = area.body;
@@ -262,6 +289,19 @@ void Helm::addConnections() {
     } else if (e.page == Tab::confirm) {
         title = e.removing ? "Remove device?" : "Review changes";
         note(form, name(e.removing ? sensors : e.pending, i), endpoint(e.removing ? sensors : e.pending, i));
+        if (e.preferring)
+            note(form, "Receiver-wide priority", "Speed, course and other readings may change.");
+        if (e.calibrating) {
+            const auto& before = sensors.inputs[i - 2].input;
+            const int cm = e.pending.inputs[i - 2].input.depthOffsetCm;
+            if (!cm && before.depthOffsetCm && before.depthPeer && *before.depthPeer != e.transducer.peer)
+                note(form, "Clear previous sender’s correction", "Use raw depth for this input");
+            else
+                note(form, "Depth correction", number(cm / 100., "%.2f m"));
+        }
+        if (!e.removing && i >= 2 && i < sensors.inputs.size() + 2 && !e.calibrating &&
+            sensors.inputs[i - 2].input.depthOffsetCm != e.pending.inputs[i - 2].input.depthOffsetCm)
+            note(form, "Changing the input resets depth correction");
         if (configError) note(form, "Invalid profile", "Saving replaces the existing file.");
         if (!i && (!gpsEndpoint.empty() || !gpsDevice.empty()))
             note(form, "GPSD environment override", "Saved values may not take effect.");
@@ -300,21 +340,18 @@ void Helm::addConnections() {
         title = "Advanced";
         auto& rank = i >= 2 ? d.inputs[i - 2].input.priority : i == 1 ? d.remotePriority : d.gpsPriority;
         auto& priority = form.add_field<NumberInput>(
-            "Priority", NumberInput::Options{.value = double(rank), .high = 1000, .step = 10});
+            label("Priority", ui.language()),
+            NumberInput::Options{.value = double(rank), .high = 1000, .step = 10});
         priority.on_change = [&rank](double v) { rank = int(v); };
         if (i >= 2) {
             auto& c = d.inputs[i - 2].input;
-            auto& motion =
-                form.add_field<Switch>("Motion", "Independent speed and course", c.independentMotion);
+            auto& motion = form.add_field<Switch>(label("Motion", ui.language()),
+                                                  label("Independent speed and course", ui.language()),
+                                                  c.independentMotion);
             motion.on_change = [&c](bool on) { c.independentMotion = on; };
-            auto& depth = form.add_field<NumberInput>(
-                "Depth offset",
-                NumberInput::Options{
-                    .value = double(c.depthOffsetCm), .low = -1000, .high = 1000, .step = 10, .unit = "cm"});
-            depth.on_change = [&c](double v) { c.depthOffsetCm = int(v); };
         }
         auto& delay = form.add_field<NumberInput>(
-            "Shared recovery",
+            label("Shared recovery", ui.language()),
             NumberInput::Options{.value = double(d.recoveryMs), .high = 60000, .step = 500, .unit = "ms"});
         delay.on_change = [&d](double v) { d.recoveryMs = int(v); };
         button(
@@ -332,8 +369,8 @@ void Helm::addConnections() {
                                                                        : "Boat network";
         auto field = [&](std::string label, std::string& value, int max = 128,
                          bool numeric = false) -> TextInput& {
-            auto& input =
-                form.add_field<TextInput>(label, value, numeric ? InputKind::number : InputKind::text);
+            auto& input = form.add_field<TextInput>(boat::label(label, ui.language()), value,
+                                                    numeric ? InputKind::number : InputKind::text);
             input.set_max_length(max);
             input.on_change = [this, &e, &value](std::string_view text) {
                 value = text;
@@ -346,7 +383,7 @@ void Helm::addConnections() {
         auto validatePort = [&](TextInput& input, std::string& text) {
             form.set_validator(input, [&text]() -> Label {
                 int n = integer(text);
-                return n > 0 && n <= 65535 ? "" : "Enter a port from 1 to 65535";
+                return n > 0 && n <= 65535 ? "" : label("Enter a port from 1 to 65535", language());
             });
         };
         auto* entry = i >= 2 ? &d.inputs[i - 2] : nullptr;
@@ -357,7 +394,8 @@ void Helm::addConnections() {
                 note(form, "Environment override",
                      std::string(gpsEndpoint.empty() ? "" : "BBN_GPSD ") +
                          (gpsDevice.empty() ? "" : "BBN_GPSD_DEVICE"));
-            auto& discover = form.add_field<Switch>("GPSD", "Discover automatically", e.automatic);
+            auto& discover =
+                form.add_field<Switch>("GPSD", label("Discover automatically", ui.language()), e.automatic);
             discover.on_change = [&e, this](bool on) {
                 if (e.testing) vesselData.cancelTest();
                 e.testing = false;
@@ -385,7 +423,8 @@ void Helm::addConnections() {
         } else {
             bool serial = c->transport == Transport::serial;
             bool udp = c->transport == Transport::udp;
-            auto& format = form.add_field<Button>("Data format", protocols[int(c->protocol)]);
+            auto& format =
+                form.add_field<Button>(label("Data format", ui.language()), protocols[int(c->protocol)]);
             format.on_tap = [gotoPage] { gotoPage(Tab::protocol); };
             auto& address = field(serial ? "Serial port"
                                   : udp  ? "UDP listen address"
@@ -395,10 +434,12 @@ void Helm::addConnections() {
                                     : udp  ? "0.0.0.0"
                                            : "Host or IP address");
             form.set_validator(address, [c, serial, udp]() -> Label {
-                if (serial) return Preferences::serialPort(c->address) ? "" : "Enter a serial port";
+                if (serial)
+                    return Preferences::serialPort(c->address) ? ""
+                                                               : label("Enter a serial port", language());
                 return Preferences::host(c->address, udp) ? ""
-                       : udp                              ? "Enter an IPv4 listen address"
-                                                          : "Enter a host or IP address";
+                       : udp                              ? label("Enter an IPv4 listen address", language())
+                                                          : label("Enter a host or IP address", language());
             });
             if (serial) {
                 auto& choices = form.add<Row>();
@@ -407,13 +448,18 @@ void Helm::addConnections() {
                 action(choices, "Baud presets", [gotoPage] { gotoPage(Tab::baud); });
                 auto& rate = field("Baud", e.port, 6, true);
                 form.set_validator(rate, [&e]() -> Label {
-                    return Preferences::baud(integer(e.port)) ? "" : "Choose a supported baud rate";
+                    return Preferences::baud(integer(e.port))
+                               ? ""
+                               : label("Choose a supported baud rate", language());
                 });
             } else
                 validatePort(field("Port", e.port, 5, true), e.port);
         }
         auto& text = field("Device name", entry ? entry->name : i ? d.remoteName : d.gpsName);
         text.set_placeholder(name(d, i));
+        form.set_validator(text, [&text]() -> Label {
+            return text.text().size() <= 128 ? "" : label("Use a shorter name", language());
+        });
         auto prepare = [&form, &d, &e, c, i] {
             if (!form.validate()) return false;
             if (c) c->portOrBaud = integer(e.port);
@@ -437,10 +483,11 @@ void Helm::addConnections() {
         });
         test.set_size(check, area.compact ? 110 : 165);
         test.add<Illustration>([this, &e, gated, testable](Painter& p, Rect b, const Theme& t) {
-            p.text(e.testing  ? describe(vesselData.probe())
-                   : gated    ? "Setup only"
-                   : testable ? "5 seconds · bytes only"
-                              : "Validation only",
+            p.text(label(e.testing  ? describe(vesselData.probe())
+                         : gated    ? "Setup only"
+                         : testable ? "5 seconds · bytes only"
+                                    : "Validation only",
+                         p.language()),
                    middle(b), 15, t.muted, Align::center, false, b.width - 6);
         });
         auto review = [this, &e, prepare, i](bool active) {
@@ -459,7 +506,7 @@ void Helm::addConnections() {
                 Style::primary);
     }
     ui.add<Illustration>([&e, title](Painter& p, Rect b, const Theme& t) {
-          line(p, b, t, title, e.message, !e.message.empty());
+          line(p, b, t, label(title, p.language()), e.message, !e.message.empty());
       }).set_bounds({108, frame.y, frame.width - 110, 60});
     form.scroll_to(e.offset);
     ui.add<Keyboard>();

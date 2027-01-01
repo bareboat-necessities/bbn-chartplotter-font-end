@@ -1,4 +1,5 @@
 #include "ui/drawing.hpp"
+#include "ui/connections/labels.hpp"
 
 #include <uwd/software_renderer.hpp>
 
@@ -447,8 +448,11 @@ void Helm::rebuild() {
     }
     if (scope) scope->visibility(*engine, radarPage && !hidden && model.panel != Panel::sleeping);
     ui.set_background_visible(!vulkan || model.page == Page::home || area.chart.empty());
+    vesselData.inspectSources(model.panel==Panel::connections &&
+        (editor.page==ConnectionEditor::Page::sources || editor.preferring));
     editor.list = nullptr;
     ui.set_insets({});
+    ui.set_language(model.panel==Panel::connections?boat::language():Language::en);
     if (model.panel == Panel::connections) {
         area.body.height = ui.bounds().height - area.body.y;
         addConnections();

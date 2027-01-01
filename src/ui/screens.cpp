@@ -1,4 +1,5 @@
 #include "ui/drawing.hpp"
+#include "connections/labels.hpp"
 
 #include <uwd/controls/button.hpp>
 
@@ -443,10 +444,11 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
     } else if (panel == Panel::settings) {
-        button({full.x, y - 69, model.replay ? left.width : full.width, 48}, model.replay ? "Voyage replay" : "Boat data",
+        const auto boatTitle = boat::label("Boat data",boat::language());
+        button({full.x, y - 69, model.replay ? left.width : full.width, 48}, model.replay ? "Voyage replay" : boatTitle.c_str(),
                [this] { open(model.replay ? Panel::playback : Panel::connections); });
         if (model.replay)
-            button({right.x, y - 69, right.width, 48}, "Boat data", [this] { open(Panel::connections); });
+            button({right.x, y - 69, right.width, 48}, boatTitle.c_str(), [this] { open(Panel::connections); });
         const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
         Rect toggleBox{full.x, y - 15, full.width, 50};
 #ifndef CHART_API_CHART_CAMERA_ONLY

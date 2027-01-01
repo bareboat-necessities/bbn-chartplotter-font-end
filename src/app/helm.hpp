@@ -117,6 +117,7 @@ class Helm {
     ConnectionEditor editor;
     ReceiverEvents receiverEvents;
     void addOverview();
+    void addSources();
 
     void saveConnections();
     void reviewConnections();

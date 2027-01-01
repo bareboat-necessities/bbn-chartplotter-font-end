@@ -83,6 +83,8 @@ int main(int argc, char** argv) try {
     CHECK(traffic->snapshot->data[Q::Position].source != 14);
     const auto* ais = traffic->snapshot->health(14);
     CHECK(ais && ais->bytes > 0 && ais->messages == 1 && ais->lastAcceptedUs);
+    CHECK(ais->lastAisUs == ais->lastAcceptedUs);
+    CHECK(!traffic->snapshot->health(12)->lastAisUs);
     CHECK(traffic->snapshot->health(12)->lastPeer == traffic->snapshot->data[Q::Position].peer);
     CHECK(!traffic->snapshot->health(99));
     CHECK(service.test(options.inputs.front()));

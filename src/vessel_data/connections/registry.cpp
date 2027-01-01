@@ -206,6 +206,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         auto& h = model.connections.emplace_back(Health{item.id});
         h.startedUs = micros(options.clock());
         h.depthOffsetCm = item.depthOffsetCm;
+        h.depthPeer=item.depthPeer;
         local.push_back(std::make_unique<Local>(model, item, h, decoder));
     }
 #ifdef VESSEL_SIGNALK

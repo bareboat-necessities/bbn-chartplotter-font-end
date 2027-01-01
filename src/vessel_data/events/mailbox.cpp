@@ -11,10 +11,31 @@ void Mailbox::event(const Event& item) {
 
 bool Mailbox::publish(Model& model, Time time) {
     auto next = model.snapshot(time);
+    if (inspect.load() && next.mode == Mode::live) {
+        // Run Mini's normal fix, motion, pairing and expiry rules on copies.
+        // This never emits into the live event ring or resets recovery timers.
+        for (const auto& link : next.connections) {
+            if (!link.connected) continue;
+            auto trial = model.selection;
+            trial.set_recovery(0);
+            const bool remote = link.id == 200;
+            for (unsigned id = link.id; id < (remote ? 212u : unsigned(link.id) + 1); ++id)
+                trial.set_priority(static_cast<signalk_mini::SourceId>(id), 1001);
+            auto ranked = trial.snapshot(next.data.now_us);
+            Candidate candidate{link.id};
+            for (size_t k = 0; k < signalk_mini::quantity_count; ++k) {
+                const auto& m = ranked.selected[k];
+                if (m.valid && (remote ? m.source >= 200 && m.source < 212 : m.source == link.id))
+                    candidate.quantities.set(k);
+            }
+            next.candidates.push_back(candidate);
+        }
+    }
     model.traffic.tick(model.store, next.data.now_us);
     std::lock_guard lock(mutex);
     if (model.traffic.dirty.empty() && current && current->connections == next.connections &&
-        current->gpsStatus == next.gpsStatus && current->status == next.status && current->endpoint == next.endpoint &&
+        current->candidates == next.candidates && current->gpsStatus == next.gpsStatus &&
+        current->status == next.status && current->endpoint == next.endpoint &&
         current->device == next.device && next.data.event_sequence == cursor &&
         next.data.source_overflows == current->data.source_overflows &&
         next.data.queue_overflows == current->data.queue_overflows) {

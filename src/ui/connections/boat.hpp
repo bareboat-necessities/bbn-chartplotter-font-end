@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/drawing.hpp"
+#include "labels.hpp"
 #include <uwd/controls/button.hpp>
 #include <algorithm>
 #include <cstdio>
@@ -31,13 +32,19 @@ inline std::string number(double value, const char* format = "%.1f") {
     return text;
 }
 inline std::string peerName(uint64_t peer) { return peer ? " · peer " + std::to_string(peer) : ""; }
+inline std::string deviceName(const std::string& path) {
+    // A GPSD device can be a network URI. Never show its authority or query.
+    return path.find_first_of("@?#") != std::string::npos || path.find("://") != std::string::npos
+               ? "Network device"
+               : path;
+}
 inline std::string sourceName(const Preferences& p, const Snapshot& s, unsigned source, uint64_t peer) {
     if (s.mode == vessel::Mode::demo) return "Demo";
     if (s.mode == vessel::Mode::replay) return "Recorded input " + std::to_string(source) + peerName(peer);
     for (size_t i = 0; i < p.inputs.size() + 2; ++i)
         if (matches(id(p, i), source))
             return name(p, i) + (i == 1 ? " · feed " + std::to_string(source - 199) : "") +
-                   (!i && !s.device.empty() ? " · " + s.device : peerName(peer));
+                   (!i && !s.device.empty() ? " · " + deviceName(s.device) : peerName(peer));
     return "Unknown receiver";
 }
 inline void line(Painter& p, Rect b, const Theme& t, std::string_view title, std::string_view note,
@@ -49,7 +56,7 @@ inline void line(Painter& p, Rect b, const Theme& t, std::string_view title, std
 }
 inline Button& action(Container& parent, std::string title, std::function<void()> fn,
                       Style style = Style::plain) {
-    auto& button = parent.add<Button>(std::move(title), style);
+    auto& button = parent.add<Button>(label(title, parent.ui()->language()), style);
     button.on_tap = std::move(fn);
     return button;
 }

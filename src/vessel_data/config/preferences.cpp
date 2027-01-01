@@ -122,6 +122,42 @@ bool Preferences::valid() const {
     return true;
 }
 
+bool Preferences::prefer(unsigned id, Q key, const Snapshot& view) {
+    if (view.mode != Mode::live || !view.eligible(id, key)) return false;
+    int* chosen = nullptr;
+    int highest = -1;
+    auto consider = [&](unsigned source, int& priority) {
+        if (source == id)
+            chosen = &priority;
+        else if (view.health(source))
+            highest = std::max(highest, priority);
+    };
+    consider(gpsSource, gpsPriority);
+    consider(200, remotePriority);
+    for (auto& entry : inputs)
+        if (entry.enabled) consider(entry.input.id, entry.input.priority);
+    if (!chosen || highest >= 1000) return false;
+    *chosen = std::max(*chosen, highest + 1);
+    return true;
+}
+
+bool Preferences::calibrate(signalk_mini::ReceiverId sensor, int cm, const Snapshot& view) {
+    const auto& raw = view.data[Q::DepthTransducerM];
+    if (view.mode != Mode::live || !raw.valid || raw.receiver() != sensor || cm < -1000 || cm > 1000)
+        return false;
+    for (auto& entry : inputs) {
+        auto& c = entry.input;
+        if (c.id != sensor.source || !entry.enabled) continue;
+        // An explicit reset removes the saved calibration. Never transfer a
+        // nonzero correction to a replacement sender on the same listener.
+        if (cm && c.depthPeer && *c.depthPeer != sensor.peer && c.depthOffsetCm) return false;
+        c.depthOffsetCm = cm;
+        c.depthPeer = cm ? std::optional<uint64_t>{sensor.peer} : std::nullopt;
+        return true;
+    }
+    return false;
+}
+
 Options Preferences::options(std::string endpoint, std::string pin) const {
     Options result;
     result.endpoint = endpoint.empty() ? gpsd : std::move(endpoint);
@@ -164,6 +200,10 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
                 integer(v, "priority", 0, 1000),
                 v.at("independentMotion").get<bool>()};
         if (v.contains("depthOffsetCm")) c.depthOffsetCm = integer(v, "depthOffsetCm", -1000, 1000);
+        if (v.contains("depthPeer")) {
+            if (!v.at("depthPeer").is_number_unsigned()) return {};
+            c.depthPeer = v.at("depthPeer").get<uint64_t>();
+        }
         p.inputs.push_back({std::move(c), v.at("enabled").get<bool>(), v.value("name", "")});
     }
     if (!p.valid()) return {};
@@ -187,6 +227,7 @@ bool Preferences::save(const fs::path& path) const try {
                          {"independentMotion", c.independentMotion},
                          {"name", e.name},
                          {"enabled", e.enabled}});
+        if (c.depthPeer) items.back()["depthPeer"] = *c.depthPeer;
     }
     Json j = {
         {"version", 1},   {"gpsd", gpsd}, {"device", device}, {"remote", remote}, {"recoveryMs", recoveryMs},

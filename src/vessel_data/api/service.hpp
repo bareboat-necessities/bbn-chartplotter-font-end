@@ -2,6 +2,7 @@
 #include <signalk_mini/navigation.hpp>
 #include "traffic.hpp"
 #include <chrono>
+#include <bitset>
 #include <functional>
 #include <filesystem>
 #include <memory>
@@ -35,6 +36,7 @@ struct Input {
     int priority{};
     bool independentMotion{};
     int depthOffsetCm{};
+    std::optional<uint64_t> depthPeer;
     bool operator==(const Input&) const = default;
 };
 enum class ProbeState { idle, testing, received, silent, busy, failed };
@@ -50,6 +52,7 @@ struct Health {
     uint64_t startedUs{};
     int depthOffsetCm{};
     uint64_t bytes{}, lastAcceptedUs{}, lastPeer{}, lastAisUs{}, aisPeer{};
+    std::optional<uint64_t> depthPeer;
     bool operator==(const Health&) const = default;
 };
 struct Options {
@@ -69,6 +72,12 @@ struct Playback {
     double speed = 1;
     bool paused{}, ended{}, error{}, recording{};
 };
+// Quantities Mini would select if this connection had the highest priority.
+struct Candidate {
+    unsigned id;
+    std::bitset<signalk_mini::quantity_count> quantities;
+    bool operator==(const Candidate&) const = default;
+};
 struct Snapshot {
     Mode mode = Mode::live;
     Status status = Status::searching;
@@ -77,6 +86,13 @@ struct Snapshot {
     Clock::time_point captured{};
     std::vector<Health> connections;
     Status gpsStatus{Status::searching};
+    std::vector<Candidate> candidates;
+    bool eligible(unsigned id, Q q) const {
+        for (const auto& candidate : candidates)
+            if (candidate.id == id && q < Q::Count)
+                return candidate.quantities.test(signalk_mini::index_of(q));
+        return false;
+    }
     const Health* health(unsigned id) const {
         for (const auto& link : connections)
             if (link.id == id) return &link;
@@ -85,7 +101,8 @@ struct Snapshot {
     int depthOffsetCm() const {
         auto& m = data[Q::DepthTransducerM];
         for (const auto& c : connections)
-            if (m.valid && c.id == m.source) return c.depthOffsetCm;
+            if (m.valid && c.id == m.source && (!c.depthPeer || *c.depthPeer == m.peer))
+                return c.depthOffsetCm;
         return 0;
     }
     std::optional<double> depth() const {
@@ -136,6 +153,7 @@ class Service {
   public:
     ~Service();
     static bool signalKSupported();
+    void inspectSources(bool);
     // Serialize lifecycle calls on the application thread. Wake only signals pending data.
     void start(Options, std::function<void()> wake = {});
     void cancel();
