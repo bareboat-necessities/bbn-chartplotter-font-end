@@ -18,6 +18,9 @@ function Test-ChartRendering([string] $manifest) {
         }
         & ./bin/chartplotter-front-end.exe --vulkan-smoke-test
         Copy-Item $layout bin -Force
+        Copy-Item (Join-Path (Split-Path $layout) "helm-tests.exe") bin -Force
+        $cache = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+        & ./bin/helm-tests.exe --chart-tools $cache
         New-Item -ItemType Directory captures -Force | Out-Null
         & ./bin/radar-layout.exe captures
         foreach ($view in 'radar-ppi','radar-overlay','radar-split') {

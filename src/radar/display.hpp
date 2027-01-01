@@ -33,7 +33,9 @@ struct Display {
     std::optional<Intent> confirmation;
     std::string draft = "http://localhost:6502", reason, registeredId;
     std::uint64_t generation{};
-    RadarTime latest{}, nextTick{};
+    RadarTime latest{}, nextTick{}, noticeUntil{};
+    std::string resetNotice;
+    std::optional<GeoPosition> chartOrigin(RadarTime now, bool live) const;
     unsigned latestSlot{};
     std::optional<GeoPosition> origin;
     std::optional<unsigned> heading;

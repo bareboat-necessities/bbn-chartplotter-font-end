@@ -5,6 +5,7 @@
 #pragma once
 #include "app/helm.hpp"
 #include "ui/man_overboard.hpp"
+#include "ui/mark_store.hpp"
 #include "ui/route/planner.hpp"
 #include <chart_api/chart/tools/pack_manager.hpp>
 #include <chart_api/chart/tools/profile.hpp>
@@ -20,16 +21,14 @@ struct Helm::Tools {
     chart::PackManager packs;
     bool framing{}, forceFrame{}, busy{};
     std::filesystem::path cache;
-    std::optional<::chart::ManOverboardMark> saved;
-    ::chart::ManOverboardMark last;
-    bool persistent{}, pending{};
-    gpsd::Clock::time_point retry{};
+    std::optional<::chart::MarkStore> store;
+    ::chart::MarkStore::Status storage = ::chart::MarkStore::Status::saved;
     ::chart::navigation::Snapshot vessel;
 
     Tools(chart::Engine&, const chart::setup::Profile*);
     ~Tools();
     void restore();
-    void save(bool closing = false);
+    void save();
     void tick(const State&);
     std::optional<std::chrono::milliseconds> wait() const;
     bool planInput(chart::Engine&, const SDL_Event&, chart::Point size);

@@ -140,6 +140,17 @@ void Display::visibility(Engine &engine, bool active) {
     if (!mask || (sheet == Sheet::source && !rows.empty())) clear(engine);
     nextTick = {};
 }
+std::optional<GeoPosition> Display::chartOrigin(RadarTime now, bool live) const {
+    const auto& channel = secondary ? *secondary : *this;
+    if (chart.empty() || view == ViewMode::scope || (view == ViewMode::split && splitChannel.empty()) ||
+        !channel.data.online || (live && (channel.data.demo || channel.data.source.replay)) ||
+        !channel.north || !channel.origin || channel.registeredId.empty() ||
+        channel.latestSlot >= channel.rows.size()) return {};
+    const auto& latestRow = channel.rows[channel.latestSlot];
+    if (latestRow.relativeDeadline <= now || latestRow.spoke.deadline <= now) return {};
+    return channel.origin;
+}
+
 void Display::tick(Engine &engine, int mode) {
     const auto now = Clock::now();
     nextTick = now + 50ms;

@@ -78,6 +78,37 @@ int main(int argc, char **argv) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     auto status = [&] { return engine->radar().status(state.source.id); };
     CHECK(status().rows == 1);
+    CHECK(scope.chartOrigin(now, true) == scope.origin);
+    CHECK(!scope.chartOrigin(now + navLife, true));
+    // Split must never fall back to the primary PPI's valid antenna.
+    scope.view = ViewMode::split;
+    scope.splitChannel = "B";
+    scope.secondary = std::make_unique<Display>();
+    auto& other = *scope.secondary;
+    other.view = ViewMode::overlay;
+    other.chart = scope.chart;
+    CHECK(!scope.chartOrigin(now, true));
+    auto second = state;
+    second.source.id = "scanner/B";
+    auto publish = [&] {
+        auto row = spoke(0, true);
+        row.spoke.antenna = GeoPosition{42, -71};
+        other.consume(*engine, 0, Update{second, {{row}}}, now);
+    };
+    publish();
+    CHECK(scope.chartOrigin(now, true) && scope.chartOrigin(now, true)->latitude == 42);
+    second.values["power"] = {{"value", 1}};
+    publish();
+    CHECK(!scope.chartOrigin(now, true));
+    second.values["power"] = {{"value", 2}};
+    ++second.source.generation;
+    other.consume(*engine, 0, Update{second, {}}, now);
+    CHECK(!scope.chartOrigin(now, true));
+    publish();
+    CHECK(scope.chartOrigin(now, true));
+    other.clear(*engine);
+    scope.secondary.reset();
+    scope.view = ViewMode::overlay;
 #endif
     // A positive quality report doesn't supersede a delayed position withdrawal.
     wall = 100200;
@@ -86,6 +117,7 @@ int main(int argc, char **argv) {
     update("navigation.position", nullptr, "050");
     CHECK(!state.nav.gps && state.nav.originEpoch == epoch + 1 && state.nav.positionMs == 100050);
     present({}, now);
+    CHECK(!scope.chartOrigin(now, true));
     CHECK(!scope.origin && !scope.rows[0].spoke.antenna && scope.north && scope.relative);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     CHECK(!status().active);

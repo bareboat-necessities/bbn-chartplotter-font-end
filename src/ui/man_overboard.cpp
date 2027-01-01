@@ -5,6 +5,7 @@
 #include <chart_api/chart/graticule.hpp>
 #include <chart_api/chart/language.hpp>
 #include "man_overboard.hpp"
+#include "emergency.hpp"
 #include <chart_api/chart/tools/measure_tool.hpp>
 #include <chart_api/chart/widgets/panel_colors.hpp>
 #include <chart_api/chart/widgets/shapes.hpp>
@@ -71,10 +72,7 @@ std::string utcText(UtcTime time, bool date) {
 } // namespace
 
 bool ManOverboard::shortcut(const SDL_Event& event) {
-    if (event.type != SDL_KEYDOWN) return false;
-    const auto key = event.key.keysym;
-    if (key.mod & (KMOD_ALT | KMOD_GUI | KMOD_SHIFT)) return false;
-    return key.sym == SDLK_PAUSE || (key.sym == SDLK_SPACE && (key.mod & KMOD_CTRL));
+    return helm::emergencyShortcut(event);
 }
 
 ManOverboardMark ManOverboard::capture(Clock::time_point now, UtcTime utc) const {

@@ -109,6 +109,165 @@ struct Fixture {
 };
 
 #ifndef CHART_API_CHART_CAMERA_ONLY
+void eventually(Fixture& f, auto check) {
+    auto end = gpsd::Clock::now() + std::chrono::seconds(6);
+    while (!check()) {
+        CHECK(gpsd::Clock::now() < end);
+        SDL_Delay(15);
+        f.app.render();
+    }
+}
+
+void storageFailures(SDL_Window* window, const std::filesystem::path& cache) {
+    namespace fs = std::filesystem;
+    const auto path = cache / "man-overboard";
+    const auto backup = cache / "backup";
+    auto block = [&] {
+        fs::create_directories(path);
+        std::ofstream(path / "block") << "cannot replace or remove this directory";
+    };
+    auto unblock = [&] {
+        fs::remove(path / "block");
+        fs::remove(path);
+    };
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = cache;
+    storage.navigationDatabase = cache / "routes.sqlite";
+    fs::create_directories(cache);
+    {
+        Fixture f{window, {window, cache / "mode", storage}};
+        f.app.startGps("off");
+        block();
+        f.key(SDLK_m);
+        f.app.render();
+        auto warning = [&] { return f.app.state().mobWarning; };
+        eventually(f, [&] { return warning() == MobWarning::unsaved; });
+        CHECK(f.app.state().mobActive);
+        f.app.snapshot(cache / "unsaved.png");
+        f.key(SDLK_PAUSE);
+        f.app.render();
+        CHECK(warning() == MobWarning::unsaved);
+        unblock();
+        eventually(f, [&] { return warning() == MobWarning::none; });
+        auto first = ::chart::readManOverboard(cache);
+        CHECK(first && !first->position);
+        fs::rename(path, backup);
+        block();
+        f.click(310, 130);
+        f.app.render();
+        eventually(f, [&] { return warning() == MobWarning::unsaved; });
+        unblock();
+        fs::rename(backup, path);
+        eventually(f, [&] { return warning() == MobWarning::none; });
+        eventually(f, [&] { auto m = ::chart::readManOverboard(cache); return m && m->position; });
+        auto placed = ::chart::readManOverboard(cache);
+        CHECK(placed && placed->position && placed->pressed == first->pressed);
+        fs::rename(path, backup);
+        block();
+        f.key(SDLK_ESCAPE);
+        f.app.render();
+        f.key(SDLK_RETURN);
+        f.app.render();
+        eventually(f, [&] { return warning() == MobWarning::removalFailed; });
+        CHECK(!f.app.state().mobActive);
+        f.app.snapshot(cache / "removal.png");
+        unblock();
+        fs::rename(backup, path);
+        eventually(f, [&] { return warning() == MobWarning::none; });
+        CHECK(!fs::exists(path));
+    }
+    Fixture restarted{window, {window, cache / "mode", storage}};
+    restarted.app.startGps("off");
+    restarted.app.render();
+    CHECK(!restarted.app.state().mobActive);
+}
+
+// Exercise SDL keydown followed by text, with the actual engine tools attached.
+void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
+    namespace fs = std::filesystem;
+    fs::create_directories(cache);
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = cache;
+    storage.navigationDatabase = cache / "routes.sqlite";
+    Fixture f{window, {window, cache / "mode", storage}};
+    f.app.startGps("off");
+    auto key = [&](SDL_Keycode code, Uint16 mods) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.sym = code;
+        event.key.keysym.mod = mods;
+        CHECK(f.app.handle(event));
+    };
+    auto type = [&] {
+        auto* input = dynamic_cast<const uwd::TextInput*>(f.app.controls().focused());
+        CHECK(input && f.app.controls().text_request());
+        for (std::string value : {"marine.local", "M"}) {
+            key(SDLK_a, KMOD_CTRL);
+            for (char c : value) {
+                key(c == 'M' ? SDLK_m : c, c == 'M' ? KMOD_SHIFT : 0);
+                SDL_Event text{};
+                text.type = SDL_TEXTINPUT;
+                text.text.text[0] = c;
+                CHECK(f.app.handle(text));
+            }
+            f.app.render();
+            CHECK(!f.app.state().mobActive && !::chart::readManOverboard(cache));
+            CHECK(f.app.controls().focused() == input && input->text() == value);
+        }
+    };
+    f.tap("Settings");
+    f.tap("Boat data");
+    f.tap("GNSS");
+    f.tap("+ Add device");
+    f.tap("GPS service");
+    f.tap("✓ Discover automatically");
+    auto host = dynamic_cast<const uwd::Container*>(f.find("Host"));
+    CHECK(host && !host->children().empty());
+    auto at = middle(host->children().front()->bounds());
+    f.click(int(at.x), int(at.y));
+    type();
+    key(SDLK_SPACE, KMOD_CTRL);
+    f.app.render();
+    CHECK(f.app.state().mobActive);
+    f.key(SDLK_ESCAPE);
+    f.app.render();
+    f.key(SDLK_RETURN);
+    f.app.render();
+    CHECK(!f.app.state().mobActive);
+
+    f.key(SDLK_4);
+    f.tap("Source");
+    f.click(120, 120);
+    type();
+    f.key(SDLK_PAUSE);
+    f.app.render();
+    CHECK(f.app.state().mobActive);
+}
+
+void radarReset(SDL_Window* window, const std::filesystem::path& cache) {
+    std::filesystem::create_directories(cache);
+    // A disconnected provider and a distinct second channel in split mode.
+    std::ofstream(cache / "mode.radar") << "http://127.0.0.1:1\nA\n0.65 1 1 B\n";
+    chart_api::chart::StorageOptions storage;
+    storage.cacheDirectory = cache;
+    storage.navigationDatabase = cache / "routes.sqlite";
+    Fixture f{window, {window, cache / "mode", storage}};
+    f.app.startGps("off");
+    f.key(SDLK_4);
+    for (auto mode : {"Overlay", "Split"}) {
+        f.tap(mode);
+        f.key(SDLK_PLUS);
+        f.key(SDLK_LEFT);
+        f.key(SDLK_q);
+        f.app.render();
+        auto before = f.app.view();
+        f.key(SDLK_r);
+        CHECK(f.app.view() == before);
+        f.tap("Reset view");
+        CHECK(f.app.view() == before);
+    }
+}
+
 // Run with a Vulkan window under Xvfb. Exercise the boundary between Depot
 // controls in the window and tools drawn in the engine's smaller viewport.
 void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
@@ -169,10 +328,12 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.touch(SDL_FINGERUP, .94f, .05f);
         f.app.render();
         CHECK(f.app.state().page == Page::chart && f.app.state().mobActive);
+        eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
         auto mark = ::chart::readManOverboard(cache);
         CHECK(mark && !mark->position);
         f.click(310, 130);
         f.app.render();
+        eventually(f, [&] { auto m = ::chart::readManOverboard(cache); return m && m->position; });
         auto placed = ::chart::readManOverboard(cache);
         CHECK(placed && placed->position && placed->pressed == mark->pressed);
         f.key(SDLK_PAUSE);
@@ -180,6 +341,18 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         CHECK(::chart::readManOverboard(cache) == placed);
         CHECK(f.app.prepareToClose());
     }
+    const auto liveMark = ::chart::readManOverboard(cache);
+    for (bool demo : {true, false}) {
+        Launch launch{.storage = storage, .demo = demo};
+        if (!demo) launch.replay = cache / "missing.jsonl";
+        Fixture f{window, {window, cache / "mode", launch}};
+        f.app.render();
+        CHECK(!f.app.state().mobActive);
+        f.key(SDLK_m);
+        f.app.render();
+        CHECK(f.app.state().mobActive);
+    }
+    CHECK(::chart::readManOverboard(cache) == liveMark);
     {
         Fixture f{window, {window, cache / "mode", Launch{.storage = storage, .equipment = {.radar = false}}}};
         f.app.startGps("off");
@@ -190,7 +363,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         CHECK(::chart::readManOverboard(cache));
         f.key(SDLK_RETURN);
         f.app.render();
-        CHECK(!f.app.state().mobActive && !::chart::readManOverboard(cache));
+        eventually(f, [&] { return !std::filesystem::exists(cache / "man-overboard"); });
+        CHECK(!f.app.state().mobActive);
 
         // A changing fix between down and up must not move the emergency mark.
         gpsd::Report report{gpsd::Status::valid};
@@ -203,6 +377,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.app.receive(report);
         f.mouse(SDL_MOUSEBUTTONUP, 750, 24);
         f.app.render();
+        eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
         const auto mark = ::chart::readManOverboard(cache);
         CHECK(mark && mark->position && mark->position->latitude == 42);
     }
@@ -1492,6 +1667,9 @@ int main(int argc, char** argv) try {
     CHECK(window);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (flags & SDL_WINDOW_VULKAN) {
+        storageFailures(window.get(), std::filesystem::path(argv[2]) / "storage");
+        radarReset(window.get(), std::filesystem::path(argv[2]) / "radar");
+        helmSafety(window.get(), std::filesystem::path(argv[2]) / "typing");
         chartTools(window.get(), argv[2]);
         return 0;
     }

@@ -179,7 +179,7 @@ available readings, units, depth references and data quality indicators.
 | Tilt | Drag up or down with three fingers or the right mouse button | **W** or **S** |
 | Level, return north-up and recenter | Tap the north arrow | **R** |
 | Open the route editor | Chart → Routes | **Ctrl+Alt+Q** |
-| Mark a person overboard | Tap the red **MOB** button | **M**, **Ctrl+Space** or **Pause** |
+| Mark a person overboard | Tap the red **MOB** button | **M** outside text entry, **Ctrl+Space** or **Pause** |
 | Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
 
 The display mode applies to every workspace. The app saves it in the `mode`
@@ -193,7 +193,9 @@ On **Chart**, tap **Routes**, then tap the chart to add waypoints. Tap the last 
 
 ### Man overboard
 
-**MOB** opens the chart and records the first position and time. Repeated presses show the same mark. A lost or stale fix up to two minutes old is labelled with its age. With no usable fix, tap the chart to place the mark. **Move mark** corrects a position. **Show** brings it back into view. **End** asks for confirmation before deleting it. A live session saves the mark in the cache and restores it after a restart. Demo mode leaves live marks alone.
+**MOB** opens the chart and records the first position and time. Repeated presses show the same mark. A lost or stale fix up to two minutes old is labelled with its age. With no usable fix, tap the chart to place the mark. **Move mark** corrects a position. **Show** brings it back into view. **End** asks for confirmation before deleting it. A live session saves the mark in the cache and restores it after a restart. Demo and replay leave live marks alone. While editing a connection, radar server or route, use the red button, **Ctrl+Space** or **Pause**. Plain **M** belongs to the editor.
+
+**MOB unsaved** means the current mark or correction may be missing after restart. **Old MOB may return on restart** means removal has not been verified. Keep the helm open and check storage. The in-memory mark remains usable and the helm retries in the background every two seconds. The warning clears only after the new mark is read back or removal is verified.
 
 **No distress alert is sent.** Keep watch on the person. Wind and current can carry them away from the mark. The direct line ignores land, depth and hazards.
 

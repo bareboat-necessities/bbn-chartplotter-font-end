@@ -86,6 +86,8 @@ void Helm::addRadar() {
               if (!s.command.empty()) line += "  " + s.command;
               if (s.rejected || s.dropped) line += "  Drops " + std::to_string(s.dropped + s.rejected);
               if (scope->view == ViewMode::overlay && !vulkan) line = "Overlay unavailable · camera only";
+              if (!scope->resetNotice.empty() && radar::Clock::now() < scope->noticeUntil)
+                  line = scope->resetNotice;
               if (model.mark) line = "MOB · " + line;
               p.text(line, middle(b), 13, (!s.alarms.empty() || !scope->reason.empty()) ? t.amber : t.text,
                      Align::center, false, b.width - 6);

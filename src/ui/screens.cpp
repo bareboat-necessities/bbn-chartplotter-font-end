@@ -235,7 +235,15 @@ void Helm::addHeader() {
           }).set_bounds({0, 0, w, h});
     auto& homeButton = ui.add<HelmButton>(
         "Home",
-        [=](Painter& p, Rect b, const Theme& t) {
+        [=, this](Painter& p, Rect b, const Theme& t) {
+            if (model.mobWarning != MobWarning::none) {
+                const bool unsaved = model.mobWarning == MobWarning::unsaved;
+                p.text(unsaved ? "MOB unsaved" : "Old MOB may", {middle(b).x, y - 9}, 14, t.red,
+                       Align::center, true, b.width - 4);
+                p.text(unsaved ? "Retrying" : "return on restart", {middle(b).x, y + 9}, 13, t.amber,
+                       Align::center, true, b.width - 4);
+                return;
+            }
             for (int i = 0; i < 4; ++i)
                 p.box({(18.f + (i % 2) * 11) * s, y + (-9.f + (i / 2) * 11) * s, 7 * s, 7 * s}, 1.5f * s, {},
                       t.blue, 1.6f * s);

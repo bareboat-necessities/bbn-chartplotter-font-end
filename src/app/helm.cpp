@@ -3,6 +3,7 @@
 */
 
 #include "ui/drawing.hpp"
+#include "ui/emergency.hpp"
 #include "ui/connections/labels.hpp"
 
 #include <uwd/software_renderer.hpp>
@@ -206,17 +207,29 @@ void Helm::open(Panel panel) {
 }
 
 void Helm::reset() {
-    if (model.gps && model.page != Page::radar) {
+    if (model.page == Page::radar) {
+        // Drain withdrawals and session changes even between two display ticks.
+        scope->tick(*engine, int(model.mode));
+        auto antenna = scope->chartOrigin(radar::Clock::now(), liveSession);
+        if (antenna && engine->actions().centerOn(*antenna)) {
+            const auto camera = view();
+            orient(-camera.rotation, -camera.tilt);
+            scope->resetNotice.clear();
+        } else {
+            const auto& channel = scope->secondary ? *scope->secondary : *scope;
+            const auto reason = liveSession && channel.data.demo ? "Simulated radar"
+                                : !channel.data.online ? "Radar offline"
+                                : channel.reason.empty() ? "No registered antenna" : channel.reason;
+            scope->resetNotice = "Cannot center · " + reason;
+            scope->noticeUntil = radar::Clock::now() + std::chrono::seconds(5);
+        }
+    } else if (model.gps) {
         const auto camera = view();
         orient(-camera.rotation, -camera.tilt);
         follow = true;
         if (model.position()) centerOnFix();
     } else {
         engine->actions().restore(initial, engine->actions().viewport());
-    }
-    if (model.page == Page::radar) {
-        auto antenna = scope->secondary ? scope->secondary->origin : scope->origin;
-        if (antenna) (void)engine->actions().centerOn(*antenna);
     }
     engine->processEvents();
     ui.invalidate();
@@ -254,9 +267,7 @@ bool Helm::shortcut(SDL_Keycode key) {
             show(Page::home);
         else
             return false;
-    } else if (key == SDLK_m)
-        open(Panel::mob);
-    else if (key == SDLK_HOME)
+    } else if (key == SDLK_HOME)
         show(Page::home);
     else if (key == SDLK_d)
         open(model.panel == Panel::modes ? Panel::none : Panel::modes);
@@ -307,16 +318,28 @@ bool Helm::handle(const SDL_Event& event) {
         }
         if (event.window.event == SDL_WINDOWEVENT_EXPOSED) ui.invalidate();
     }
+    // A printable keydown precedes SDL_TEXTINPUT. Give the focused editor
+    // both events, even when it doesn't consume the keydown itself.
+    const bool keyDown = event.type == SDL_KEYDOWN;
+    const auto key = keyDown ? event.key.keysym.sym : SDLK_UNKNOWN;
+    const auto mods = keyDown ? event.key.keysym.mod : 0;
+    const bool field = (keyDown || event.type == SDL_TEXTINPUT) && ui.text_request();
+    bool typing = field;
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools && toolInput(event)) return true;
+    if (keyDown && tools && model.page == Page::chart && model.panel == Panel::none && !tools->mob.active())
+        typing |= tools->planner.typing() || tools->packs.open();
 #endif
-    if (event.type == SDL_KEYDOWN) {
-        const auto key = event.key.keysym.sym;
-        if (model.panel==Panel::connections && ui.text_request()) {
-            if (key==SDLK_ESCAPE || key==SDLK_AC_BACK) ui.focus(nullptr);
-            else input.handle(event);
-            return true;
+    if (emergencyShortcut(event) || (!typing && key == SDLK_m && !(mods & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))) {
+        if (!event.key.repeat) {
+            open(Panel::mob);
+            if (model.panel == Panel::mob) rebuild();
         }
+        return true;
+    }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (!field && tools && toolInput(event)) return true;
+#endif
+    if (keyDown && !field) {
         const bool arrow = key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN;
         const bool orientation = key == SDLK_q || key == SDLK_e || key == SDLK_w || key == SDLK_s;
         if (event.key.repeat && !arrow && !orientation) return true;
@@ -326,7 +349,9 @@ bool Helm::handle(const SDL_Event& event) {
         if (activate && (!ui.focused() || !ui.focus_visible())) return true;
     }
     const auto before = model;
-    if (!input.handle(event)) {
+    if (field && (key == SDLK_ESCAPE || key == SDLK_AC_BACK))
+        ui.focus(nullptr);
+    else if (!input.handle(event) && !typing) {
         if (event.type == SDL_KEYDOWN) {
             if (!shortcut(event.key.keysym.sym)) return false;
         } else {
@@ -336,7 +361,7 @@ bool Helm::handle(const SDL_Event& event) {
 
     // Replace the controls only after Depot has finished dispatching the gesture.
     if (std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
-        (scope && scope->rebuild) || resized || before.page != model.page || before.panel != model.panel ||
+        (scope && scope->rebuild && !(field && ui.text_request())) || resized || before.page != model.page || before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
@@ -388,7 +413,8 @@ bool Helm::render() {
     }
     if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
         scope->tick(*engine, static_cast<int>(model.mode));
-        if (scope->rebuild) rebuild();
+        // A connection status update must not remove a focused server field.
+        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
         ui.invalidate();
     }
 #ifndef CHART_API_CHART_CAMERA_ONLY
