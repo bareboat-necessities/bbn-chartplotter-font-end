@@ -72,7 +72,7 @@ bool TrafficLayer::sync(Graphics& graphics, double metresPerPixel) {
         const bool selected = key == contacts.selected;
         const bool dangerous = t.danger() > 1;
         const bool annotate = selected || (dangerous && annotations++ < 32);
-        auto bearing = key.radar() ? std::optional<double>{} : r.headingDeg ? r.headingDeg : r.courseDeg;
+        auto bearing = key.radar() ? std::optional<double>{} : t.heading ? t.heading : t.course;
         auto glyph = lost ? chart::OverlayGlyph::cross :
                      bearing ? chart::OverlayGlyph::arrow : chart::OverlayGlyph::diamond;
         const bool dot = !lost && !bearing && !key.radar();
@@ -81,7 +81,7 @@ bool TrafficLayer::sync(Graphics& graphics, double metresPerPixel) {
         const bool vector = t.vectorAvailable;
         const int style = int(glyph) + (int(t.state) << 2) + (t.danger() << 5) +
                           256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain() +
-                          4096 * compact + 8192 * dot;
+                          4096 * compact + 8192 * dot + 16384 * t.usingCourse();
         auto found = symbols.find(key);
         const auto& p = *r.position;
         if (found != symbols.end() && found->second.style == style) {
@@ -98,6 +98,9 @@ bool TrafficLayer::sync(Graphics& graphics, double metresPerPixel) {
         if (dot) item.geometry = chart::OverlayPoint{p};
         else item.geometry = chart::OverlaySymbol{p, bearing.value_or(0), glyph};
         item.style.stroke = ink;
+        // A contrasting interior gives COG arrows an outline, even when
+        // danger or selection determines the stroke color.
+        if (!lost && t.usingCourse()) item.style.fill = 0xff241b0bu;
         item.style.sizePixels = selected ? 24 : dangerous ? 20 : compact ? (dot ? 2.5 : 4) : dot ? 10 : 14;
         item.style.opacity = compact ? .7 : 1.;
         item.style.lineWidthPixels = (selected || dangerous) ? 3 : 2;
@@ -128,7 +131,7 @@ bool TrafficLayer::sync(Graphics& graphics, double metresPerPixel) {
             return true;
         };
         if (annotate) {
-            if (!add(chart::OverlayText{p, key.label() + " · " + t.summary(), {17, -18}})) return false;
+            if (!add(chart::OverlayText{p, key.label() + (t.usingCourse() ? " · COG · " : " · ") + t.summary(), {17, -18}})) return false;
             if (selected && r.trail.size() > 1 && !add(chart::OverlayPolyline{r.trail}, .65)) return false;
 #ifndef CHART_API_CHART_CAMERA_ONLY
             if (vector) {
@@ -183,7 +186,7 @@ void Helm::monitorTraffic() {
     uint64_t tick = duration_cast<microseconds>(now.time_since_epoch()).count();
     if (model.readings) {
         const auto& data = model.readings->data;
-        if (model.replay) tick = data.now_us;
+        if (model.replay) tick = model.readings->replayTick(vesselData.playback().position);
         auto age = [&](vessel::Q q) { return data[q].age_us(tick) / 1e6; };
         boat.positionAge = age(vessel::Q::Position);
         boat.speedAge = age(vessel::Q::SpeedOverGroundKn);

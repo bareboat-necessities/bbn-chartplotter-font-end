@@ -1,6 +1,7 @@
 #include <cstdio>
 #include "chart/vessel.hpp"
 #include "chart/traffic.hpp"
+#include "alarms/service.hpp"
 #include "vessel_data/core/model.hpp"
 #include <chart_api/chart/engine.hpp>
 #include <signalk_mini/nmea0183_input.hpp>
@@ -83,16 +84,60 @@ int main() {
     auto first = std::make_shared<Target>();
     first->mmsi = 234567890;
     first->position = TrackPoint{48, 11, 100};
+    first->headingDeg = 0;
+    first->details.headingUs = 100;
     first->courseDeg = 84;
-    CHECK(layer.apply(graphics, {false, {{first->mmsi, first}}}));
+    first->details.courseUs = 100;
+    helm::alarms::Service service([](bool) { return true; });
+    auto evaluate = [&](uint64_t tick) {
+        layer.contacts.evaluate(service, {}, tick);
+        CHECK(layer.sync(graphics));
+    };
+    layer.ingest({false, {{first->mmsi, first}}});
+    evaluate(100);
     auto key = layer.symbol(first->mmsi).value();
     CHECK(layer.mmsi(key) == first->mmsi);
     auto next = std::make_shared<Target>(*first);
-    next->position = TrackPoint{49, 12, 200};
+    next->position = TrackPoint{49, 12, 30000100};
     next->courseDeg = 186;
-    CHECK(layer.apply(graphics, {false, {{next->mmsi, next}}}));
+    next->details.courseUs = 30000100;
+    layer.ingest({false, {{next->mmsi, next}}});
+    evaluate(30000100);
+    auto readSymbol = [&] { return graphics.snapshot(key).value(); };
+    using namespace chart_api::chart;
+    CHECK(std::get<OverlaySymbol>(readSymbol().geometry).bearingDegrees == 0);
+    CHECK(!readSymbol().style.fill);
+    evaluate(30000101); // No new report. Only COG is still current.
     auto mark = std::get<chart_api::chart::OverlaySymbol>(graphics.snapshot(key).value().geometry);
     CHECK(mark.position.latitude == 49 && mark.position.longitude == 12 && mark.bearingDegrees == 186);
+    CHECK(readSymbol().style.fill);
+    evaluate(60000100);
+    CHECK(std::get<OverlaySymbol>(readSymbol().geometry).bearingDegrees == 186);
+    evaluate(60000101);
+    CHECK(std::holds_alternative<OverlayPoint>(readSymbol().geometry));
+    evaluate(30000100);
+    CHECK(std::get<OverlaySymbol>(readSymbol().geometry).bearingDegrees == 0);
+    auto headingOnly = std::make_shared<Target>(*next);
+    headingOnly->speedKn = 4;
+    headingOnly->details.speedUs = 60000101;
+    headingOnly->details.headingUs = 60000101;
+    headingOnly->position->timeUs = 60000101;
+    layer.ingest({false, {{next->mmsi, headingOnly}}});
+    evaluate(60000101);
+    auto& track = layer.contacts.tracks.begin()->second;
+    CHECK(track.heading == 0 && !track.course && !track.vectorAvailable);
+    auto delayed = std::make_shared<Target>(*headingOnly);
+    delayed->headingDeg = 120;
+    delayed->details.headingUs--;
+    layer.ingest({false, {{next->mmsi, delayed}}});
+    evaluate(60000102);
+    CHECK(track.heading == 0);
+    delayed->headingDeg = 360;
+    delayed->details.headingUs = 60000103;
+    delayed->details.courseUs = 0;
+    layer.ingest({false, {{next->mmsi, delayed}}});
+    evaluate(60000103);
+    CHECK(!track.heading && !track.course);
     CHECK(layer.apply(graphics, {false, {{next->mmsi, {}}}}));
     CHECK(!graphics.snapshot(key) && !layer.mmsi(key));
     CHECK(layer.apply(graphics, {true, {{first->mmsi, first}}}));

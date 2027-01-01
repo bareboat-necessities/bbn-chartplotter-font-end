@@ -18,6 +18,7 @@ struct GuidanceFixture {
 #endif
 #include <chart_api/chart/camera.hpp>
 #include <array>
+#include <chrono>
 #include <uwd/wind_instrument.hpp>
 #include <uwd/numeric_display.hpp>
 #include <uwd/controls/network_input.hpp>
@@ -111,11 +112,18 @@ struct Fixture {
         event.type = SDL_WINDOWEVENT;
         event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
         CHECK(app.handle(event));
+        auto minute = [] { return std::chrono::floor<std::chrono::minutes>(std::chrono::system_clock::now()); };
+        const auto before = minute();
         CHECK(app.render());
         const auto* surface = SDL_GetWindowSurface(window);
         CHECK(surface && surface->w == width && surface->h == height);
         CHECK(app.layout().body.width == width);
-        CHECK(!app.render());
+        // A slow first frame can straddle the header's UTC minute refresh.
+        // Still require an idle renderer immediately after that refresh.
+        if (app.render()) {
+            CHECK(before != minute());
+            CHECK(!app.render());
+        }
     }
 };
 

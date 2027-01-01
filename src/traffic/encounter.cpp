@@ -9,7 +9,6 @@
 namespace helm::traffic {
 namespace {
 #ifndef CHART_API_CHART_CAMERA_ONLY
-constexpr double maximumAge = 30;
 bool fresh(double age) { return age >= 0 && age <= maximumAge; }
 bool position(const Motion& m) {
     return m.position && std::abs(m.position->latitude) <= 90 && std::abs(m.position->longitude) <= 180;
