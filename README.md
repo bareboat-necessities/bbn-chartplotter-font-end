@@ -96,7 +96,7 @@ controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-a
 
 ### GPSD
 
-[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Connections and sources**.
+[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Boat data**.
 
 The helm checks `127.0.0.1:2947` and then looks for a single IPv4
 `_gpsd._tcp` service on the local network using Avahi or Windows DNS-SD.

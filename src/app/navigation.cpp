@@ -49,6 +49,7 @@ void Helm::connect(const vessel::Preferences& profile) {
     if (!liveSession) return;
     showTraffic({.reset = true});
     model.readings.reset();
+    receiverEvents = {};
     auto options = profile.options(gpsEndpoint, gpsDevice);
     options.record = recording;
     if (!recording.empty() && ++recordingPart > 1) options.record += "." + std::to_string(recordingPart);
@@ -59,6 +60,7 @@ void Helm::connect(const vessel::Preferences& profile) {
 
 void Helm::refreshGps() {
     if (auto update = readings.take()) {
+        receiverEvents.append(*update);
         showTraffic(update->traffic);
         if (model.replay && update->traffic.reset) {
             engine->navigation().clearFix().value();

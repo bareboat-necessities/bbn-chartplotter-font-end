@@ -12,7 +12,9 @@ void Helm::addConnections() {
     using Style = Button::Style;
     auto& e = editor;
     auto& d = e.draft;
+    if (e.page < Tab::list) return addOverview();
     auto b = area.body;
+    b.height -= 40 * area.scale;
     b.width = std::min(610.f, b.width - 8);
     b.height = std::min(470.f, b.height - 8);
     b.x = middle(area.body).x - b.width / 2;
@@ -118,33 +120,6 @@ void Helm::addConnections() {
             });
         } else
             label(row(5), [] { return "Highest priority wins. Loss switches immediately."; });
-    } else if (e.page == Tab::events) {
-        for (int i = 0; i < 4; ++i)
-            label(row(i + 2), [this, i] {
-                auto latest = vesselData.subscribe().take();
-                if (!latest || latest->events.size() <= size_t(i)) return std::string("--");
-                auto& item = latest->events[latest->events.size() - 1 - i];
-                constexpr const char* names[]{"Lost", "Selected", "Expired", "Link", "Error", "AIS"};
-                return "#" + std::to_string(item.sequence) + "   " + names[int(item.kind)] + "   ID " +
-                       std::to_string(item.source) + "   peer " + std::to_string(item.peer);
-            });
-    } else if (e.page == Tab::preview) {
-        for (int i = 0; i < 4; ++i)
-            label(row(i + 2), [this, i] {
-                auto snapshot = vesselData.snapshot();
-                constexpr Q keys[]{Q::Position, Q::SpeedOverGroundKn, Q::DepthTransducerM, Q::ApparentWindKn};
-                constexpr const char* labels[]{"Latitude (deg)", "SOG (kn)", "Depth (m)", "Wind (kn)"};
-                std::string value = labels[i];
-                if (!snapshot || !snapshot->value(keys[i])) return value + "   --";
-                const auto& m = snapshot->data[keys[i]];
-                double age = m.age_us(snapshot->data.now_us) / 1e6;
-                if (snapshot->mode == vessel::Mode::live)
-                    age += std::chrono::duration<double>(vessel::Clock::now() - snapshot->captured).count();
-                char detail[96];
-                std::snprintf(detail, sizeof detail, "  %.3f   ID %u   %.1f s", m.value, unsigned(m.source),
-                              age);
-                return value + detail;
-            });
     } else {
         if (gps) {
             edit(2, "Host:port  ", d.gpsd, [&d](auto v) { d.gpsd = v; });
@@ -192,7 +167,6 @@ void Helm::addConnections() {
             d.inputs.push_back({{id, Protocol::ubx, Transport::tcp, "127.0.0.1", 10110}, false});
             e.index = d.inputs.size() + 1;
         });
-        button(row(5, 1, 3), "Preview", [&e] { e.page = Tab::preview; });
         if (entry)
             button(
                 row(5, 2, 3), "Delete",
@@ -220,32 +194,10 @@ void Helm::addConnections() {
                 return std::string("Cannot open input");
             }
         }
-        if (e.page == Tab::events) {
-            auto latest = vesselData.subscribe().take();
-            return "Recent events   ·   " + std::to_string(latest ? latest->missed : 0) +
-                   " older events omitted";
-        }
-        if (e.page == Tab::preview) {
-            auto view = vesselData.snapshot();
-            if (view && entry)
-                for (auto& health : view->connections) {
-                    if (health.id != entry->input.id) continue;
-                    auto elapsed =
-                        std::chrono::duration<double>(vessel::Clock::now() - view->captured).count();
-                    double uptime = (view->data.now_us - health.startedUs) / 1e6 + elapsed;
-                    char detail[128];
-                    std::snprintf(detail, sizeof detail, "%s   %.1f/s   %llu errors",
-                                  health.connected ? "Online" : "Retrying",
-                                  uptime > 0 ? health.messages / uptime : 0,
-                                  static_cast<unsigned long long>(health.errors));
-                    return std::string(detail);
-                }
-            return std::string(liveSession ? "Selected readings · saved settings" : "Demo readings");
-        }
         if (gated) return std::string("Preview only · pending Mini fixes");
         if (!liveSession) return std::string("Demo · no live inputs");
         if (entry) {
-            auto snapshot = vesselData.snapshot();
+            auto snapshot = model.readings;
             if (snapshot)
                 for (auto& h : snapshot->connections)
                     if (h.id == entry->input.id)
@@ -258,43 +210,39 @@ void Helm::addConnections() {
             return std::string("Environment overrides GPSD settings");
         return std::string("Blank fields use discovery");
     });
-    button(row(7, 0, 3), "Cancel", [this] { open(Panel::settings); });
-    if (e.page == Tab::preview || e.page == Tab::events) {
-        button(row(7, 1, 3), e.page == Tab::preview ? "Events" : "Readings",
-               [&e] { e.page = e.page == Tab::preview ? Tab::events : Tab::preview; });
-    } else
-        button(row(7, 1, 3), liveSession && !remote ? "Test" : "Check", [this, &e, &d, entry, remote] {
-            if (!d.valid()) {
-                e.message = "Invalid address, port or baud";
+    button(row(7, 0, 3), "Cancel", [this] { connectionBack(); });
+    button(row(7, 1, 3), liveSession && !remote ? "Test" : "Check", [this, &e, &d, entry, remote] {
+        if (!d.valid()) {
+            e.message = "Invalid address, port or baud";
+            return;
+        }
+        if (!liveSession || remote) {
+            e.message = "Settings valid · no live test";
+            return;
+        }
+        vessel::Input probe{199, Protocol::nmea0183, Transport::tcp, d.gpsd.empty() ? "127.0.0.1" : d.gpsd,
+                            2947};
+        if (entry)
+            probe = entry->input;
+        else {
+            if (d.gpsd == "off") {
+                e.message = "GPSD disabled";
                 return;
             }
-            if (!liveSession || remote) {
-                e.message = "Settings valid · no live test";
-                return;
-            }
-            vessel::Input probe{199, Protocol::nmea0183, Transport::tcp,
-                                d.gpsd.empty() ? "127.0.0.1" : d.gpsd, 2947};
-            if (entry)
-                probe = entry->input;
-            else {
-                if (d.gpsd == "off") {
-                    e.message = "GPSD disabled";
+            auto split = probe.address.rfind(':');
+            if (split != std::string::npos && probe.address.back() != ']') {
+                auto end = probe.address.data() + probe.address.size();
+                auto result = std::from_chars(probe.address.data() + split + 1, end, probe.portOrBaud);
+                if (result.ec != std::errc{} || result.ptr != end) {
+                    e.message = "Invalid port";
                     return;
                 }
-                auto split = probe.address.rfind(':');
-                if (split != std::string::npos && probe.address.back() != ']') {
-                    auto end = probe.address.data() + probe.address.size();
-                    auto result = std::from_chars(probe.address.data() + split + 1, end, probe.portOrBaud);
-                    if (result.ec != std::errc{} || result.ptr != end) {
-                        e.message = "Invalid port";
-                        return;
-                    }
-                    probe.address.resize(split);
-                }
+                probe.address.resize(split);
             }
-            e.testing = vesselData.test(probe);
-            if (!e.testing) e.message = "Cannot test this input";
-        });
+        }
+        e.testing = vesselData.test(probe);
+        if (!e.testing) e.message = "Cannot test this input";
+    });
     button(
         row(7, 2, 3), "Save",
         [this, &e, &d] {

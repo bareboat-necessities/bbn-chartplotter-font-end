@@ -14,7 +14,7 @@ bool Mailbox::publish(Model& model, Time time) {
     model.traffic.tick(model.store, next.data.now_us);
     std::lock_guard lock(mutex);
     if (model.traffic.dirty.empty() && current && current->connections == next.connections &&
-        current->status == next.status && current->endpoint == next.endpoint &&
+        current->gpsStatus == next.gpsStatus && current->status == next.status && current->endpoint == next.endpoint &&
         current->device == next.device && next.data.event_sequence == cursor &&
         next.data.source_overflows == current->data.source_overflows &&
         next.data.queue_overflows == current->data.queue_overflows) {

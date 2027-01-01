@@ -115,6 +115,9 @@ class Helm {
     unsigned recordingPart{};
     std::string gpsEndpoint, gpsDevice;
     ConnectionEditor editor;
+    ReceiverEvents receiverEvents;
+    void addOverview();
+    void connectionBack();
     bool configError{}, liveSession{};
     void addConnections();
     void connect(const vessel::Preferences&);

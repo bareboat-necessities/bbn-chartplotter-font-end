@@ -21,6 +21,10 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
         tick();
         std::this_thread::sleep_for(20ms);
     }
+    auto& link = model.connections.back();
+    link.connected = true;
+    model.status = Status::searching;
+    link.lastInputUs = link.lastAcceptedUs = 0;
     std::string_view pending(request);
     std::string buffer;
     bool received = false;
@@ -41,6 +45,8 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
             pending.remove_prefix(n);
             continue;
         }
+        link.lastInputUs = micros(options.clock());
+        link.bytes += n;
         buffer.append(data, n);
         size_t start = 0;
         for (;;) {
@@ -48,6 +54,8 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
             if (end == std::string::npos) break;
             auto time = options.clock();
             if (model.read(std::string_view(buffer).substr(start, end - start), time)) {
+                ++link.messages;
+                link.lastAcceptedUs = micros(time);
                 model.endpoint = endpoint;
                 received = true;
                 deadline = Clock::now() + 15s;
@@ -61,6 +69,8 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
     }
     // Even an incomplete TPV can identify a device for this WATCH.
     auto time = options.clock();
+    link.connected = false;
+    ++link.errors;
     model.disconnect(time);
     if (received) publish(time);
     return received;
@@ -95,6 +105,8 @@ void watchGpsd(std::stop_token stop, Model& model, const Options& options, const
                     tick();
                 return answers.get();
             });
+        if (!model.connections.back().errors && model.status == Status::disconnected)
+            ++model.connections.back().errors;
         publish(options.clock());
         for (int i = 0; i < 75 && !cancelled(); ++i) {
             tick();

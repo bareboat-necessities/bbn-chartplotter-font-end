@@ -130,6 +130,6 @@ Snapshot Model::snapshot(Time time) {
     return {mode,       frame[Q::Position].valid ? Status::valid : status,
             endpoint,   gps->observed.value_or(gps->pin),
             frame,      time.monotonic,
-            connections};
+            connections, status};
 }
 } // namespace helm::vessel

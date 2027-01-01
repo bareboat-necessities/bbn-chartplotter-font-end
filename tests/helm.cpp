@@ -65,6 +65,31 @@ struct Fixture {
         CHECK(app.handle(event));
     }
 
+    const uwd::Widget* find(std::string_view label, const uwd::Container* root = nullptr) {
+        if (!root) {
+            app.render();
+            root = &app.controls();
+        }
+        for (const auto& child : root->children()) {
+            if (child->readout() == label) return child.get();
+            if (auto group = dynamic_cast<const uwd::Container*>(child.get()))
+                if (auto match = find(label, group)) return match;
+        }
+        return nullptr;
+    }
+    void tap(std::string_view label) {
+        auto button = find(label);
+        if (!button) throw std::runtime_error("Missing " + std::string(label));
+        auto b = button->bounds();
+        CHECK(b.height >= 48 && b.width >= 48);
+        int w,h;
+        SDL_GetWindowSize(window, &w, &h);
+        const float x = (b.x + b.width/2)/w, y = (b.y + b.height/2)/h;
+        CHECK(x>0 && x<1 && y>0 && y<1);
+        touch(SDL_FINGERDOWN, x,y);
+        touch(SDL_FINGERUP, x,y);
+    }
+
     void resize(int width, int height) {
         SDL_SetWindowSize(window, width, height);
         SDL_Event event{};
@@ -234,7 +259,7 @@ void voyage(SDL_Window* window) {
     CHECK(state.replay && state.gps && state.position() && state.speed() == 6.4);
     f.click(470,360);
     CHECK(state.panel == Panel::settings);
-    f.click(400,200);
+    f.tap("Voyage replay");
     CHECK(state.panel == Panel::playback);
     f.click(300,250);
     f.click(500,250);
@@ -750,9 +775,27 @@ void connectionSettings(SDL_Window* window) {
                 CHECK(SDL_SaveBMP(SDL_GetWindowSurface(window), name.c_str())==0);
             }
         };
-        press(195,316); // add
-        press(550,268); // enable
         capture("wide");
+        CHECK(f.find("Speed over ground"));
+        f.touch(SDL_FINGERDOWN, .5f,.65f);
+        f.touch(SDL_FINGERMOTION,.5f,.25f);
+        f.touch(SDL_FINGERUP,.5f,.25f);
+        CHECK(f.find("Devices"));
+        f.resize(360,640);
+        capture("portrait");
+        f.tap("Devices");
+        f.tap("GPS service");
+        CHECK(f.find("View details"));
+        f.tap("View details");
+        f.key(SDLK_ESCAPE);
+        f.tap("Back");
+        CHECK(f.app.controls().focused());
+        f.key(SDLK_ESCAPE);
+        CHECK(f.find("Devices"));
+        CHECK(!std::filesystem::exists(path));
+        f.resize(800,480);
+        f.tap("+ Add device");
+        press(550,268); // enable
         press(550,76); // sources
         press(600,172); // increase priority
         press(400,268); // recovery delay
@@ -763,17 +806,17 @@ void connectionSettings(SDL_Window* window) {
         CHECK(p && p->inputs.size()==1 && p->inputs[0].enabled);
         CHECK(p->inputs[0].input.priority==10 && p->recoveryMs==500);
         f.click(400,202);
-        press(600,124);
-        press(600,124);
+        f.tap("Devices");
+        f.tap("UBX · TCP · 127.0.0.1:10110");
+        f.tap("Edit");
         press(550,268); // disable
-        f.resize(360,640);
-        capture("portrait");
-        f.resize(800,480);
+
         press(600,412);
         CHECK(!vessel::Preferences::load(path)->inputs[0].enabled);
         f.click(400,202);
-        press(600,124);
-        press(600,124);
+        f.tap("Devices");
+        f.tap("UBX · TCP · 127.0.0.1:10110");
+        f.tap("Edit");
         press(600,316); // delete
         press(600,412);
         CHECK(vessel::Preferences::load(path)->inputs.empty());

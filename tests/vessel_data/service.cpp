@@ -132,6 +132,7 @@ int main(int argc, char** argv) try {
                 const auto& view = *update->snapshot;
                 if (!burstEnd && view.status == Status::disconnected) continue;
                 CHECK(view.status == expected);
+                CHECK(view.health(gpsSource) && view.health(gpsSource)->bytes > 0);
                 if (expected == Status::valid)
                     CHECK(view.endpoint == argv[1] && view.data[Q::Position].longitude_deg == -71);
                 else

@@ -68,6 +68,10 @@ int main(int argc, char** argv) try {
     auto target = traffic->traffic.changes.front().target;
     CHECK(target && target->position && !target->remote && target->mmsi > 0);
     CHECK(traffic->snapshot->data[Q::Position].source != 14);
+    const auto* ais = traffic->snapshot->health(14);
+    CHECK(ais && ais->bytes > 0 && ais->messages == 1 && ais->lastAcceptedUs);
+    CHECK(traffic->snapshot->health(12)->lastPeer == traffic->snapshot->data[Q::Position].peer);
+    CHECK(!traffic->snapshot->health(99));
     CHECK(service.test(options.inputs.front()));
     auto deadline = Clock::now() + 3s;
     while (service.probe().state == ProbeState::testing && Clock::now() < deadline)

@@ -131,22 +131,23 @@ parser fixes in Mini and re-run before enabling either path in the helm.
 
 ## Touch setup
 
-From Home choose **Settings → Connections and sources**. Previous and Next
-cycle through GPSD, remote settings and individual inputs. Tap a value to
-enter it with the touch keyboard. Use **Add** for another local receiver.
-New entries start disabled. Tap the protocol, transport and enable controls
-to change them. **Test** checks a draft transport in the live session for five seconds.
-It counts received bytes without sending them into navigation. A port
-already in use by a local serial or UDP receiver stays with that receiver.
-**Check** validates settings when in demo mode or on the remote page.
-**Save** commits the configuration and reconnects the live session. **Cancel**
-discards changes, including deletions. **Preview** shows selected readings
-from the running session, not unsaved edits. In demo mode Preview shows
-only simulated measurements and Save never opens hardware. The preview
-shows age in seconds, receiver ID, mean messages per second and error
-count. Choose **Events** for the four newest entries from the bounded
-256-event ring. Diagnostics contain typed status and numeric IDs only.
-No raw sentences, HTTP headers, tokens or URLs are shown.
+Open **Settings → Boat data**. The first rows show position, speed,
+course, depth and AIS. Scroll for installed instruments. Each live reading
+shows the selected receiver, peer when available and age. A missing value
+is different from zero. Tap a warning to check its receiver, or **Devices**
+to pick one directly. In portrait, Back returns to the list. Demo and
+voyage replay show isolated data. Replay controls remain in Settings.
+
+**View details** shows bytes, accepted messages, mean rate, errors and
+recent events for that input. The helm keeps at most 256 events. A silent
+AIS channel can be normal. Check power, the sender and its destination
+port. If bytes arrive without accepted messages, check format and baud.
+AIS target counts are fleet totals across the chart.
+
+Choose **Add device** for a new local receiver or **Edit** on a saved
+receiver. New entries start disabled. Test checks transport for five
+seconds without passing the bytes to navigation. Save applies settings
+and reconnects the live session. Cancel discards the draft.
 
 Use **Data sources** to set priority, recovery delay and independent motion.
 A larger priority wins. Set the transducer correction per receiver in
@@ -164,9 +165,9 @@ stored, but are excluded from the live profile pending Mini #91.
 
 Native SDL captures from the touch regression:
 
-![Connections at 800×480 in Day mode](connections/connections-wide-Day.png)
+![Boat data at 800×480 in Day mode](connections/boat-data.png)
 ![Source selection in Dusk mode](connections/connections-sources-Dusk.png)
-![Connections at 360×640 in Night mode](connections/connections-portrait-Night.png)
+![Boat data at 360×640 in Night mode](connections/boat-data-night.png)
 
 ## Measurement history
 

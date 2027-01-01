@@ -55,6 +55,7 @@ class Local {
         seatalk.reset_stream();
         nmea.disconnect(config.id, 0, micros(time));
         health.connected = false;
+        health.lastInputUs = health.lastAcceptedUs = 0;
         ++health.errors;
         retry = time.monotonic + delay;
         delay = std::min(30000ms, delay * 2);
@@ -154,7 +155,13 @@ class Local {
             if (!n) break;
             delay = 250ms;
             health.lastInputUs = micros(time);
+            health.bytes += n;
+            const auto before = health.messages;
             decode(data, n, health.lastInputUs);
+            if (health.messages > before) {
+                health.lastAcceptedUs = health.lastInputUs;
+                health.lastPeer = udp.valid() ? udp.sender() : 0;
+            }
         }
     }
 };
@@ -175,7 +182,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         std::chrono::duration_cast<std::chrono::microseconds>(options.recovery).count());
     Nmea0183Input<double> decoder(model.store);
     std::vector<std::unique_ptr<Local>> local;
-    model.connections.reserve(options.inputs.size() + 1);
+    model.connections.reserve(options.inputs.size() + 2);
     for (auto& item : options.inputs) {
         auto& h = model.connections.emplace_back(Health{item.id});
         h.startedUs = micros(options.clock());
@@ -199,6 +206,10 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
 #else
     if (!options.signalk.empty()) model.connections.push_back({200, false, 0, 1});
 #endif
+    if (options.endpoint != "off") {
+        auto& link = model.connections.emplace_back(Health{gpsSource});
+        link.startedUs = micros(options.clock());
+    }
     auto tick = [&] {
         probe.poll(options);
         auto time = options.clock();
@@ -207,7 +218,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
 #ifdef VESSEL_SIGNALK
         if (client) {
             client->poll();
-            auto& health = model.connections.back();
+            auto& health = model.connections[options.inputs.size()];
             health.connected = client->connected();
             health.errors = client->failures() + remote.rejected();
         }

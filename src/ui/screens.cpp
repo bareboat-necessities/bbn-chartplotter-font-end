@@ -250,7 +250,7 @@ void Helm::addHeader() {
           p.disc({b.x + 8 * s, y}, 4 * s, live ? t.green : t.amber);
           const auto status = vesselData.playback();
           p.text(model.replay ? (status.error ? "ERROR" : "REPLAY") :
-                 status.error ? "REC ERR" : status.recording ? "REC" : !model.gps ? "DEMO" : live ? "GPS" : "NO FIX",
+                 status.error ? "REC ERR" : status.recording ? "REC" : !model.gps ? "DEMO" : model.panel == Panel::connections ? "LIVE" : live ? "GPS" : "NO FIX",
                  {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
           if (!compact) {
               char clock[16] = "--:--";
@@ -291,7 +291,7 @@ void Helm::addHeader() {
           [this] { open(Panel::mob); })
         .set_bounds(area.mobButton);
 
-    if (model.page == Page::radar) return;
+    if (model.page == Page::radar || model.panel == Panel::connections) return;
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
           p.box(b, 0, t.background);
           const float cy = middle(b).y;
@@ -313,7 +313,6 @@ void Helm::addPanel() {
     auto& shade = ui.add<Illustration>(
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
-    if (panel == Panel::connections) return addConnections();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };
         const float s = area.scale;
@@ -444,8 +443,10 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Done  ·  Watch inactive", close);
     } else if (panel == Panel::settings) {
-        button({full.x, y - 69, full.width, 46}, model.replay ? "Voyage replay" : "Connections and sources",
+        button({full.x, y - 69, model.replay ? left.width : full.width, 48}, model.replay ? "Voyage replay" : "Boat data",
                [this] { open(model.replay ? Panel::playback : Panel::connections); });
+        if (model.replay)
+            button({right.x, y - 69, right.width, 48}, "Boat data", [this] { open(Panel::connections); });
         const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
         Rect toggleBox{full.x, y - 15, full.width, 50};
 #ifndef CHART_API_CHART_CAMERA_ONLY

@@ -96,6 +96,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     vesselData.start({.mode = vessel::Mode::demo, .record = launch.demo ? recording : std::filesystem::path{}},
                      wakeForData);
     const auto demo = vesselData.snapshot();
+    model.readings = demo;
     using vessel::Q;
     const auto& position = demo->data[Q::Position];
     model.boat = {{position.value, position.longitude_deg}, demo->value(Q::SpeedOverGroundKn).value(),
@@ -214,7 +215,9 @@ void Helm::zoom(double factor, Point anchor) {
 
 bool Helm::shortcut(SDL_Keycode key) {
     if (key == SDLK_ESCAPE || key == SDLK_AC_BACK || key == SDLK_BACKSPACE) {
-        if (model.panel == Panel::clearMob)
+        if (model.panel == Panel::connections)
+            connectionBack();
+        else if (model.panel == Panel::clearMob)
             open(Panel::mob);
         else if (model.panel != Panel::none)
             open(Panel::none);
@@ -336,8 +339,11 @@ bool Helm::render() {
             std::chrono::floor<std::chrono::minutes>(utc) + std::chrono::minutes(1) - utc);
         ui.invalidate();
     }
-    if (model.panel == Panel::connections && (editor.testing || editor.page == ConnectionEditor::Page::preview))
+    if (model.panel == Panel::connections && (liveSession || editor.testing) &&
+        vessel::Clock::now() - editor.now >= std::chrono::milliseconds(500)) {
+        editor.now = vessel::Clock::now();
         ui.invalidate();
+    }
     if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
         scope->tick(*engine, static_cast<int>(model.mode));
         if (scope->rebuild) rebuild();
@@ -390,8 +396,8 @@ int Helm::timeout() const {
             std::chrono::ceil<std::chrono::milliseconds>(when - radar::Clock::now()).count(), 0, 60000));
         if (wait < 0 || ms < wait) wait = ms;
     };
-    if (model.panel == Panel::connections && (editor.testing || editor.page == ConnectionEditor::Page::preview))
-        limit(radar::Clock::now() + std::chrono::milliseconds(500));
+    if (model.panel == Panel::connections && (liveSession || editor.testing))
+        limit(editor.now + std::chrono::milliseconds(500));
     if (model.page == Page::radar) limit(scope->nextTick);
     if (needsClock()) limit(clockRefresh);
     if (!model.replay && model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
@@ -434,6 +440,14 @@ void Helm::rebuild() {
     }
     if (scope) scope->visibility(*engine, radarPage && !hidden && model.panel != Panel::sleeping);
     ui.set_background_visible(!vulkan || model.page == Page::home || area.chart.empty());
+    editor.list = nullptr;
+    ui.set_insets({});
+    if (model.panel == Panel::connections) {
+        area.body.height = ui.bounds().height - area.body.y;
+        addConnections();
+        addHeader();
+        return;
+    }
     if (model.page == Page::home)
         addHome();
     else {
