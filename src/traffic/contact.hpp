@@ -64,7 +64,8 @@ class Contacts {
     std::map<Identity, Track> tracks;
     void receive(Observation);
     void remove(const Identity&);
-    void resetAis();
+    void resetAis(const vessel::TrafficUpdate& snapshot = {});
+    void resetReplay(alarms::Service&);
     void replaceRadar(const Reports& first, const Reports& second = {});
     void evaluate(alarms::Service&, const Motion& boat, uint64_t nowUs);
     std::vector<const Track*> list(Filter, Order) const;

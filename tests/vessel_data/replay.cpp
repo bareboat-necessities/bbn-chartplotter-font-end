@@ -84,11 +84,11 @@ int main() try {
     CHECK(service.playback().paused);
     service.seek(2s);
     auto end = wait(Status::disconnected);
-    CHECK(!end.snapshot->value(Q::Position) && end.traffic.reset && end.traffic.changes.empty());
+    CHECK(!end.snapshot->value(Q::Position) && end.discontinuity && end.traffic.reset && end.traffic.changes.empty());
     CHECK(!reader.sample(Q::Position, t.utc - 2s));
     service.seek(0ms);
     auto start = wait(Status::valid);
-    CHECK(start.traffic.reset && start.traffic.changes.size() == 1);
+    CHECK(start.discontinuity && start.traffic.reset && start.traffic.changes.size() == 1);
     CHECK(start.traffic.changes.front().target->details == details);
     CHECK(!service.speed(0) && !service.speed(128) && service.speed(16));
     service.pause(false);

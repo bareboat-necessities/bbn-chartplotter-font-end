@@ -80,6 +80,11 @@ int main() {
         CHECK(alarms.history().size() == 2 && tones == 1);
         elapsed.push_back(duration<double, std::milli>(steady_clock::now() - begin).count());
     }
+    // Force a stalled-reader snapshot without withdrawing either threat.
+    frame.reset = true;
+    layer.ingest(frame);
+    contacts.evaluate(alarms, {GeoPoint{11, 48}, 0}, start + 10000000);
+    CHECK(alarms.history().size() == 2 && contacts.selection());
     auto events = alarms.list();
     CHECK(events[0].event.key.source != events[1].event.key.source);
     contacts.replaceRadar({});
@@ -90,6 +95,11 @@ int main() {
         bool ais = entry.event.key.source == contacts.selected->source();
         CHECK(entry.event.status == (ais ? alarms::Status::active : alarms::Status::unavailable));
     }
+    alarms.report({{alarms::Condition::mob, "helm"}, alarms::Severity::emergency, "Man overboard"});
+    contacts.resetReplay(alarms);
+    contacts.evaluate(alarms, {}, start);
+    CHECK(contacts.tracks.empty() && !contacts.selected);
+    CHECK(alarms.size() == 1 && alarms.first()->event.key.condition == alarms::Condition::mob);
     std::sort(elapsed.begin(), elapsed.end());
     std::cout << "4096 AIS + radar, navigation, pan, alarm evaluation (no rendering), median "
               << elapsed[49] << " ms, p95 " << elapsed[94] << " ms";

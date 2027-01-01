@@ -122,11 +122,31 @@ void Contacts::remove(const Identity& id) {
     if (it->second.danger()) removed.push_back(id);
     tracks.erase(it);
 }
-void Contacts::resetAis() {
+void Contacts::resetAis(const vessel::TrafficUpdate& snapshot) {
+    // A reader can miss a full log of changes while a threat stays present.
+    // Preserve its hysteresis, acknowledgement and selection on resync.
+    std::set<int32_t> present;
+    for (const auto& change : snapshot.changes)
+        if (change.target) present.insert(change.mmsi);
     for (auto it = tracks.begin(); it != tracks.end();) {
         auto old = it++;
-        if (!old->first.radar()) remove(old->first);
+        if (!old->first.radar() && !present.contains(old->first.mmsi)) remove(old->first);
     }
+}
+
+void Contacts::resetReplay(alarms::Service& service) {
+    // A different interval of a recording has no continuity of threat.
+    // In particular a future beacon must not leak into an earlier interval.
+    using alarms::Condition;
+    for (const auto& entry : service.list()) {
+        const auto& key = entry.event.key;
+        if (key.condition == Condition::encounter || key.condition == Condition::proximity ||
+            key.condition == Condition::distress) service.resolve(key);
+    }
+    selected.reset();
+    tracks.clear();
+    removed.clear();
+    expiredWarnings.clear();
 }
 void Contacts::replaceRadar(const Reports& first, const Reports& second) {
     std::set<Identity> seen;

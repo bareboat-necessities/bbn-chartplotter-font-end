@@ -78,8 +78,9 @@ void Helm::connect(const vessel::Preferences& profile) {
 void Helm::refreshGps() {
     if (auto update = readings.take()) {
         receiverEvents.append(*update);
-        showTraffic(update->traffic);
-        if (model.replay && update->traffic.reset) {
+        if (model.replay && update->discontinuity) {
+            trafficLayer.contacts.resetReplay(alarmService);
+            overlap.clear();
             engine->navigation().clearFix().value();
             model.readings.reset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -90,6 +91,7 @@ void Helm::refreshGps() {
             }
 #endif
         }
+        showTraffic(update->traffic);
         auto previous = std::exchange(model.readings, update->snapshot);
         const auto& next = *model.readings;
         bool changed = !previous || previous->status != next.status || previous->endpoint != next.endpoint ||

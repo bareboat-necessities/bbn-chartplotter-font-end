@@ -24,7 +24,7 @@ std::optional<traffic::Identity> TrafficLayer::identity(Id id) const {
     return it->second;
 }
 void TrafficLayer::ingest(const vessel::TrafficUpdate& update) {
-    if (update.reset) contacts.resetAis();
+    if (update.reset) contacts.resetAis(update);
     for (const auto& change : update.changes) {
         if (change.target) contacts.receive(traffic::fromAis(change.target));
         else contacts.remove({change.mmsi});
