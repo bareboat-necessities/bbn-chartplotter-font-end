@@ -89,10 +89,10 @@ int main(int argc, char **argv) {
     CHECK(std::abs(*contact->speedKn - 3600. / 1852) < 1e-8);
     CHECK(contact->id.generation == 1 && contact->id.track == "7");
     scope.scope = {0, 0, 300, 300};
-    scope.orientation = Orientation::head;
+    scope.orientation = helm::radar::Orientation::head;
     const auto ahead = scope.point(*contact);
     CHECK(ahead && std::abs(ahead->x - 150) < .01 && ahead->y < 150); // east while heading east
-    scope.orientation = Orientation::north;
+    scope.orientation = helm::radar::Orientation::north;
     const auto east = scope.point(*contact);
     CHECK(east && east->x > 150 && std::abs(east->y - 150) < .01);
     // A late delta cannot replace newer provider data.
@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
     CHECK(!scope.north && !scope.origin && scope.relative && !scope.rows[1].spoke.bearing);
     CHECK(scope.tracks.size() == 1 && scope.tracks.front()->bearingDeg == 90);
     CHECK(!scope.point(*scope.tracks.front())); // no plot or pick while bow-relative
-    scope.orientation = Orientation::head;
+    scope.orientation = helm::radar::Orientation::head;
     CHECK(!scope.point(*scope.tracks.front()));
     present({spoke(3), spoke(4, true)}, now);
     CHECK(scope.north && scope.origin && scope.rows[3].spoke.derivedAntenna);
