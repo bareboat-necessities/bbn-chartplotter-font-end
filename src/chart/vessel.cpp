@@ -21,6 +21,7 @@ Report adapt(const vessel::Snapshot& view, Clock::time_point now) {
     auto& fix = report.fix;
     auto received = view.captured - microseconds(p.age_us(view.data.now_us));
     report.expires = received + lifetime;
+    if (view.mode == vessel::Mode::replay) now = view.captured;
     if (report.expire(now)) return report;
     fix.position = GeoPosition{p.value, p.longitude_deg};
     if (p.utc_us >= 0) fix.timestamp = Utc{microseconds(p.utc_us)};

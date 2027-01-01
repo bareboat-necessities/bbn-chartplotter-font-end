@@ -92,7 +92,9 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     if (vulkan) tools = std::make_unique<Tools>(*engine, profile);
     canSetup = tools && profile;
 #endif
-    vesselData.start({.mode = vessel::Mode::demo});
+    recording = launch.record;
+    vesselData.start({.mode = vessel::Mode::demo, .record = launch.demo ? recording : std::filesystem::path{}},
+                     wakeForData);
     const auto demo = vesselData.snapshot();
     using vessel::Q;
     const auto& position = demo->data[Q::Position];
@@ -104,6 +106,14 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     initial = view();
     initial.metersPerPixel = initialScale;
     reset();
+    if (!launch.replay.empty()) {
+        model.replay = true;
+        receive({});
+        awaitingFirstFix = true;
+        vesselData.start({.mode = vessel::Mode::replay, .replay = launch.replay}, wakeForData);
+        readings = vesselData.subscribe();
+        refreshGps();
+    }
     rebuild();
 }
 
@@ -247,6 +257,8 @@ bool Helm::shortcut(SDL_Keycode key) {
 
 bool Helm::handle(const SDL_Event& event) {
     if (event.type == SDL_QUIT) return false;
+    // A recording error or end of replay can arrive without a new reading.
+    if (event.type == SDL_USEREVENT && (model.replay || !recording.empty())) ui.invalidate();
     if (event.type == SDL_APP_WILLENTERBACKGROUND) gesture = {};
     bool resized = false;
     if (event.type == SDL_WINDOWEVENT) {
@@ -382,7 +394,7 @@ int Helm::timeout() const {
         limit(radar::Clock::now() + std::chrono::milliseconds(500));
     if (model.page == Page::radar) limit(scope->nextTick);
     if (needsClock()) limit(clockRefresh);
-    if (model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
+    if (!model.replay && model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
         if (auto delay = tools->wait()) limit(radar::Clock::now() + *delay);

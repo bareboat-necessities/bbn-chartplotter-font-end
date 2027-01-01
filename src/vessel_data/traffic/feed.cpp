@@ -53,19 +53,26 @@ void TrafficLog::flush(TrafficFeed& feed, const TrafficFeed::Table& table) {
                     next->trail.push_back(*next->position);
                 }
             }
-            live[id] = next;
-        } else if (!live.erase(id))
+        } else if (!live.contains(id))
             continue;
-        if (log.size() == AIS_TARGET_TABLE_CAPACITY) log.pop_front();
-        log.push_back({id, std::move(next)});
-        ++sequence;
+        apply({id, std::move(next)});
     }
     feed.dirty.clear();
 }
 
-TrafficUpdate TrafficLog::since(uint64_t& cursor) const {
+void TrafficLog::apply(const TargetChange& change) {
+    if (change.target)
+        live[change.mmsi] = change.target;
+    else
+        live.erase(change.mmsi);
+    if (log.size() == AIS_TARGET_TABLE_CAPACITY) log.pop_front();
+    log.push_back(change);
+    ++sequence;
+}
+
+TrafficUpdate TrafficLog::since(uint64_t& cursor, bool reset) const {
     TrafficUpdate result;
-    if (sequence - cursor > log.size()) {
+    if (reset || sequence - cursor > log.size()) {
         result.reset = true;
         for (auto& [id, target] : live)
             result.changes.push_back({id, target});

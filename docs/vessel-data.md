@@ -208,3 +208,86 @@ Clear the index first on `reset`, including after a reader falls behind
 the 4,096-change log. The table holds up to 4,096 vessels. Targets include
 separate static and dynamic receipt times in monotonic microseconds,
 remote position provenance and up to 64 trail positions.
+
+## Voyage recording and replay
+
+Start the helm with `--record voyage.jsonl` and a **new** path on local
+storage. The service opens it exclusively. REC indicates recording and
+REC ERR indicates that writing could not start or continue. A connection
+reload starts another file, appending .2, .3 and so on to the name.
+Locations and equipment names are sensitive. Keep recordings private.
+Recording is off by default.
+
+Use `--replay voyage.jsonl` to review a voyage with all vessel inputs,
+radar, autopilot and persistent emergency marks isolated. The REPLAY
+indicator stays visible. Settings → Voyage replay provides Pause / Resume,
+Speed (¼× through 16×) and 30-second skips. To go back after the end,
+skip backwards. Replaying a simulation recorded with `--demo --record`
+shows its single static frame. Replay cannot be combined with recording or
+demo mode. Exit and restart without the option for live navigation.
+
+![Native replay controls](connections/replay.png)
+
+Library callers set `Options::record` or use `Mode::replay` with
+`Options::replay`, then read the usual subscriptions. Use `pause(bool)`,
+`speed(double)`, `seek(microseconds)` from the start and `playback()`.
+The owner reads one frame ahead. Seek scans from the beginning and
+rebuilds traffic, discarding previous history and pending events. No
+data is sent to instruments. A malformed file yields an unavailable
+snapshot and the playback error flag.
+
+Version 1 uses UTF-8 JSON Lines, one selected snapshot per change, up to
+64 MiB per file and 2 MiB per complete line. A lower `limitBytes` is
+supported. Recording stops at the cap. The writer flushes each line
+on the service thread and never writes from the render loop. A write
+failure stops recording and attempts to truncate the file to the last
+flushed line. Replay ignores an unterminated final line after a crash.
+Complete malformed lines still cause a playback error. Use local
+storage because a slow filesystem can delay input polling. Raw transport
+bytes, credentials and connection profiles are excluded.
+
+* `v` is 1. `offset` is elapsed microseconds from the first frame,
+  `utc` is Unix microseconds and `tick` is the original monotonic clock
+  in microseconds. `status`, `endpoint` and `device` describe the fix.
+* `selected` tuples contain Mini quantity index, value, longitude, receipt
+  tick, measurement UTC (−1 if unknown), revision, source, independence
+  and peer. Missing quantities are invalid. Units and enum order follow
+  the pinned Mini navigation header.
+* `events` tuples contain sequence, tick, kind, source, quantity, MMSI
+  and peer. Replay re-numbers events within each seek interval.
+* `reset` clears traffic before applying `ais`. Each entry contains MMSI
+  only for a deletion, otherwise MMSI, name, remote and stale flags,
+  dynamic and static ticks, optional speed, course and heading, and
+  optionally a latitude, longitude and tick tuple.
+
+## Measuring the helm
+
+On Linux, configure a Release camera-only build and build the optional
+`vessel-bench` target. Run `python3 tests/vessel_data/bench.py build/vessel-bench`.
+It launches SDL with the dummy driver, 800×480 Chart + Data and an
+unavailable GPSD endpoint. For a baseline, build the same bench.cpp against
+the earlier helm without the MEASURE_SNAPSHOT definition. Pass both binary
+paths to the script. The driver polls 300 times at a 16 ms interval. The
+second scenario alternates pan gestures every sixth poll and sends 45
+bursts of 128 AIS reports across 4,096 MMSIs on loopback UDP.
+
+A single run on a shared Trixie amd64 host produced the following values.
+CPU is process time divided by wall time, relative to one core. Memory is
+peak RSS. Render times cover event handling through SDL presentation for
+frames actually drawn. The baseline lacks an AIS receiver, so it handles
+only the pan gestures and GPSD retry. These results describe the software
+test harness. They cannot predict Pi or Vulkan performance.
+
+| Scenario | CPU | Peak KiB | Frames | Median ms | P95 ms |
+|---|---:|---:|---:|---:|---:|
+| d51ff8a, idle | 3.7% | 15,568 | 2 | — | — |
+| Integrated, idle | 4.2% | 16,356 | 1 | — | — |
+| d51ff8a, pan and UDP sender | 38.8% | 15,692 | 51 | 27.6 | 145.7 |
+| Integrated, pan and AIS | 74.0% | 23,352 | 88 | 31.4 | 94.5 |
+
+For the 45 changed frames in the AIS run, median capture-to-presentation
+latency was 42.2 ms, P95 132.7 ms. The original helm had no corresponding
+snapshot API. The software renderer draws a synthetic chart. Managed
+overlays are exercised through the engine facade, with separate Vulkan
+checks in the release workflow. Compare repeated runs on target hardware
+before using these observations as a performance budget.

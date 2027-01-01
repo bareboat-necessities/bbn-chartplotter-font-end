@@ -23,7 +23,7 @@ namespace chart = chart_api::chart;
 
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, modes, pilot, anchor, settings, connections, traffic, power, sleeping, mob, clearMob };
+enum class Panel { none, modes, pilot, anchor, settings, connections, playback, traffic, power, sleeping, mob, clearMob };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -60,7 +60,7 @@ struct State {
     }
     std::optional<chart::GeoPosition> mark;
     int radius = 50, heading = boat.cog;
-    bool soundings = true, mobActive{};
+    bool soundings = true, mobActive{}, replay{};
 };
 
 struct Layout {
@@ -111,7 +111,8 @@ class Helm {
 
     vessel::Service vesselData;
     vessel::Preferences sensors;
-    std::filesystem::path sensorFile;
+    std::filesystem::path sensorFile, recording;
+    unsigned recordingPart{};
     std::string gpsEndpoint, gpsDevice;
     ConnectionEditor editor;
     bool configError{}, liveSession{};
@@ -124,6 +125,7 @@ class Helm {
     bool follow = true, awaitingFirstFix = false;
     gpsd::Clock::time_point clockRefresh{};
     bool needsClock() const;
+    static void wakeForData();
     void refreshGps();
     TrafficLayer traffic;
     int32_t selectedTarget{};

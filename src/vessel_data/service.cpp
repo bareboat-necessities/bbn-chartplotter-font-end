@@ -2,6 +2,7 @@
 #include "events/mailbox.hpp"
 #include "connections/registry.hpp"
 #include <latch>
+#include "replay/journal.hpp"
 
 namespace helm::vessel {
 Service::~Service() {
@@ -17,6 +18,9 @@ void Service::stop() {
 }
 
 void Service::start(Options options, std::function<void()> wake) {
+    if ((options.mode == Mode::replay) != !options.replay.empty() ||
+        (options.mode == Mode::replay && !options.record.empty()))
+        throw std::invalid_argument("Choose recording or replay");
     validate(options);
     stop();
     mailbox = std::make_shared<Mailbox>();
@@ -32,10 +36,33 @@ void Service::start(Options options, std::function<void()> wake) {
                 model.status = Status::disabled;
             box->publish(model, now);
             box->pending = false;
+            box->state.paused = options.paused;
             ready.count_down();
+            if (model.mode == Mode::replay) {
+                play(stop, *box, options, wake);
+                return;
+            }
+            std::optional<Recorder> journal;
+            auto record = [&](Time time) {
+                if (!journal) return false;
+                if (!journal->append(*box, time)) journal.reset();
+                std::lock_guard lock(box->mutex);
+                auto& status = box->state;
+                if (status.recording && journal) return false;
+                status.recording = journal.has_value();
+                status.error = !journal;
+                return true;
+            };
+            if (!options.record.empty()) {
+                journal.emplace(options.record, options.limitBytes);
+                if (record(now) && wake) wake();
+            }
             if (model.mode == Mode::live)
                 runConnections(stop, model, options, *box, [&](Time time) {
-                    if (box->publish(model, time) && wake) wake();
+                    auto generation = box->generation;
+                    bool signal = box->publish(model, time);
+                    if (generation != box->generation && record(time)) signal = true;
+                    if (signal && wake) wake();
                 });
         });
     ready.wait();

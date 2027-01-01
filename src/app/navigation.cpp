@@ -39,15 +39,20 @@ void Helm::startGps(std::string endpoint, std::string device) {
     connect(sensors);
 }
 
+void Helm::wakeForData() {
+    SDL_Event event{};
+    event.type = SDL_USEREVENT;
+    SDL_PushEvent(&event);
+}
+
 void Helm::connect(const vessel::Preferences& profile) {
     if (!liveSession) return;
     showTraffic({.reset = true});
     model.readings.reset();
-    vesselData.start(profile.options(gpsEndpoint, gpsDevice), [] {
-        SDL_Event event{};
-        event.type = SDL_USEREVENT;
-        SDL_PushEvent(&event);
-    });
+    auto options = profile.options(gpsEndpoint, gpsDevice);
+    options.record = recording;
+    if (!recording.empty() && ++recordingPart > 1) options.record += "." + std::to_string(recordingPart);
+    vesselData.start(std::move(options), wakeForData);
     readings = vesselData.subscribe();
     refreshGps();
 }
@@ -55,6 +60,17 @@ void Helm::connect(const vessel::Preferences& profile) {
 void Helm::refreshGps() {
     if (auto update = readings.take()) {
         showTraffic(update->traffic);
+        if (model.replay && update->traffic.reset) {
+            engine->navigation().clearFix().value();
+            model.readings.reset();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+            // A last-known fix for MOB is only meaningful within one replay interval.
+            if (tools) {
+                tools->vessel = {};
+                tools->mob.tick(tools->vessel, gpsd::Clock::now());
+            }
+#endif
+        }
         auto previous = std::exchange(model.readings, update->snapshot);
         const auto& next = *model.readings;
         bool changed = !previous || previous->status != next.status || previous->endpoint != next.endpoint;
@@ -63,7 +79,7 @@ void Helm::refreshGps() {
         if (changed) receive(gpsd::adapt(next, gpsd::Clock::now()));
         else if (model.panel == Panel::connections) ui.invalidate();
     }
-    if (model.gps && model.gps->expire(gpsd::Clock::now())) receive(*model.gps);
+    if (!model.replay && model.gps && model.gps->expire(gpsd::Clock::now())) receive(*model.gps);
 }
 
 void Helm::centerOnFix() {
@@ -75,14 +91,20 @@ void Helm::centerOnFix() {
 }
 
 void Helm::receive(gpsd::Report report) {
-    report.expire(gpsd::Clock::now());
+    if (!model.replay) report.expire(gpsd::Clock::now());
     if (!model.equipment.compass) {
         report.fix.headingTrue.reset();
         report.fix.headingMagnetic.reset();
     }
     auto &nav = engine->navigation();
-    if (!model.gps) nav.setFreshness(gpsd::lifetime).value();
-    if (report.status == gpsd::Status::valid && !nav.update(report.fix)) report = {gpsd::Status::noFix};
+    if (!model.gps) nav.setFreshness(model.replay ? std::chrono::hours(24) : gpsd::lifetime).value();
+    if (report.status == gpsd::Status::valid) {
+        auto fix = report.fix;
+        // The engine ages a UTC fix against the host clock. Preserve voyage
+        // UTC in the report and supply only playback age to this live feed.
+        if (model.replay) fix.timestamp = {};
+        if (!nav.update(fix)) report = {gpsd::Status::noFix};
+    }
     if (report.status == gpsd::Status::valid) {
         if (follow && model.page != Page::radar) centerOnFix();
     } else {

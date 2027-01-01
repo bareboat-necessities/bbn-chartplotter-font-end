@@ -59,7 +59,7 @@ int run(const helm::Launch& launch) {
         std::fputs("Closing chart engine\n", stderr);
         return 0;
     }
-    if ((flags & SDL_WINDOW_VULKAN) && !launch.demo) {
+    if ((flags & SDL_WINDOW_VULKAN) && !launch.demo && launch.replay.empty()) {
         const char* gps = std::getenv("BBN_GPSD");
         const char* device = std::getenv("BBN_GPSD_DEVICE");
         app.startGps(gps ? gps : "", device ? device : "");
@@ -101,7 +101,7 @@ int main(int argc, char** argv) try {
     request.configuration.storage = launch.storage;
     setup::Overrides flags{.directory = launch.packsOverride};
     const char* chartFile = std::getenv("BBN_CHART_FILE");
-    const bool skip = launch.skipSetup || launch.demo || (chartFile && *chartFile);
+    const bool skip = launch.skipSetup || launch.demo || !launch.replay.empty() || (chartFile && *chartFile);
     int step = setup::initialStep(profile, request, flags, launch.setup, skip);
     for (;;) {
         if (step >= 0 && !setup::boatWizard(profile, request, flags, step)) return 0;
