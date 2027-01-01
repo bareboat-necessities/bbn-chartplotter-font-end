@@ -55,6 +55,7 @@ void apply(TrafficLog& log, const TrafficUpdate& update) {
             auto copy = std::make_shared<Target>(*t);
             auto previous = log.live.find(t->mmsi);
             if (previous != log.live.end() && previous->second->remote == t->remote &&
+                previous->second->details.positionSource == t->details.positionSource &&
                 !previous->second->stale)
                 copy->trail = previous->second->trail;
             if (copy->trail.empty() || t->position->timeUs > copy->trail.back().timeUs) {

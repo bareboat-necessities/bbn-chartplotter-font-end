@@ -29,6 +29,8 @@ void remote() {
     CHECK(box->current->health(200)->lastAisUs == micros(clock));
     const auto target = box->traffic.live.at(234567890);
     CHECK(target->remote && target->position && target->position->longitude == -71);
+    CHECK(!target->details.highAccuracy && !target->details.raim && target->details.remoteMask);
+    CHECK(target->details.speedUs == micros(clock) && target->details.courseUs == micros(clock));
     CHECK(target->speedKn && std::abs(*target->speedKn - 10) < .001);
     CHECK(target->courseDeg && std::abs(*target->courseDeg - 90) < .001);
     CHECK(target->dynamicUs == micros(clock) && target->staticUs == micros(clock));
@@ -39,6 +41,15 @@ void remote() {
     box->publish(model, clock);
     const auto after = box->traffic.live.at(234567890);
     CHECK(after->staticUs == micros(clock) && after->dynamicUs == target->dynamicUs);
+    CHECK(after->details.speedUs == target->details.speedUs);
+    clock.monotonic += 181s;
+    box->publish(model, clock);
+    CHECK(box->traffic.live.at(234567890)->stale);
+    CHECK(input.delta(R"({"context":"vessels.urn:mrn:imo:mmsi:234567890","updates":[{
+        "$source":"ais","values":[{"path":"name","value":"New name"}]}]})",
+                      micros(clock), t + 182000000));
+    box->publish(model, clock);
+    CHECK(box->traffic.live.at(234567890)->stale);
 }
 
 int main() {
@@ -78,6 +89,10 @@ int main() {
     feed(base + 4096);
     box->publish(model, clock);
     CHECK(box->traffic.live.size() == 4096);
+    uint64_t stalled{};
+    auto full = box->traffic.since(stalled);
+    CHECK(full.reset && full.changes.size() == 4096);
+    for (const auto& change : full.changes) CHECK(change.target == box->traffic.live.at(change.mmsi));
     ais.own_vessel.mmsi.set(base, micros(clock));
     clock.monotonic += 2s;
     box->publish(model, clock);
