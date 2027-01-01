@@ -8,6 +8,7 @@
 #include "app/launch.hpp"
 #include "alarms/audio.hpp"
 #include "alarms/service.hpp"
+#include <map>
 #include <set>
 #include "radar/display.hpp"
 #include "chart/vessel.hpp"
@@ -209,7 +210,14 @@ class Helm {
     alarms::Service alarmService{std::ref(sound)};
     alarms::Depth depthAlarm;
     double shallowMetres{};
-    std::set<alarms::Key> reportedRadar;
+    struct Scanner {
+        std::unique_ptr<radar::AlarmStream> stream;
+        std::map<std::string, int64_t> stamps;
+        std::set<std::string> active;
+        bool overflow{};
+    };
+    std::map<std::string, Scanner> scanners;
+    void monitorScanners();
     size_t alarmIndex{};
     bool alarmHistory{};
     std::optional<alarms::Entry> alarmShown;

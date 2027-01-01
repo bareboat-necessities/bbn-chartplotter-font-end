@@ -489,8 +489,17 @@ sounder reading (transducer plus the configured signed offset). The threshold is
 by default. Recovery needs 0.3 m of clearance above the threshold. Missing depth
 is reported separately and does not clear a shallow condition. The monitor checks
 GNSS, depth, the active leg, MOB and mark storage between bounded input batches,
-including while hidden. GNSS loss is immediate and recovery needs two seconds of continuous fixes. Radar notifications come only from monitored channels.
-Leaving Radar or opening Source stops the stream and shows monitoring unavailable
-for a configured source. No autonomous radar monitoring or control is implied.
+including while hidden. GNSS loss is immediate and recovery needs two seconds of continuous fixes. In a live session, configured primary and overlay channels have separate read-only
+radar notification streams, including on Home, while choosing a source, asleep or
+hidden. These never open spokes or issue commands. Replay and simulation are excluded.
+A disconnect or deselection leaves scanner alarms open and marks monitoring
+unavailable. Reselect the original channel to receive its clears. Only a newer
+explicit normal or null notification (UTC within 30 seconds, at most 0.5 s ahead)
+clears an alarm. Active alarms with missing or excessively fast timestamps use
+the local receipt time. The helm retains up to 512 alarm names per channel,
+replacing old clears first. If more alarms are active, a monitoring warning
+stays on for the rest of the run. Check scanner clocks and verify conditions at the scanner if
+notifications are missing. A connected stream cannot prove the scanner is transmitting
+or detect all silent upstream failures.
 Alarms and acknowledgements are local to this run. A restored MOB alarms again.
 This experimental software is not a substitute for certified marine alarms.

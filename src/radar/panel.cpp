@@ -159,7 +159,7 @@ void Helm::addRadar() {
         d.sheet = Sheet::confirm;
     };
     if (d.sheet == Sheet::source) {
-        text("Radar server · monitoring paused", row(0));
+        text("Radar server · display paused", row(0));
         auto &inputField = ui.add<TextInput>(d.draft);
         inputField.set_bounds({x, y + 48, w - 90, 48});
         inputField.set_max_length(320);
