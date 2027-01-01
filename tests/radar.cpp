@@ -86,6 +86,12 @@ int main() {
         };
         replay.range = 2000;
         target("1970-01-01T00:01:40Z", {{"status", "tracking"}});
+        replay.targetTimes.at("7").observedUs = 1234;
+        target("1970-01-01T00:01:40Z", {{"status", "tracking"}});
+        CHECK(replay.targetTimes.at("7").observedUs == 1234);
+        target("1970-01-01T00:01:40Z", {{"status", "lost"}});
+        CHECK(replay.targets.at("7").at("status") == "lost");
+        CHECK(replay.targetTimes.at("7").observedUs == 1234);
         CHECK(!live.rewindReplay(100000, 40000));
         CHECK(!replay.rewindReplay(100000, 99900)); // reordered spoke
         CHECK(replay.range == 2000 && replay.targetTimes.at("7").utcMs == 100000);

@@ -247,8 +247,15 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
                     const auto stamp = v.contains("timestamp") ? timestamp(v.value("timestamp", "")) : time;
                     if (!state.source.replay && stamp > wall + clockTolerance.count()) continue;
                     auto old = state.targetTimes.find(key);
-                    if (stamp > 0 && old != state.targetTimes.end() && old->second.utcMs &&
-                        stamp <= *old->second.utcMs) continue;
+                    if (stamp > 0 && old != state.targetTimes.end() && old->second.utcMs) {
+                        if (stamp < *old->second.utcMs) continue;
+                        if (stamp == *old->second.utcMs) {
+                            // A provider can correct the status within one clock tick.
+                            // Neither a correction nor a duplicate makes the fix newer.
+                            if (state.targets.at(key) != v) put(state.targets, key, false);
+                            continue;
+                        }
+                    }
                     put(state.targets, key, false);
                     auto& seen = state.targetTimes[key];
                     const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
