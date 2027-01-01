@@ -148,7 +148,9 @@ bool Preferences::calibrate(signalk_mini::ReceiverId sensor, int cm, const Snaps
     for (auto& entry : inputs) {
         auto& c = entry.input;
         if (c.id != sensor.source || !entry.enabled) continue;
-        if (c.depthPeer && *c.depthPeer != sensor.peer && c.depthOffsetCm) return false;
+        // An explicit reset removes the saved calibration. Never transfer a
+        // nonzero correction to a replacement sender on the same listener.
+        if (cm && c.depthPeer && *c.depthPeer != sensor.peer && c.depthOffsetCm) return false;
         c.depthOffsetCm = cm;
         c.depthPeer = cm ? std::optional<uint64_t>{sensor.peer} : std::nullopt;
         return true;

@@ -66,6 +66,16 @@ int main() {
     CHECK(s.depth() == 4.2 && s.value(Q::DepthTransducerM) == 5);
     depth.peer = 43;
     CHECK(s.depth() == 5 && !calibrated.calibrate({11, 43}, 100, s));
+    auto reset = calibrated;
+    CHECK(!reset.calibrate({11, 42}, 0, s));
+    depth.valid = false;
+    CHECK(!reset.calibrate({11, 43}, 0, s));
+    depth.valid = true;
+    CHECK(reset.calibrate({11, 43}, 0, s));
+    CHECK(Preferences::load(file)->inputs[0].input.depthPeer == 42);
+    CHECK(reset.save(file));
+    auto cleared = Preferences::load(file)->inputs[0].input;
+    CHECK(!cleared.depthPeer && cleared.depthOffsetCm == 0);
     depth.peer = 42;
     CHECK(calibrated.calibrate({11, 42}, 100, s));
     s.connections[0].depthOffsetCm = calibrated.inputs[0].input.depthOffsetCm;

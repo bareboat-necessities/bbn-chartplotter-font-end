@@ -291,9 +291,14 @@ void Helm::addConnections() {
         note(form, name(e.removing ? sensors : e.pending, i), endpoint(e.removing ? sensors : e.pending, i));
         if (e.preferring)
             note(form, "Receiver-wide priority", "Speed, course and other readings may change.");
-        if (e.calibrating)
-            note(form, "Depth correction",
-                 number(e.pending.inputs[i - 2].input.depthOffsetCm / 100., "%.2f m"));
+        if (e.calibrating) {
+            const auto& before = sensors.inputs[i - 2].input;
+            const int cm = e.pending.inputs[i - 2].input.depthOffsetCm;
+            if (!cm && before.depthOffsetCm && before.depthPeer && *before.depthPeer != e.transducer.peer)
+                note(form, "Clear previous sender’s correction", "Use raw depth for this input");
+            else
+                note(form, "Depth correction", number(cm / 100., "%.2f m"));
+        }
         if (!e.removing && i >= 2 && i < sensors.inputs.size() + 2 && !e.calibrating &&
             sensors.inputs[i - 2].input.depthOffsetCm != e.pending.inputs[i - 2].input.depthOffsetCm)
             note(form, "Changing the input resets depth correction");

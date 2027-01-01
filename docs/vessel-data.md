@@ -190,7 +190,9 @@ A raw 5.0 m with the sensor 0.8 m above the keel gives 4.2 m. The helm
 uses the raw measurement once, even if a corrected value is also on the
 wire. The preview pauses on expiry or a different receiver. New offsets
 are saved in centimetres with the UDP sender identity when applicable.
-A different sender will need a separate input for its own correction.
+To replace a sender, choose **Transducer** and confirm clearing the old
+correction before calibrating the new sender. Use separate inputs to keep
+two different corrections.
 Older profiles retain their receiver-wide correction until edited.
 
 IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
