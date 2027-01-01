@@ -1,6 +1,6 @@
 # VesselDataService
 
-The helm embeds SignalK Mini 0.4.0 at `e718e8b19b2db56017fbd20d6dd9bd3f0aae39ec`
+The helm embeds SignalK Mini 0.4.0 at `319c5f52ac01ffc09ffe4ef6f827c6cac1f9bf7a`
 and ArduinoJson 7.4.3. CMake checks both archive hashes. Their MIT notices
 are installed with the helm. No Signal K server or publisher is started.
 Local instruments work offline. All additional receivers start disabled.
