@@ -87,11 +87,12 @@ std::string Preferences::receiverName(size_t index) const {
 
 bool Preferences::valid() const {
     if (!text(gpsName, 128) || !text(remoteName, 128) || !text(disabledEndpoint, 256)) return false;
+    if (gpsPriority < 0 || gpsPriority > 1000 || remotePriority < 0 || remotePriority > 1000) return false;
     if (inputs.size() > 16 || recoveryMs < 0 || recoveryMs > 60000 || !text(gpsd, 256) ||
         gpsd.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]") !=
             std::string::npos ||
         !text(device, 127) || device.find_first_of("\"\\") != std::string::npos || !text(remote, 512) ||
-        remote.find_first_of("@?#\\ ") != std::string::npos ||
+        (remoteEnabled && remote.empty()) || remote.find_first_of("@?#\\ ") != std::string::npos ||
         (!remote.empty() && !remote.starts_with("http://") && !remote.starts_with("https://")))
         return false;
     std::array<bool, 256> used{};
@@ -125,12 +126,14 @@ Options Preferences::options(std::string endpoint, std::string pin) const {
     Options result;
     result.endpoint = endpoint.empty() ? gpsd : std::move(endpoint);
     result.device = pin.empty() ? device : std::move(pin);
+    result.gpsPriority = gpsPriority;
+    result.remotePriority = remotePriority;
     result.recovery = std::chrono::milliseconds(recoveryMs);
     for (const auto& e : inputs) {
-        if (!e.enabled || e.input.protocol == Protocol::nmea0183) continue;
+        if (!e.enabled) continue;
         result.inputs.push_back(e.input);
     }
-    // Mini #91: keep NMEA and remote configuration inert until verified.
+    if (remoteEnabled) result.signalk = remote;
     return result;
 }
 
@@ -148,6 +151,9 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
     p.disabledEndpoint = j.value("disabledEndpoint", "");
     j.at("device").get_to(p.device);
     j.at("remote").get_to(p.remote);
+    p.remoteEnabled = j.value("remoteEnabled", false);
+    if (j.contains("gpsPriority")) p.gpsPriority = integer(j, "gpsPriority", 0, 1000);
+    if (j.contains("remotePriority")) p.remotePriority = integer(j, "remotePriority", 0, 1000);
     p.recoveryMs = integer(j, "recoveryMs", 0, 60000);
     for (const auto& v : j.at("inputs")) {
         Input c{static_cast<uint8_t>(integer(v, "id", 11, 199)),
@@ -188,6 +194,9 @@ bool Preferences::save(const fs::path& path) const try {
     j["gpsName"] = gpsName;
     j["remoteName"] = remoteName;
     j["disabledEndpoint"] = disabledEndpoint;
+    j["remoteEnabled"] = remoteEnabled;
+    j["gpsPriority"] = gpsPriority;
+    j["remotePriority"] = remotePriority;
     auto tmp = path;
     tmp += ".tmp";
     std::ofstream out(tmp);

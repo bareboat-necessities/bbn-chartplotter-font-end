@@ -58,11 +58,19 @@ int main(int argc, char** argv) try {
                !s.value(Q::SpeedOverGroundKn) && !s.value(Q::CourseTrueDeg);
     });
     wait([](const Snapshot& s) { return !s.value(Q::ApparentWindKn) && !s.value(Q::ApparentWindDeg); });
-    if (*argv[3])
+    if (*argv[3]) {
         wait([](const Snapshot& s) {
             return s.value(Q::HeadingMagneticDeg) == 91.5 && s.value(Q::MagneticVariationDeg) == -3 &&
                    s.data[Q::HeadingMagneticDeg].source == 13;
         });
+        wait([](const Snapshot& s) {
+            for (const auto& link : s.connections)
+                if (link.id == 13)
+                    return !link.connected && link.errors && !s.value(Q::HeadingMagneticDeg) &&
+                           s.value(Q::Position) == 49;
+            return false;
+        });
+    }
     auto traffic = service.subscribe().take();
     CHECK(traffic && traffic->traffic.changes.size() == 1);
     auto target = traffic->traffic.changes.front().target;

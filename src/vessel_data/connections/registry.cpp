@@ -15,6 +15,14 @@ namespace helm::vessel {
 using namespace std::chrono_literals;
 using namespace signalk_mini;
 
+bool Service::signalKSupported() {
+#ifdef VESSEL_SIGNALK
+    return true;
+#else
+    return false;
+#endif
+}
+
 void validate(const Options& options) {
     std::array<bool, 256> used{};
     if (options.inputs.size() > 16 || options.recovery < 0ms || options.recovery > 1min)
@@ -55,7 +63,7 @@ class Local {
         seatalk.reset_stream();
         nmea.disconnect(config.id, 0, micros(time));
         health.connected = false;
-        health.lastInputUs = health.lastAcceptedUs = 0;
+        health.lastInputUs = health.lastAcceptedUs = health.lastAisUs = 0;
         ++health.errors;
         retry = time.monotonic + delay;
         delay = std::min(30000ms, delay * 2);
@@ -113,9 +121,13 @@ class Local {
                          partial.starts_with("!AIVDO,"))) {
                         auto source = serial.valid() ? ship_data_model::SensorSource::serial
                                                      : ship_data_model::SensorSource::tcp;
-                        if (nmea.feed_line(partial.c_str(), config.id, now, true, source, peer))
+                        if (nmea.feed_line(partial.c_str(), config.id, now, true, source, peer)) {
                             ++health.messages;
-                        else
+                            if (partial.starts_with("!AIVDM,") || partial.starts_with("!AIVDO,")) {
+                                health.lastAisUs=now;
+                                health.aisPeer=peer;
+                            }
+                        } else
                             ++health.errors;
                     }
                     partial.clear();
@@ -183,6 +195,10 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
     Nmea0183Input<double> decoder(model.store);
     std::vector<std::unique_ptr<Local>> local;
     model.connections.reserve(options.inputs.size() + 2);
+    if (options.endpoint != "off") {
+        model.selection.set_priority(gpsSource, options.gpsPriority);
+        model.connections.push_back({.id = gpsSource, .startedUs = micros(options.clock())});
+    }
     for (auto& item : options.inputs) {
         auto& h = model.connections.emplace_back(Health{item.id});
         h.startedUs = micros(options.clock());
@@ -191,6 +207,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
     }
 #ifdef VESSEL_SIGNALK
     SignalKInput<double> remote(model.store, 200, 12);
+    SourceId nextRemote = 200;
     remote.max_age_us = 5000000;
     remote.future_slack_us = 1000000;
     std::unique_ptr<SignalKClient<double>> client;
@@ -206,10 +223,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
 #else
     if (!options.signalk.empty()) model.connections.push_back({200, false, 0, 1});
 #endif
-    if (options.endpoint != "off") {
-        auto& link = model.connections.emplace_back(Health{gpsSource});
-        link.startedUs = micros(options.clock());
-    }
+
     auto tick = [&] {
         probe.poll(options);
         auto time = options.clock();
@@ -218,7 +232,11 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
 #ifdef VESSEL_SIGNALK
         if (client) {
             client->poll();
-            auto& health = model.connections[options.inputs.size()];
+            while (nextRemote < 212 && !remote.label(nextRemote).empty()) {
+                model.selection.set_priority(nextRemote, options.remotePriority);
+                ++nextRemote;
+            }
+            auto& health = model.connections.back();
             health.connected = client->connected();
             health.errors = client->failures() + remote.rejected();
         }

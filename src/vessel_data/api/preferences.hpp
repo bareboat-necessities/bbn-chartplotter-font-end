@@ -11,6 +11,8 @@ struct Entry {
 struct Preferences {
     std::string gpsd, device, remote;
     int recoveryMs{};
+    bool remoteEnabled{};
+    int gpsPriority{}, remotePriority{};
     std::vector<Entry> inputs;
     std::string gpsName, remoteName, disabledEndpoint;
     std::string receiverName(size_t index) const;

@@ -49,7 +49,7 @@ struct Health {
     uint64_t messages{}, errors{}, lastInputUs{};
     uint64_t startedUs{};
     int depthOffsetCm{};
-    uint64_t bytes{}, lastAcceptedUs{}, lastPeer{};
+    uint64_t bytes{}, lastAcceptedUs{}, lastPeer{}, lastAisUs{}, aisPeer{};
     bool operator==(const Health&) const = default;
 };
 struct Options {
@@ -58,6 +58,7 @@ struct Options {
     std::vector<Input> inputs;
     std::string signalk; // optional discovery URL
     std::chrono::milliseconds recovery{};
+    int gpsPriority{}, remotePriority{};
     std::function<Time()> clock = Time::now;
     std::filesystem::path record, replay;
     uint64_t limitBytes = 64ull << 20;
@@ -134,6 +135,7 @@ class Service {
 
   public:
     ~Service();
+    static bool signalKSupported();
     // Serialize lifecycle calls on the application thread. Wake only signals pending data.
     void start(Options, std::function<void()> wake = {});
     void cancel();

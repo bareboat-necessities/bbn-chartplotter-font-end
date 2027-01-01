@@ -59,6 +59,7 @@ bool urlValid(std::string_view url) {
            url.find_first_of("@?#\\ ") == std::string_view::npos;
 }
 void enable(Preferences& p, size_t index, bool on) {
+    if (index == 1) p.remoteEnabled = on;
     if (index >= 2) p.inputs[index - 2].enabled = on;
     if (index == 0) {
         if (!on && p.gpsd != "off") {
@@ -107,9 +108,11 @@ void Helm::reviewConnections() {
     }
     auto before = sensors.options(gpsEndpoint, gpsDevice);
     auto after = e.pending.options(gpsEndpoint, gpsDevice);
-    e.reconnect = liveSession && (before.inputs != after.inputs || before.endpoint != after.endpoint ||
-                                  before.device != after.device || before.signalk != after.signalk ||
-                                  before.recovery != after.recovery);
+    e.reconnect =
+        liveSession && (before.inputs != after.inputs || before.endpoint != after.endpoint ||
+                        before.device != after.device || before.signalk != after.signalk ||
+                        before.recovery != after.recovery || before.gpsPriority != after.gpsPriority ||
+                        before.remotePriority != after.remotePriority);
     if (e.testing) vesselData.cancelTest();
     e.testing = false;
     e.visit(Tab::confirm);
@@ -147,7 +150,7 @@ void Helm::addConnections() {
     std::string title;
     auto& form = ui.add<Form>();
     e.list = &form;
-    form.set_gap(5);
+    form.set_gap(4);
     form.set_padding(2);
     auto button = [&](std::string text, auto fn, Style style = Style::plain) -> Button& {
         return action(form, text, fn, style);
@@ -210,7 +213,7 @@ void Helm::addConnections() {
         } else {
             title = "Data format";
             for (int k : {3, 2, 1, 0})
-                button(std::string(protocols[k]) + (k ? "" : " · Setup only"), [&c, &e, k] {
+                button(protocols[k], [&c, &e, k] {
                     c.protocol = Protocol(k);
                     if (c.transport == Transport::serial)
                         e.port = k == 3 ? "38400" : k == 2 ? "9600" : "4800";
@@ -220,8 +223,10 @@ void Helm::addConnections() {
     } else if (e.page == Tab::menu) {
         title = "Device menu";
         note(form, name(sensors, i), endpoint(sensors, i));
-        bool enabled = !i ? sensors.gpsd != "off" : i > 1 && sensors.inputs[i - 2].enabled;
-        if (i != 1 && (enabled || !i || sensors.inputs[i - 2].input.protocol != Protocol::nmea0183))
+        bool enabled = !i       ? sensors.gpsd != "off"
+                       : i == 1 ? sensors.remoteEnabled
+                                : sensors.inputs[i - 2].enabled;
+        if (i != 1 || enabled || Service::signalKSupported())
             button(enabled ? "Disable" : "Enable", [this, &e, i, enabled] {
                 e.pending = sensors;
                 e.removing = false;
@@ -241,6 +246,7 @@ void Helm::addConnections() {
                 if (i >= 2)
                     e.pending.inputs.erase(e.pending.inputs.begin() + i - 2);
                 else if (i) {
+                    e.pending.remoteEnabled = false;
                     e.pending.remote.clear();
                     e.pending.remoteName.clear();
                 } else {
@@ -277,7 +283,7 @@ void Helm::addConnections() {
                                               {Q::ApparentWindKn, "Wind"},
                                               {Q::HeadingMagneticDeg, "Compass"}}) {
                         const auto& m = model.readings->data[key];
-                        if (m.valid && m.source == source)
+                        if (m.valid && matches(source, m.source))
                             affected += (affected.empty() ? "" : " · ") + std::string(label);
                     }
                 }
@@ -292,11 +298,12 @@ void Helm::addConnections() {
             [this] { saveConnections(); }, e.removing ? Style::danger : Style::primary);
     } else if (e.page == Tab::advanced) {
         title = "Advanced";
+        auto& rank = i >= 2 ? d.inputs[i - 2].input.priority : i == 1 ? d.remotePriority : d.gpsPriority;
+        auto& priority = form.add_field<NumberInput>(
+            "Priority", NumberInput::Options{.value = double(rank), .high = 1000, .step = 10});
+        priority.on_change = [&rank](double v) { rank = int(v); };
         if (i >= 2) {
             auto& c = d.inputs[i - 2].input;
-            auto& priority = form.add_field<NumberInput>(
-                "Priority", NumberInput::Options{.value = double(c.priority), .high = 1000, .step = 10});
-            priority.on_change = [&c](double v) { c.priority = int(v); };
             auto& motion =
                 form.add_field<Switch>("Motion", "Independent speed and course", c.independentMotion);
             motion.on_change = [&c](bool on) { c.independentMotion = on; };
@@ -344,7 +351,7 @@ void Helm::addConnections() {
         };
         auto* entry = i >= 2 ? &d.inputs[i - 2] : nullptr;
         auto* c = entry ? &entry->input : nullptr;
-        const bool gated = i == 1 || (c && c->protocol == Protocol::nmea0183);
+        const bool gated = i == 1 && !Service::signalKSupported();
         if (!i) {
             if (!gpsEndpoint.empty() || !gpsDevice.empty())
                 note(form, "Environment override",
@@ -415,7 +422,7 @@ void Helm::addConnections() {
         };
         const bool testable = liveSession && i != 1 && (i || (!e.automatic && gpsEndpoint.empty()));
         auto& test = form.add<Row>();
-        form.set_size(test,48);
+        form.set_size(test, 48);
         test.set_padding(0);
         auto& check = action(test, testable ? "Test input" : "Validate", [this, &e, prepare, testable, c] {
             if (!prepare()) return;

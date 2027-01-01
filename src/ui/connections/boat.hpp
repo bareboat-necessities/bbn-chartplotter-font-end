@@ -14,6 +14,9 @@ constexpr const char* transports[]{"Serial", "TCP", "UDP"};
 inline unsigned id(const Preferences& p, size_t i) {
     return i < 2 ? (i == 0 ? gpsSource : 200) : p.inputs[i - 2].input.id;
 }
+inline bool matches(unsigned configured, unsigned source) {
+    return configured == source || (configured == 200 && source >= 200 && source < 212);
+}
 inline std::string endpoint(const Preferences& p, size_t i) {
     if (!i) return p.gpsd.empty() ? "Automatic discovery" : p.gpsd;
     if (i == 1) return "Signal K";
@@ -32,8 +35,9 @@ inline std::string sourceName(const Preferences& p, const Snapshot& s, unsigned 
     if (s.mode == vessel::Mode::demo) return "Demo";
     if (s.mode == vessel::Mode::replay) return "Recorded input " + std::to_string(source) + peerName(peer);
     for (size_t i = 0; i < p.inputs.size() + 2; ++i)
-        if (id(p, i) == source)
-            return name(p, i) + (!i && !s.device.empty() ? " · " + s.device : peerName(peer));
+        if (matches(id(p, i), source))
+            return name(p, i) + (i == 1 ? " · feed " + std::to_string(source - 199) : "") +
+                   (!i && !s.device.empty() ? " · " + s.device : peerName(peer));
     return "Unknown receiver";
 }
 inline void line(Painter& p, Rect b, const Theme& t, std::string_view title, std::string_view note,
