@@ -12,6 +12,7 @@ using ship_data_model::AisEvent;
     } while (false)
 void remote() {
     Model model;
+    model.connections.push_back({200, true});
     signalk_mini::SignalKInput<double> input(model.store);
     Time clock{Clock::time_point{500s}, Utc::time_point{1798675200s}};
     const int64_t t = ship_data_model::midnight_us(2026, 12, 31);
@@ -25,6 +26,7 @@ void remote() {
     auto box = std::make_unique<Mailbox>();
     box->publish(model, clock);
     CHECK(box->traffic.live.size() == 1);
+    CHECK(box->current->health(200)->lastAisUs == micros(clock));
     const auto target = box->traffic.live.at(234567890);
     CHECK(target->remote && target->position && target->position->longitude == -71);
     CHECK(target->speedKn && std::abs(*target->speedKn - 10) < .001);

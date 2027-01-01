@@ -873,6 +873,12 @@ void gps(Fixture& f) {
     CHECK(state.mark == first);
 }
 void connectionSettings(SDL_Window* window) {
+    ConnectionEditor navigation;
+    navigation.page = ConnectionEditor::Page::check;
+    navigation.index = 2;
+    navigation.visit(ConnectionEditor::Page::form);
+    navigation.index = 3;
+    CHECK(navigation.back() && navigation.index == 2);
     constexpr auto path = "test-mode.connections.json";
     std::filesystem::remove(path);
     for (auto mode : modeNames) {

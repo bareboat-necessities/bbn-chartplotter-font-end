@@ -144,7 +144,8 @@ to pick one directly. In portrait, Back returns to the list. Demo and
 voyage replay show isolated data. Replay controls remain in Settings.
 
 **View details** shows bytes, accepted messages, mean rate, errors and
-recent events for that input. The helm keeps at most 256 events. A silent
+recent events for that input where available. Signal K exposes errors
+but no byte or message totals. The helm keeps at most 256 events. A silent
 AIS channel can be normal. Check power, the sender and its destination
 port. If bytes arrive without accepted messages, check format and baud.
 AIS target counts are fleet totals across the chart.
@@ -225,7 +226,7 @@ display as unavailable.
 
 ## AIS traffic
 
-In Settings → Boat data add a receiver, select **AIS only**, choose
+In **Settings → Boat data → Add device**, select **AIS only**, choose
 Serial (typically 38400 baud), TCP client or UDP, set the endpoint,
 enable and save. This input passes only !AIVDM and !AIVDO to Mini.
 It cannot select a GPS or supply depth on a multiplexed stream. No sentences are sent.
