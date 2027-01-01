@@ -5,6 +5,8 @@
 #include <chart_api/chart/coordinates.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <numbers>
 #include <format>
 
 namespace helm {
@@ -31,7 +33,7 @@ void TrafficLayer::ingest(const vessel::TrafficUpdate& update) {
     }
 }
 
-bool TrafficLayer::sync(Graphics& graphics) {
+bool TrafficLayer::sync(Graphics& graphics, double metresPerPixel) {
     for (auto it = symbols.begin(); it != symbols.end();) {
         auto old = it++;
         auto track = contacts.tracks.find(old->first);
@@ -42,6 +44,19 @@ bool TrafficLayer::sync(Graphics& graphics) {
         if (!graphics.remove(symbol.id)) return false;
         identities.erase(symbol.id);
         symbols.erase(old);
+    }
+    // Count neighbours in roughly 64-pixel cells anchored to the earth so
+    // pan alone cannot resize targets. This is only a layout approximation.
+    const double span = std::clamp(metresPerPixel * 64 / 111120, 1e-6, 180.);
+    auto cell = [span](const traffic::GeoPoint& point) {
+        const auto row = std::floor(point.latitude / span);
+        const auto mid = std::clamp((row + .5) * span, -90., 90.);
+        return std::pair{row, std::floor(point.longitude * std::cos(mid * std::numbers::pi / 180) / span)};
+    };
+    std::map<std::pair<double, double>, unsigned> density;
+    if (metresPerPixel > 0 && contacts.tracks.size() > 32) {
+        for (const auto& [key, t] : contacts.tracks)
+            if (t.report->position && t.state != traffic::State::expired) ++density[cell(*t.report->position)];
     }
     chart::MovingTargets movement;
     unsigned annotations = 0;
@@ -60,9 +75,13 @@ bool TrafficLayer::sync(Graphics& graphics) {
         auto bearing = key.radar() ? std::optional<double>{} : r.headingDeg ? r.headingDeg : r.courseDeg;
         auto glyph = lost ? chart::OverlayGlyph::cross :
                      bearing ? chart::OverlayGlyph::arrow : chart::OverlayGlyph::diamond;
+        const bool dot = !lost && !bearing && !key.radar();
+        const bool compact = !selected && !dangerous && !lost && !density.empty() &&
+                             density.at(cell(*r.position)) > 32;
         const bool vector = t.vectorAvailable;
         const int style = int(glyph) + (int(t.state) << 2) + (t.danger() << 5) +
-                          256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain;
+                          256 * selected + 512 * annotate + 1024 * vector + 2048 * t.risk.uncertain +
+                          4096 * compact + 8192 * dot;
         auto found = symbols.find(key);
         const auto& p = *r.position;
         if (found != symbols.end() && found->second.style == style) {
@@ -76,9 +95,11 @@ bool TrafficLayer::sync(Graphics& graphics) {
         const auto ink = dangerous ? 0xff393ce3u : lost ? 0xff888888u :
                          selected ? 0xff31b6ffu : key.radar() ? 0xffd4b418u : 0xff39c658u;
         chart::DynamicOverlay item;
-        item.geometry = chart::OverlaySymbol{p, bearing.value_or(0), glyph};
+        if (dot) item.geometry = chart::OverlayPoint{p};
+        else item.geometry = chart::OverlaySymbol{p, bearing.value_or(0), glyph};
         item.style.stroke = ink;
-        item.style.sizePixels = selected ? 24 : dangerous ? 20 : 14;
+        item.style.sizePixels = selected ? 24 : dangerous ? 20 : compact ? (dot ? 2.5 : 4) : dot ? 10 : 14;
+        item.style.opacity = compact ? .7 : 1.;
         item.style.lineWidthPixels = (selected || dangerous) ? 3 : 2;
         item.policy.safetyCritical = dangerous || selected;
         item.policy.zOrder = selected ? 32 : dangerous ? 30 : 10;
@@ -171,7 +192,7 @@ void Helm::monitorTraffic() {
     // Never use the demo vessel as the reference for live radar returns.
     if (!model.replay && !model.gps) boat = {};
     contacts.evaluate(alarmService, boat, tick);
-    if (!trafficLayer.sync(engine->overlays()))
+    if (!trafficLayer.sync(engine->overlays(), engine->rendering().metersPerPixel()))
         std::fputs("Traffic overlay update rejected\n", stderr);
     if (model.panel == Panel::traffic || !contacts.tracks.empty()) ui.invalidate();
 }

@@ -27,7 +27,7 @@ public:
     std::optional<int32_t> mmsi(Id id) const;
     std::optional<traffic::Identity> identity(Id) const;
     void ingest(const vessel::TrafficUpdate&);
-    bool sync(Graphics&);
+    bool sync(Graphics&, double metresPerPixel = 0);
     bool apply(Graphics& g, const vessel::TrafficUpdate& u) { ingest(u); return sync(g); }
 };
 }

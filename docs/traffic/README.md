@@ -13,7 +13,10 @@ details. **Locate** centres the chart on a known position and stops following ow
 The selected contact keeps its identity across updates. On the chart, a selection has a
 larger symbol, a label and a trail of up to 64 reported points. Fresh motion gives a
 six-minute ground vector. AIS arrows use true heading when available and otherwise
-course. Radar tracks use diamonds. A cross means a lost report. Dangerous contacts get
+course. A dot means AIS with no usable bearing. Radar tracks use diamonds.
+Where more than 32 reports share roughly 64 × 64 pixels, ordinary symbols
+shrink. Zooming in restores detail. Each symbol keeps its own picking ID.
+Selected, dangerous and lost symbols remain full size. A cross means a lost report. Dangerous contacts get
 priority above ordinary contacts. Labels and vectors are limited to 32 dangerous contacts
 plus the selection. The list retains every contact.
 

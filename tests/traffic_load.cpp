@@ -73,7 +73,16 @@ int main() {
         engine->processEvents();
         contacts.evaluate(alarms, {GeoPoint{lon, 48}, 0}, now);
         alarms.tick();
-        CHECK(layer.sync(engine->overlays()));
+        CHECK(layer.sync(engine->overlays(), 25));
+        if (!step) {
+            auto read = [&](int i) { return engine->overlays().snapshot(layer.symbol(first + i).value()).value(); };
+            CHECK(read(0).policy.safetyCritical && read(0).style.sizePixels >= 20);
+            auto ordinary = read(1500);
+            CHECK(std::holds_alternative<chart_api::chart::OverlayPoint>(ordinary.geometry));
+            CHECK(ordinary.style.sizePixels < 5);
+            CHECK(layer.sync(engine->overlays(), 1));
+            CHECK(read(1500).style.sizePixels >= 10);
+        }
         CHECK(layer.symbol(first) == selected && contacts.selection());
         CHECK(contacts.selection()->report->observedUs == now);
         CHECK(contacts.tracks.size() == 4097 && alarms.size() == 2);
