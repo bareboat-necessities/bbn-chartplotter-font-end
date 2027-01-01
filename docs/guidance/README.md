@@ -71,3 +71,15 @@ recovery, stale fixes, arrival and confirmation. The chart console test
 starts guidance through the editor and checks external pause, fix loss
 and stop at both display sizes. No hardware or network is required beyond
 a working graphics driver, which may be software Vulkan.
+
+## Full-chart captures
+
+These screenshots use Xvfb, Mesa software Vulkan and the offline test
+harbor. The positions and arrival estimates are simulated. Select any
+capture to inspect the original size.
+
+| Mode | 800 × 480 | 360 × 640 |
+| --- | --- | --- |
+| Day | ![Day, landscape](guidance-day-800x480.png) | ![Day, portrait](guidance-day-360x640.png) |
+| Dusk | ![Dusk, landscape](guidance-dusk-800x480.png) | ![Dusk, portrait](guidance-dusk-360x640.png) |
+| Night | ![Night, landscape](guidance-night-800x480.png) | ![Night, portrait](guidance-night-360x640.png) |
