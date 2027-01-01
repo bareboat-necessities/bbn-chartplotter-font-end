@@ -1,5 +1,6 @@
 #pragma once
-#include <signalk_mini/navigation.hpp>
+#include "devices.hpp"
+#include "vessel_data/navigation/heading.hpp"
 #include "traffic.hpp"
 #include <chrono>
 #include <bitset>
@@ -15,7 +16,6 @@ namespace helm::vessel {
 using Clock = std::chrono::steady_clock;
 using Utc = std::chrono::system_clock;
 inline constexpr auto gpsSource = signalk_mini::FirstConnectorSourceId;
-using Q = signalk_mini::Quantity;
 using Event = signalk_mini::NavigationEvent;
 inline constexpr auto lifetime = std::chrono::seconds(5);
 enum class Status { searching, noFix, valid, stale, disconnected, ambiguous, disabled };
@@ -32,18 +32,19 @@ struct Input {
     Protocol protocol;
     Transport transport;
     std::string address;
-    int portOrBaud;
+    int portOrBaud; // Zero requests automatic baud detection on serial ports only.
     int priority{};
     bool independentMotion{};
     int depthOffsetCm{};
     std::optional<uint64_t> depthPeer;
     bool operator==(const Input&) const = default;
 };
-enum class ProbeState { idle, testing, received, silent, busy, failed };
+enum class ProbeState { idle, testing, received, silent, busy, failed, noBaud };
 struct ProbeResult {
     ProbeState state{};
     bool open{};
     uint64_t bytes{};
+    int baud{}; // Candidate during a scan, confirmed on success.
 };
 struct Health {
     signalk_mini::SourceId id{};
@@ -53,6 +54,8 @@ struct Health {
     int depthOffsetCm{};
     uint64_t bytes{}, lastAcceptedUs{}, lastPeer{}, lastAisUs{}, aisPeer{};
     std::optional<uint64_t> depthPeer;
+    int baud{};
+    bool scanning{};
     bool operator==(const Health&) const = default;
 };
 struct Options {
@@ -62,6 +65,7 @@ struct Options {
     std::string signalk; // optional discovery URL
     std::chrono::milliseconds recovery{};
     int gpsPriority{}, remotePriority{};
+    DeviceSources preferred;
     std::function<Time()> clock = Time::now;
     std::filesystem::path record, replay;
     uint64_t limitBytes = 64ull << 20;
@@ -87,6 +91,9 @@ struct Snapshot {
     std::vector<Health> connections;
     Status gpsStatus{Status::searching};
     std::vector<Candidate> candidates;
+    Utc::time_point utc{};
+    unsigned preferredHeading{};
+    Heading heading() const;
     bool eligible(unsigned id, Q q) const {
         for (const auto& candidate : candidates)
             if (candidate.id == id && q < Q::Count)

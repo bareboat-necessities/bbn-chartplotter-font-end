@@ -1,4 +1,4 @@
-#include "boat.hpp"
+#include "instruments.hpp"
 #include <uwd/controls/form.hpp>
 #include <uwd/controls/text_input.hpp>
 #include <uwd/controls/keyboard.hpp>
@@ -24,22 +24,6 @@ bool current(const Snapshot* s, signalk_mini::ReceiverId sensor) {
     auto& depth = s->data[depthKey];
     return depth.valid && depth.receiver() == sensor &&
            std::chrono::microseconds(depth.age_us(s->data.now_us)) + (Clock::now() - s->captured) <= lifetime;
-}
-std::string impact(const Snapshot* s, unsigned id) {
-    std::string text;
-    if (!s) return text;
-    for (auto [q, label] : {std::pair{Q::Position, "GPS"},
-                            {Q::SpeedOverGroundKn, "Speed"},
-                            {Q::CourseTrueDeg, "Course"},
-                            {depthKey, "Depth"},
-                            {Q::ApparentWindKn, "Wind"},
-                            {Q::HeadingTrueDeg, "Heading"},
-                            {Q::HeadingMagneticDeg, "Magnetic heading"},
-                            {Q::SpeedThroughWaterKn, "Water speed"},
-                            {Q::RollDeg, "Roll"},
-                            {Q::PitchDeg, "Pitch"}})
-        if (s->eligible(id, q)) text += (text.empty() ? "" : " · ") + std::string(label);
-    return text;
 }
 void diagram(Painter& p, Rect b, const Theme& t, int reference) {
     float left = b.x + 14, top = b.y + 14;
@@ -73,10 +57,12 @@ void Helm::addSources() {
     auto body = area.body;
     action(ui, "Cancel", [this] { connectionBack(); }).set_bounds({10, body.y + 5, 90, 48});
     ui.add<Illustration>([&e, depth](Painter& p, Rect b, const Theme& t) {
-          line(p, b, t, label(depth ? "Depth reference" : "Preferred source", p.language()),
-               e.message.empty() ? e.readingLabel : e.message, !e.message.empty());
+          line(p, b, t, label(depth ? "Depth reference" : instruments[size_t(e.device)].title, p.language()),
+               e.message.empty() ? label(depth ? "Depth sounder" : "Preferred source", p.language())
+                                 : label(e.message, p.language()),
+               !e.message.empty());
       }).set_bounds({105, body.y, body.width - 115, 58});
-    ui.set_insets({10, body.y + (depth ? 60.f : 120.f), 10, 6});
+    ui.set_insets({10, body.y + 60, 10, 6});
     auto& form = ui.add<Form>();
     e.list = &form;
     form.set_gap(5);
@@ -144,32 +130,103 @@ void Helm::addSources() {
         return;
     }
 
-    ui.add<Illustration>([this, &e](Painter& p, Rect b, const Theme& t) {
-          auto s = model.readings;
-          if (!s || !s->value(e.quantity))
-              return line(p, b, t, label("No valid reading", p.language()), "Automatic fallback is active",
-                          true);
-          auto& m = s->data[e.quantity];
-          line(p, b, t, label("In use now", p.language()), sourceName(sensors, *s, m.source, m.peer));
-      }).set_bounds({10, body.y + 60, body.width - 20, 60});
-    auto& settings = form.add<Row>();
-    settings.set_padding(0);
-    action(settings, "Advanced", [this, &e] {
-        if (e.proposal) e.index = *e.proposal;
-        e.draft = sensors;
-        e.visit(Tab::advanced);
+    const bool wide = body.width >= 700;
+    const auto d = e.device;
+    const float width = wide ? body.width * .47f : body.width - 20;
+    const Rect choices{10, body.y + 62, width, body.height - 128};
+    form.set_bounds(choices);
+    auto& details = wide ? ui.add<ScrollView>() : static_cast<ScrollView&>(form);
+    if (wide) {
+        details.set_padding(1);
+        details.set_gap(5);
+        details.set_bounds({choices.right() + 12, choices.y, body.width - width - 32, body.height - 70});
+    }
+    // Keep stable slots while the link state and the active receiver change.
+    auto choice = [this, &e, &form, d](unsigned source, std::string title) {
+        auto& row = form.add<HelmButton>(
+            title,
+            [this, &e, d, source, title](Painter& p, Rect b, const Theme& t) {
+                bool selected = e.proposal == source;
+                bool valid = !source || eligible(model, d, source);
+                bool active = source && model.readings && std::ranges::any_of(fields, [&](Field f) {
+                                  if (f.device() != d || !f.installed(model.equipment)) return false;
+                                  const auto& m = model.readings->data[f.key];
+                                  return m.valid && matchesSource(source, m.source);
+                              });
+                p.box(b.inset(1), 8, selected ? t.face : t.panel, selected ? t.blue : t.border, 1);
+                auto center = middle(b);
+                p.ring({b.x + 19, center.y}, 9, 2, valid ? t.blue : t.muted);
+                if (selected) p.disc({b.x + 19, center.y}, 5, t.blue);
+                b.x += 24;
+                b.width -= 24;
+                line(p, b, t, title,
+                     label(!source  ? "Use receiver priorities"
+                           : active ? "In use now"
+                           : valid  ? "Valid alternative"
+                                    : "No eligible reading",
+                           p.language()),
+                     selected && !valid);
+            },
+            [this, &e, d, source, &form] {
+                e.message.clear();
+                if (source && !eligible(model, d, source))
+                    e.message = "No eligible reading";
+                else
+                    e.proposal = source;
+                e.offset = form.offset();
+                e.changed = true;
+            });
+        form.set_size(row, 58);
+    };
+    choice(0, label("Automatic", ui.language()));
+    for (size_t i = 0; i < sensors.inputs.size() + 2; ++i) {
+        if (!sensors.supports(i, d)) continue;
+        bool enabled = !i       ? (gpsEndpoint.empty() ? sensors.gpsd : gpsEndpoint) != "off"
+                       : i == 1 ? sensors.remoteEnabled
+                                : sensors.inputs[i - 2].enabled;
+        if (enabled || sensors.preferred[d] == id(sensors, i)) choice(id(sensors, i), name(sensors, i));
+    }
+    action(form, "+ Add device", [&e] { e.visit(Tab::add); });
+    auto& review = action(
+        ui, "Review preference",
+        [this, &e, d] {
+            e.pending = sensors;
+            if (e.proposal) {
+                if (!eligible(model, d, e.proposal) || !e.pending.prefer(e.proposal, d, *model.readings)) {
+                    e.message = "No eligible reading";
+                    ui.invalidate();
+                    return;
+                }
+                for (size_t i = 0; i < sensors.inputs.size() + 2; ++i)
+                    if (id(sensors, i) == e.proposal) e.index = i;
+            } else {
+                e.pending.preferred.ids[size_t(d)] = 0;
+            }
+            e.activating = e.preferring = true;
+            reviewConnections();
+        },
+        Style::primary);
+    review.set_bounds({10, body.bottom() - 58, width, 50});
+    review.set_enabled(e.proposal != sensors.preferred[d]);
+    auto& buttons = details.add<Row>();
+    details.set_size(buttons, 50);
+    buttons.set_padding(0);
+    action(buttons, "Check receiver", [this, &e, d] {
+        auto r = summary(d, sensors, model, Clock::now(), traffic.records.size());
+        if (r.receiver) e.index = *r.receiver;
+        e.visit(r.receiver ? Tab::check : Tab::devices);
     });
-    action(settings, "Check receiver", [this, &e] {
-        auto s = model.readings;
-        if (s && s->value(e.quantity))
-            for (size_t i = 0; i < sensors.inputs.size() + 2; ++i)
-                if (matches(id(sensors, i), s->data[e.quantity].source)) e.index = i;
-        e.visit(Tab::check);
-    });
-    if (e.quantity == depthKey && e.index >= 2)
-        action(settings, "Depth reference", [this, &e] {
+    if (d == Device::depth && std::ranges::any_of(sensors.inputs, [](const Entry& entry) {
+            auto protocol = entry.input.protocol;
+            return entry.enabled && (protocol == Protocol::nmea0183 || protocol == Protocol::seatalk);
+        }))
+        action(buttons, "Depth reference", [this, &e] {
             auto s = model.readings;
-            if (!s || !s->value(depthKey)) return;
+            if (!s || !s->value(depthKey)) {
+                e.message = "No valid reading";
+                ui.invalidate();
+                return;
+            }
             auto rx = s->data[depthKey].receiver();
             for (size_t i = 2; i < sensors.inputs.size() + 2; ++i) {
                 if (id(sensors, i) != rx.source) continue;
@@ -181,70 +238,20 @@ void Helm::addSources() {
                 e.visit(Tab::depth);
                 return;
             }
+            e.message = "Local depth required";
+            ui.invalidate();
         });
-    // Keep one slot per configured input. Loss during a gesture must not move a target.
-    for (size_t i = 0; i < sensors.inputs.size() + 2; ++i) {
-        if ((!i && (gpsEndpoint.empty() ? sensors.gpsd : gpsEndpoint) == "off") ||
-            (i == 1 && !sensors.remoteEnabled) ||
-            (i >= 2 &&
-             (!sensors.inputs[i - 2].enabled || sensors.inputs[i - 2].input.protocol == Protocol::ais)))
-            continue;
-        auto source = id(sensors, i);
-        auto& row = form.add<HelmButton>(
-            name(sensors, i),
-            [this, &e, i, source](Painter& p, Rect b, const Theme& t) {
-                auto s = model.readings;
-                bool selected = e.proposal == i;
-                bool valid = s && s->eligible(source, e.quantity);
-                bool active = s && s->value(e.quantity) && matches(source, s->data[e.quantity].source);
-                p.box(b.inset(1), 8, selected ? t.face : t.panel, selected ? t.blue : t.border, 1);
-                auto center = middle(b);
-                p.ring({b.x + 19, center.y}, 9, 2, valid ? t.blue : t.muted);
-                if (selected) p.disc({b.x + 19, center.y}, 5, t.blue);
-                b.x += 24;
-                b.width -= 24;
-                line(p, b, t, name(sensors, i),
-                     label(active  ? "In use now"
-                           : valid ? "Valid alternative"
-                                   : "No eligible reading",
-                           p.language()),
-                     selected && !valid);
+    for (auto f : fields) {
+        if (f.device() != d || !f.installed(model.equipment)) continue;
+        info(
+            details,
+            [this, &e, f](Painter& p, Rect b, const Theme& t) {
+                auto r = reading(f, sensors, model.readings.get(), e.now, traffic.records.size());
+                line(p, b, t, label(r.label, p.language()) + " · " + label(r.value, p.language()),
+                     r.description(), !r.available);
             },
-            [this, &e, i, source, &form] {
-                e.message.clear();
-                if (!model.readings || !model.readings->eligible(source, e.quantity))
-                    e.message = "No valid reading for this choice";
-                else {
-                    e.proposal = i;
-                    e.index = i;
-                }
-                e.offset = form.offset();
-                e.changed = true;
-            });
-        form.set_size(row, 60);
+            52);
     }
-    info(form, [this, &e](Painter& p, Rect b, const Theme& t) {
-        line(p, b, t,
-             e.proposal ? "Prefer " + name(sensors, *e.proposal) + " for all its readings"
-                        : "Choose a valid receiver",
-             e.proposal ? impact(model.readings.get(), id(sensors, *e.proposal))
-                        : "Automatic fallback · delayed recovery");
-    });
-    action(
-        form, "Review preference",
-        [this, &e] {
-            e.pending = sensors;
-            if (!e.proposal || !model.readings ||
-                !e.pending.prefer(id(sensors, *e.proposal), e.quantity, *model.readings)) {
-                e.message = "Check eligibility or maximum priority";
-                ui.invalidate();
-                return;
-            }
-            e.index = *e.proposal;
-            e.activating = e.preferring = true;
-            reviewConnections();
-        },
-        Style::primary);
     form.scroll_to(e.offset);
 }
 } // namespace helm

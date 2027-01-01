@@ -48,7 +48,9 @@ with ExitStack() as stack:
             try:
                 depth = "SDDPT,6.5,0" if i else "SDDPT,5.0,-1.5"
                 conn.sendall(sentence(f"GPRMC,123519,A,4{8+i}00.000,N,01131.000,E,8.5,084.4,311226,,,A")
-                             + sentence(depth))
+                             + sentence(depth)
+                             + sentence("HCHDG,091.5,,,003.0,W")
+                             + sentence("IIMWV,315.0,R,12.2,N,A"))
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 conn.close()
         time.sleep(.08)
@@ -56,6 +58,6 @@ with ExitStack() as stack:
         app.kill()
     if app.wait(timeout=2):
         raise RuntimeError("Boat data interaction failed")
-    # Two approved saves reconnect both feeds. Only the failed input retries.
-    if connections != [4, 3]:
+    # Three approved saves reconnect both feeds. Only the failed input retries.
+    if connections != [5, 4]:
         raise RuntimeError(f"Unexpected reconnects during navigation or editing: {connections}")

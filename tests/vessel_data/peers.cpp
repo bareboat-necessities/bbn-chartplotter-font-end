@@ -74,6 +74,35 @@ int main() {
         view = local.model.snapshot(now);
         CHECK(view.status == Status::stale && view.gpsStatus == Status::disabled);
     }
+    {
+        Fixture group;
+        auto& selection = group.model.selection;
+        selection.set_priority(11, 1000);
+        selection.set_recovery(500000);
+        DeviceSources sources;
+        sources.ids[size_t(Device::gnss)] = 12;
+        sources.ids[size_t(Device::wind)] = 200;
+        applyPreferences(selection, sources);
+        group.send({12, 33}, b);
+        group.send({12, 33}, "SDDPT,6.5,0");
+        group.send(206, "IIMWV,050.0,R,12.2,N,A");
+        group.send(11, "IIMWV,030.0,R,10.2,N,A");
+        group.send(11, a);
+        group.send(11, "SDDPT,5.0,-1.5");
+        auto frame = group.snapshot();
+        for (auto q : {Q::Position, Q::SpeedOverGroundKn, Q::CourseTrueDeg})
+            CHECK(frame[q].receiver() == ReceiverId(12, 33));
+        CHECK(frame[Q::DepthTransducerM].source == 11 && frame[Q::DepthOffsetM].source == 11);
+        CHECK(frame[Q::ApparentWindDeg].source == 206 && frame[Q::ApparentWindKn].source == 206);
+        group.send({12, 33}, "GPRMC,123521,V,,,,,,,311226,,,N");
+        CHECK(group.snapshot()[Q::Position].source == 11);
+        group.send({12, 33}, "GPRMC,123522,A,4900.000,N,01131.000,E,2.5,184.4,311226,,,A");
+        CHECK(group.snapshot()[Q::Position].source == 11);
+        group.time += 500001;
+        CHECK(group.snapshot()[Q::Position].source == 12);
+        applyPreferences(selection, {});
+        CHECK(group.snapshot()[Q::Position].source == 11);
+    }
     Fixture f;
     f.model.selection.set_priority(11, 100);
     f.model.selection.set_recovery(500000);

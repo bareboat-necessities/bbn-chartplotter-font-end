@@ -49,10 +49,10 @@ chartplotter-front-end --no-autopilot --no-wind-sensor --no-radar
 | `--no-compass` or `--no-heading` | Ignore external heading and skip the Signal K heading subscription on both radar channels. Radar can still use true bearings supplied by the scanner. |
 | `--no-radar` | Hide Radar, disable **4** and skip radar connections, simulation and preference access. |
 
-The helm also accepts `--no-speed-through-water` (`--no-stw`), `--no-attitude`,
-`--no-engine-rpm` (`--no-rpm`), `--no-oil-pressure` and `--no-fuel-gauge`
-(`--no-fuel`). These choices have no visible effect yet because the helm
-has no inputs or instruments for them.
+**Boat data** also respects `--no-speed-through-water` (`--no-stw`) and
+`--no-attitude`. Heading and attitude share a row while either is enabled.
+The helm accepts `--no-engine-rpm` (`--no-rpm`), `--no-oil-pressure` and
+`--no-fuel-gauge` (`--no-fuel`) for equipment without instruments yet.
 
 GPS is always included. There is no `--no-gps` option. GPS position, speed
 over ground and course over ground remain available with every combination.
@@ -99,11 +99,18 @@ controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-a
 Choose **Settings → Boat data → Add device**. Choose a cable or boat network
 for NMEA 0183, AIS only, SeaTalk 1 or UBX. Choose GPS service for GPSD
 discovery and pinning, or Signal K server to enter a discovery URL.
+For USB devices on Linux, **Available ports** prefers stable
+`/dev/serial/by-id/` links. **Baud rate** defaults to **Auto** for new
+serial inputs. The suggested device name is editable.
 **Save for later** keeps the input disabled. **Save & connect** opens a review
-before applying. Tap a reading to compare eligible sources or set a local depth reference.
-A preference affects all readings from the receiver. **Devices → Menu → Advanced**
-controls numeric priority, independent motion and the shared recovery delay. See the [connection guide](docs/vessel-data.md#touch-setup)
-for examples, receiver tests and status indicators.
+before applying. Choose a preferred receiver once per instrument in **Boat data**.
+For example, changing **GNSS** moves position and ground motion together
+while **Depth sounder** keeps its own preference and calibration. Select
+**Heading / AHRS / INS** to inspect magnetic heading and the true heading
+calculated from GNSS position and the offline World Magnetic Model.
+Use **Connections → Menu → Advanced** for numeric priority, independent motion
+and the shared recovery delay. The [connection guide](docs/vessel-data.md#touch-setup)
+describes the new v2 profile. Existing v1 profiles must be set up again.
 
 ### GPSD
 
@@ -194,14 +201,14 @@ Each release includes `SHA256SUMS`. Check your download with
 
 ## Build
 
-Use CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
+Use Git, CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
 
 The front end uses public headers under `chart_api/` and exported CMake targets. It provides the boat and GPS pages to the engine wizard. The same engine controls handle pack selection, installation, measurement and waypoint overlays in both applications. To use a local widgets checkout, pass `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot`.
 
 ### Debian 13 (amd64 or arm64)
 
 ```sh
-sudo apt-get install build-essential ca-certificates cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libevent-dev libavahi-client-dev python3-websockets \
+sudo apt-get install build-essential ca-certificates git cmake ninja-build libsdl2-dev nlohmann-json3-dev libcurl4-openssl-dev libevent-dev libavahi-client-dev python3-websockets \
   fonts-dejavu-core glslang-tools pkg-config libgdal-dev libeccodes-dev libarchive-dev liblzma-dev \
   libcairo2-dev libgeos-dev libproj-dev liblua5.4-dev libpng-dev libpango1.0-dev libfribidi-dev \
   librsvg2-dev libsqlite3-dev libssl-dev libvulkan-dev libxml2-dev libzstd-dev mesa-vulkan-drivers

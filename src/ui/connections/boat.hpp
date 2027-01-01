@@ -15,15 +15,13 @@ constexpr const char* transports[]{"Serial", "TCP", "UDP"};
 inline unsigned id(const Preferences& p, size_t i) {
     return i < 2 ? (i == 0 ? gpsSource : 200) : p.inputs[i - 2].input.id;
 }
-inline bool matches(unsigned configured, unsigned source) {
-    return configured == source || (configured == 200 && source >= 200 && source < 212);
-}
 inline std::string endpoint(const Preferences& p, size_t i) {
     if (!i) return p.gpsd.empty() ? "Automatic discovery" : p.gpsd;
     if (i == 1) return "Signal K";
     auto& c = p.inputs[i - 2].input;
     return std::string(transports[int(c.transport)]) + " · " + c.address +
-           (c.transport == Transport::serial ? " · " : ":") + std::to_string(c.portOrBaud);
+           (c.transport == Transport::serial ? " · " : ":") +
+           (c.portOrBaud ? std::to_string(c.portOrBaud) : "Auto");
 }
 inline std::string name(const Preferences& p, size_t i) { return p.receiverName(i); }
 inline std::string number(double value, const char* format = "%.1f") {
@@ -42,7 +40,7 @@ inline std::string sourceName(const Preferences& p, const Snapshot& s, unsigned 
     if (s.mode == vessel::Mode::demo) return "Demo";
     if (s.mode == vessel::Mode::replay) return "Recorded input " + std::to_string(source) + peerName(peer);
     for (size_t i = 0; i < p.inputs.size() + 2; ++i)
-        if (matches(id(p, i), source))
+        if (matchesSource(id(p, i), source))
             return name(p, i) + (i == 1 ? " · feed " + std::to_string(source - 199) : "") +
                    (!i && !s.device.empty() ? " · " + deviceName(s.device) : peerName(peer));
     return "Unknown receiver";

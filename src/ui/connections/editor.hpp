@@ -6,7 +6,7 @@
 namespace helm {
 struct ConnectionEditor {
     enum class Page {
-        readings,
+        instruments,
         devices,
         check,
         details,
@@ -28,6 +28,7 @@ struct ConnectionEditor {
         float offset;
         int focus;
         size_t receiver;
+        vessel::Device device;
     };
     std::vector<Location> history;
     float offset{};
@@ -38,17 +39,17 @@ struct ConnectionEditor {
     size_t index{}; // GPSD, Signal K, then local inputs
     bool changed{}, testing{}, removing{}, activating{}, reconnect{};
     std::string message, port, host, gpsPort;
-    bool automatic{};
-    std::string readingLabel, distance;
-    std::optional<size_t> proposal;
+    bool automatic{}, suggestName{};
+    std::string distance;
+    unsigned proposal{}; // Stable connection ID, zero for automatic.
     signalk_mini::ReceiverId transducer;
     int reference{};
     bool calibrating{}, preferring{};
-    vessel::Q quantity{vessel::Q::Count};
+    vessel::Device device{vessel::Device::none};
     vessel::Clock::time_point now{};
     void visit(Page next, int row = -1) {
         message.clear();
-        history.push_back({page, list ? list->offset() : 0, row, index});
+        history.push_back({page, list ? list->offset() : 0, row, index, device});
         page = next;
         offset = 0;
         focus = -1;
@@ -62,6 +63,7 @@ struct ConnectionEditor {
         offset = last.offset;
         focus = last.focus;
         index = last.receiver;
+        device = last.device;
         changed = true;
         testing = false;
         message.clear();

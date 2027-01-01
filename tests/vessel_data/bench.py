@@ -31,7 +31,8 @@ def run(binary, count):
             endpoint = spare.getsockname()
         item = dict(id=11, protocol=3, transport=2, address="127.0.0.1", portOrBaud=endpoint[1],
                     priority=0, independentMotion=False, enabled=True)
-        config = dict(version=1, gpsd="", device="", remote="", recoveryMs=0, inputs=[item] if count else [])
+        config = dict(version=2, preferredSources=dict(gnss=0, depth=0, speed=0, wind=0, heading=0),
+                      gpsd="", device="", remote="", recoveryMs=0, inputs=[item] if count else [])
         Path(folder, "measure.connections.json").write_text(json.dumps(config))
         lines = [sentence(220000000 + i) for i in range(count)]
         with subprocess.Popen([str(Path(binary).resolve())], cwd=folder, stdout=subprocess.PIPE,

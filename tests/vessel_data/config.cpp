@@ -1,5 +1,7 @@
 #include "vessel_data/api/preferences.hpp"
 #include <fstream>
+#include "vessel_data/connections/baud.hpp"
+#include <set>
 #include <stdexcept>
 
 using namespace helm::vessel;
@@ -35,6 +37,38 @@ int main() {
           !Preferences::server("gps:2e3"));
     CHECK(!Preferences::host("192.168.1.300", true) && Preferences::host("0.0.0.0", true));
     CHECK(!Preferences::baud(12345) && Preferences::baud(38400));
+    auto serial = *saved;
+    auto& cable = serial.inputs[1].input;
+    cable.portOrBaud = autoBaud;
+#ifndef _WIN32
+    cable.address = "/dev/serial/by-id/usb-Acme_Compass_123-if00-port0";
+#endif
+    CHECK(serial.save(file));
+    CHECK(Preferences::load(file)->inputs[1].input == cable);
+    for (auto protocol : {Protocol::ais, Protocol::ubx, Protocol::seatalk, Protocol::nmea0183}) {
+        auto input = cable;
+        input.protocol = protocol;
+        BaudScan scan;
+        auto tick = Clock::time_point{};
+        int first = scan.start(input, tick);
+        CHECK(first == (protocol == Protocol::ais ? 38400 : protocol == Protocol::ubx ? 9600 : 4800));
+        std::set<int> rates{first};
+        for (size_t i = 1; i < baudRates.size(); ++i) {
+            CHECK(!scan.expired(tick));
+            tick += BaudScan::window;
+            CHECK(scan.expired(tick));
+            int rate = scan.next(tick);
+            CHECK(Preferences::baud(rate) && rates.insert(rate).second);
+        }
+        CHECK(scan.next(tick + BaudScan::window) == first);
+        input.portOrBaud = 115200;
+        CHECK(scan.start(input, tick) == 115200 && !scan.expired(tick + BaudScan::window));
+    }
+    serial.inputs[0].input.portOrBaud = 0;
+    CHECK(!serial.valid());
+    serial.inputs[0].input.transport = Transport::udp;
+    CHECK(!serial.valid());
+    CHECK(saved->save(file));
     CHECK(!saved->save(file / "does-not-exist") && Preferences::load(file)->gpsName == "Cabin GPS");
     auto options = saved->options("off", {});
     CHECK(options.inputs.size() == 1 && options.inputs[0].priority == 75 && options.endpoint == "off");
@@ -87,14 +121,43 @@ int main() {
     depth.valid = false;
     CHECK(!calibrated.calibrate({11, 42}, -80, s));
     calibrated.inputs[1].enabled = true;
-    CHECK(!calibrated.prefer(12, Q::Position, s));
+    CHECK(!calibrated.prefer(12, Device::gnss, s));
     s.candidates.push_back({12});
-    s.candidates.back().quantities.set(signalk_mini::index_of(Q::Position));
-    CHECK(calibrated.prefer(12, Q::Position, s));
-    CHECK(calibrated.inputs[1].input.priority == 76 && calibrated.inputs[0].input.priority == 75);
+    auto& fields = s.candidates.back().quantities;
+    fields.set(signalk_mini::index_of(Q::SpeedOverGroundKn));
+    CHECK(!calibrated.prefer(12, Device::gnss, s));
+    fields.set(signalk_mini::index_of(Q::Position));
     calibrated.inputs[0].input.priority = 1000;
-    CHECK(!calibrated.prefer(12, Q::Position, s));
-    CHECK(calibrated.inputs[1].input.priority == 76);
+    CHECK(calibrated.prefer(12, Device::gnss, s));
+    CHECK(calibrated.inputs[1].input.priority == 0 && calibrated.inputs[0].input.priority == 1000);
+    CHECK(!calibrated.prefer(12, Device::heading, s));
+    fields.set(signalk_mini::index_of(Q::PitchDeg));
+    CHECK(calibrated.prefer(12, Device::heading, s));
+    CHECK(!calibrated.prefer(12, Device::wind, s));
+    CHECK(!calibrated.prefer(12, Device::ais, s));
+    CHECK(!calibrated.prefer(12, Device::autopilot, s));
+    CHECK(calibrated.save(file));
+    auto prefs = Preferences::load(file);
+    CHECK(prefs && prefs->options({}, {}).preferred == calibrated.preferred);
+    CHECK(prefs->preferred[Device::gnss] == 12 && prefs->preferred[Device::heading] == 12);
+    CHECK(prefs->preferred[Device::depth] == 0 && prefs->preferred[Device::speed] == 0);
+    CHECK(prefs->prefer(0, Device::gnss, s));
+    CHECK(prefs->preferred[Device::gnss] == 0 && prefs->preferred[Device::heading] == 12);
+    prefs->inputs.pop_back();
+    CHECK(!prefs->valid());
+    prefs->preferred.forget(12);
+    CHECK(prefs->valid());
+    s.mode = Mode::replay;
+    CHECK(!calibrated.prefer(12, Device::gnss, s));
+    auto invalid = calibrated;
+    invalid.preferred.ids[size_t(Device::depth)] = 11; // UBX is not a depth source.
+    CHECK(!invalid.valid());
+    std::ifstream in(file);
+    std::string json((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    json.replace(json.find("\"version\": 2"), 12, "\"version\": 1");
+    std::ofstream(file) << json;
+    CHECK(!Preferences::load(file));
     CHECK(!s.depth());
     config.inputs[1].enabled = true;
     config.remote = "http://127.0.0.1:3000/signalk";

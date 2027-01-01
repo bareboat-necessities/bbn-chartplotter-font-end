@@ -80,6 +80,7 @@ bool Recorder::append(const Mailbox& box, Time time, Write write) try {
                  {"events", std::move(notices)},
                  {"reset", traffic.reset},
                  {"ais", std::move(changes)}};
+    if (frame.preferredHeading) line["preferredHeading"] = frame.preferredHeading;
     auto bytes = line.dump(-1, ' ', false, Json::error_handler_t::replace);
     bytes += '\n';
     if (bytes.size() > remaining || bytes.size() > maxLine) return false;
@@ -122,6 +123,11 @@ std::optional<Frame> readFrame(std::istream& in) {
     auto utc = j.at("utc").get<int64_t>();
     require(f.offset >= 0us && f.offset <= hours(24 * 366) && utc >= 0 && utc <= 4102444800000000ll);
     f.time = {Clock::now(), Utc::time_point{microseconds(utc)}};
+    view.utc = f.time.utc;
+    if (j.contains("preferredHeading")) {
+        view.preferredHeading = j.at("preferredHeading").get<unsigned>();
+        require(view.preferredHeading >= 11 && view.preferredHeading <= 200);
+    }
     view.data.now_us = j.at("tick").get<uint64_t>();
     auto status = j.at("status").get<int>();
     require(status >= 0 && status <= int(Status::disabled));

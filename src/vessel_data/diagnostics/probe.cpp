@@ -35,6 +35,7 @@ bool samePort(const std::string& a, const std::string& b) {
 }
 } // namespace
 void Probe::close() {
+    trial.reset();
     tcp.reset();
     serial.close();
 #ifndef _WIN32
@@ -130,8 +131,18 @@ void Probe::poll(const Options& options) {
             if (!tcp->open(c.address + ":" + std::to_string(c.portOrBaud))) result.state = ProbeState::failed;
         } else if (c.transport == Transport::udp) {
             result.state = listen(c);
-        } else
+        } else {
+            if (c.portOrBaud == autoBaud) {
+                trial = std::make_unique<Trial>();
+                c.portOrBaud = trial->scan.start(c, now);
+                trial->input = c;
+            }
             result.state = openSerial(c);
+#ifndef _WIN32
+            // Keep subsequent candidates on the guarded device.
+            if (trial) trial->input.address = "/proc/self/fd/" + std::to_string(guard);
+#endif
+        }
     }
     if (result.state == ProbeState::testing) {
         uint8_t data[4096];
@@ -154,7 +165,29 @@ void Probe::poll(const Options& options) {
                 bytes = serial.read(data, sizeof data);
         }
         if (bytes > 0) result.bytes += bytes;
-        if (now >= until || bytes < 0)
+        if (trial) {
+            if (bytes > 0)
+                trial->decoder.feed(
+                    trial->input, trial->health, data, bytes,
+                    std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count());
+            auto& scan = trial->scan;
+            if (trial->health.messages) {
+                result.state = ProbeState::received;
+            } else if (bytes < 0)
+                result.state = ProbeState::failed;
+            else if (scan.expired(now)) {
+                if (scan.index + 1 == baudRates.size())
+                    result.state = ProbeState::noBaud;
+                else {
+                    trial->decoder.disconnect(trial->input.id, 0);
+                    trial->input.portOrBaud = scan.next(now);
+                    if (!serial.open(trial->input.address.c_str(), trial->input.portOrBaud))
+                        result.state = ProbeState::failed;
+                }
+            }
+            if (result.state == ProbeState::testing || result.state == ProbeState::received)
+                result.baud = trial->input.portOrBaud;
+        } else if (now >= until || bytes < 0)
             result.state = result.bytes                ? ProbeState::received
                            : bytes < 0 || !result.open ? ProbeState::failed
                                                        : ProbeState::silent;

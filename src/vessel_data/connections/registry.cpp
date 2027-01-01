@@ -1,4 +1,7 @@
 #include "registry.hpp"
+#include "decoder.hpp"
+#include "baud.hpp"
+#include "vessel_data/api/preferences.hpp"
 #include "vessel_data/diagnostics/probe.hpp"
 #include "tcp.hpp"
 #include <signalk_mini/connector_runtime.hpp>
@@ -31,9 +34,11 @@ void validate(const Options& options) {
     if (options.inputs.size() > 16 || options.recovery < 0ms || options.recovery > 1min)
         throw std::invalid_argument("Invalid vessel input count or recovery interval");
     for (auto& c : options.inputs) {
-        if (c.id <= gpsSource || c.id >= 200 || used[c.id] || c.address.empty() || c.address.size() > 256 ||
-            c.address.find('\0') != std::string::npos || c.portOrBaud <= 0 ||
-            c.portOrBaud > (c.transport == Transport::serial ? 921600 : 65535))
+        if (c.id <= gpsSource || c.id >= 200 || used[c.id] || c.address.empty() ||
+            c.address.size() > (c.transport == Transport::serial ? 320 : 256) ||
+            c.address.find('\0') != std::string::npos ||
+            (c.transport == Transport::serial ? !Preferences::baud(c.portOrBaud)
+                                              : c.portOrBaud <= 0 || c.portOrBaud > 65535))
             throw std::invalid_argument("Invalid or duplicate vessel input");
         used[c.id] = true;
     }
@@ -44,15 +49,12 @@ class Local {
     Model& model;
     const Input& config;
     Health& health;
-    Nmea0183Input<double>& nmea;
-    SeaTalkInput<double> seatalk;
-    UbxInput<double> ubx;
+    Decoder decoder;
+    BaudScan scan;
     UdpListenerStream udp;
     UdpSenders peers;
     async_event_loop::NativeSerialStream serial;
     std::unique_ptr<Tcp> tcp;
-    std::string partial;
-    bool skip{};
     Clock::time_point retry{};
     std::chrono::milliseconds delay{250};
 
@@ -60,18 +62,16 @@ class Local {
         tcp.reset();
         serial.close();
         udp.close();
-        partial.clear();
-        skip = false;
-        ubx.reset_stream();
-        seatalk.reset_stream();
-        nmea.disconnect(config.id, 0, micros(time));
+        decoder.disconnect(config.id, micros(time));
+        health.baud = 0;
+        health.scanning = false;
         health.connected = false;
         health.lastInputUs = health.lastAcceptedUs = health.lastAisUs = 0;
         ++health.errors;
         retry = time.monotonic + delay;
         delay = std::min(30000ms, delay * 2);
     }
-    bool open() {
+    bool open(Time time) {
         switch (config.transport) {
         case Transport::tcp:
             tcp = std::make_unique<Tcp>();
@@ -79,7 +79,9 @@ class Local {
         case Transport::udp:
             return udp.open({config.address.c_str(), static_cast<uint16_t>(config.portOrBaud)});
         case Transport::serial:
-            return serial.open(config.address.c_str(), config.portOrBaud);
+            health.baud = scan.start(config, time.monotonic);
+            health.scanning = scan.scanning;
+            return serial.open(config.address.c_str(), health.baud);
         }
         return false;
     }
@@ -100,53 +102,18 @@ class Local {
     void decode(const uint8_t* data, size_t n, uint64_t now) {
         const auto peer = udp.valid() ? udp.sender() : 0;
         ReceiverId id{config.id, peer};
-        if (peer && !peers.touch(id, now, model.selection.longest_freshness(), [&](ReceiverId old) {
-                nmea.disconnect(old.source, old.peer, now);
-                ubx.disconnect(old);
-            })) {
+        if (peer && !peers.touch(id, now, model.selection.longest_freshness(),
+                                 [&](ReceiverId old) { decoder.disconnect(old, now); })) {
             model.store.source_overflow();
             return;
         }
         if (peer && config.independentMotion) model.selection.set_independent_motion(id);
-        if (config.protocol == Protocol::ubx) {
-            if (ubx.feed_octets(data, n, id, now)) ++health.messages;
-        } else if (config.protocol == Protocol::seatalk) {
-            if (peer ? seatalk.feed_datagram(data, n, id, now) : seatalk.feed_octets(data, n, id, now))
-                ++health.messages;
-        } else {
-            // Datagram boundaries terminate lines. A split TCP/serial line
-            // stays private to the connection until LF or disconnect.
-            for (size_t i = 0; i < n || (peer && i == n); ++i) {
-                char c = i < n ? static_cast<char>(data[i]) : '\n';
-                if (c == '\n' || c == '\r') {
-                    if (!skip && !partial.empty() &&
-                        (config.protocol != Protocol::ais || partial.starts_with("!AIVDM,") ||
-                         partial.starts_with("!AIVDO,"))) {
-                        auto source = serial.valid() ? ship_data_model::SensorSource::serial
-                                                     : ship_data_model::SensorSource::tcp;
-                        if (nmea.feed_line(partial.c_str(), config.id, now, true, source, peer)) {
-                            ++health.messages;
-                            if (partial.starts_with("!AIVDM,") || partial.starts_with("!AIVDO,")) {
-                                health.lastAisUs=now;
-                                health.aisPeer=peer;
-                            }
-                        } else
-                            ++health.errors;
-                    }
-                    partial.clear();
-                    skip = false;
-                } else if (!c || partial.size() >= 256) {
-                    if (!skip) ++health.errors;
-                    skip = true;
-                } else if (!skip)
-                    partial += c;
-            }
-        }
+        decoder.feed(config, health, data, n, now, peer);
     }
 
   public:
-    Local(Model& m, const Input& c, Health& h, Nmea0183Input<double>& decoder)
-        : model(m), config(c), health(h), nmea(decoder), seatalk(m.store), ubx(m.store) {
+    Local(Model& m, const Input& c, Health& h, Nmea0183Input<double>& input)
+        : model(m), config(c), health(h), decoder(m.store, input) {
         if (config.transport == Transport::udp) peers.reserve();
         model.selection.set_priority(c.id, c.priority);
         model.selection.set_independent_motion(c.id, c.independentMotion);
@@ -154,7 +121,7 @@ class Local {
     void poll(Time time) {
         if (time.monotonic < retry) return;
         if (!health.connected) {
-            if (!tcp && !open()) return lost(time);
+            if (!tcp && !open(time)) return lost(time);
             if (tcp) {
                 auto result = tcp->poll();
                 if (result == CURLE_AGAIN) return;
@@ -174,9 +141,17 @@ class Local {
             const auto before = health.messages;
             decode(data, n, health.lastInputUs);
             if (health.messages > before) {
+                scan.scanning = health.scanning = false;
                 health.lastAcceptedUs = health.lastInputUs;
                 health.lastPeer = udp.valid() ? udp.sender() : 0;
             }
+        }
+        if (scan.expired(time.monotonic)) {
+            // Never join bytes from different line rates into one message.
+            decoder.disconnect(config.id, micros(time));
+            health.baud = scan.next(time.monotonic);
+            if (!serial.open(config.address.c_str(), health.baud)) return lost(time);
+            model.selection.connection(config.id, LinkState::Connected, micros(time));
         }
     }
 };
@@ -193,6 +168,8 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         ~Cleanup() { curl_global_cleanup(); }
     } cleanup;
     Probe probe(box);
+    applyPreferences(model.selection, options.preferred);
+    model.preferredHeading = options.preferred[Device::heading];
     model.selection.set_recovery(
         std::chrono::duration_cast<std::chrono::microseconds>(options.recovery).count());
     Nmea0183Input<double> decoder(model.store);

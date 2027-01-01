@@ -1,0 +1,39 @@
+--- a/src/signalk_mini/navigation.hpp
++++ b/src/signalk_mini/navigation.hpp
+@@ -89,4 +89,9 @@
+     }
+     void set_recovery(uint64_t us) { recovery_ = us; }
++    // Prefer a connector (including its peers) or a contiguous range of feeds.
++    // Rank only eligible measurements. Zero restores normal receiver priority.
++    void prefer_sources(Quantity q, SourceId first, SourceId last) {
++        preferred_[index_of(q)] = {first, last};
++    }
+     void set_priority(ReceiverId id, int priority) {
+         if (auto* s = get(id)) s->priority = priority;
+@@ -220,4 +225,8 @@
+             const Receiver* best = nullptr;
+             const Receiver* incumbent = nullptr;
++            const auto range = preferred_[i];
++            auto preferred = [range](SourceId id) {
++                return range.first && id >= range.first && id <= range.last;
++            };
+             for (size_t j = 0; j < used_; ++j) {
+                 const auto& s = sources_[j];
+@@ -235,6 +244,8 @@
+                     s.status.connection == LinkState::Disconnected) continue;
+                 if (current.valid && s.id == current.receiver() && s.since[i] <= current.received_us) incumbent = &s;
+-                if (!best || s.priority > best->priority ||
+-                    (s.priority == best->priority && v.revision > best->data[i].revision)) best = &s;
++                if (!best || preferred(s.id.source) > preferred(best->id.source) ||
++                    (preferred(s.id.source) == preferred(best->id.source) &&
++                     (s.priority > best->priority ||
++                      (s.priority == best->priority && v.revision > best->data[i].revision)))) best = &s;
+             }
+             if (incumbent && best != incumbent && now - best->since[i] < recovery_) best = incumbent;
+@@ -330,4 +341,6 @@
+         events_[(n-1) % EventLimit] = {n, now, kind, id.source, q, mmsi, id.peer};
+     }
++    struct SourceRange { SourceId first, last; };
++    std::array<SourceRange, quantity_count> preferred_{};
+     std::array<Receiver, SourceLimit> sources_{};
+     std::array<NavigationEvent, EventLimit> events_{};

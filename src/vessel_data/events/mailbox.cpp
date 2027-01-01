@@ -19,8 +19,9 @@ bool Mailbox::publish(Model& model, Time time) {
             auto trial = model.selection;
             trial.set_recovery(0);
             const bool remote = link.id == 200;
-            for (unsigned id = link.id; id < (remote ? 212u : unsigned(link.id) + 1); ++id)
-                trial.set_priority(static_cast<signalk_mini::SourceId>(id), 1001);
+            DeviceSources preferred;
+            preferred.ids.fill(link.id);
+            applyPreferences(trial, preferred);
             auto ranked = trial.snapshot(next.data.now_us);
             Candidate candidate{link.id};
             for (size_t k = 0; k < signalk_mini::quantity_count; ++k) {
