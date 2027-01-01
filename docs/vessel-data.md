@@ -163,6 +163,13 @@ input. **Save & connect** enables it. Review interruptions before applying.
 Cancel discards the draft. Use **Devices → Menu** to disable or remove
 a receiver. Confirm removal by name. Existing profiles need no migration.
 
+The test skips ports already used by the helm and known GPSD devices.
+It requires a free UDP bind, an exclusive Windows COM handle or a Linux
+serial lock. Linux file locks are advisory. If an unrelated application
+uses a serial device without locking it, stop that application before
+testing. A cancelled serial test releases the lock and restores the prior
+terminal settings on Linux.
+
 Tap a valid reading for **Preferred source**. **In use now** follows the
 actual measurement. A radio mark indicates your proposed choice. The
 service tests whether that receiver could supply the reading by running

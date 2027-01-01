@@ -3,6 +3,11 @@
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 using namespace helm::vessel;
 using namespace std::chrono_literals;
@@ -95,6 +100,11 @@ int main(int argc, char** argv) try {
             std::this_thread::sleep_for(10ms);
         return service.probe().state;
     };
+    if (*argv[3]) {
+        auto held = std::getenv("TEST_BUSY_SERIAL");
+        CHECK(held);
+        CHECK(probe({15, Protocol::ubx, Transport::serial, held, 9600}) == ProbeState::busy);
+    }
     CHECK(probe(options.inputs[1]) == ProbeState::busy);
     auto occupied = std::getenv("TEST_BUSY_UDP");
     CHECK(occupied);
@@ -109,6 +119,25 @@ int main(int argc, char** argv) try {
         CHECK(service.test(options.inputs[1]));
         service.cancelTest();
         CHECK(service.probe().state==ProbeState::idle);
+#ifndef _WIN32
+        // A cancelled probe must release its port even with no live inputs
+        // or further requests to wake the service.
+        auto path = std::getenv("TEST_FREE_SERIAL");
+        CHECK(path);
+        int guard = ::open(path, O_RDWR | O_NOCTTY | O_NONBLOCK);
+        CHECK(guard >= 0);
+        CHECK(service.test({15, Protocol::ubx, Transport::serial, path, 9600}));
+        auto end = Clock::now() + 2s;
+        while (!service.probe().open && Clock::now() < end)
+            std::this_thread::sleep_for(10ms);
+        CHECK(service.probe().open && flock(guard, LOCK_EX | LOCK_NB) != 0);
+        service.cancelTest();
+        end = Clock::now() + 2s;
+        while (flock(guard, LOCK_EX | LOCK_NB) != 0 && Clock::now() < end)
+            std::this_thread::sleep_for(10ms);
+        CHECK(flock(guard, LOCK_EX | LOCK_NB) == 0);
+        ::close(guard);
+#endif
     }
     auto start = Clock::now();
     service.stop();

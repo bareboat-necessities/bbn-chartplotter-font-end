@@ -30,6 +30,17 @@ with contextlib.ExitStack() as stack:
     spare.close()
     device = ""
     if os.name == "posix":
+        import fcntl
+        import termios
+        held_master, held_slave = os.openpty()
+        stack.callback(os.close, held_master)
+        stack.callback(os.close, held_slave)
+        fcntl.flock(held_slave, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        original = termios.tcgetattr(held_slave)
+        free_master, free_slave = os.openpty()
+        stack.callback(os.close, free_master)
+        stack.callback(os.close, free_slave)
+        saved = termios.tcgetattr(free_slave)
         master, slave = os.openpty()
         unplug = stack.enter_context(contextlib.ExitStack())
         unplug.callback(os.close, master)
@@ -45,6 +56,8 @@ with contextlib.ExitStack() as stack:
     env = os.environ.copy()
     env["TEST_BUSY_UDP"] = str(wind.getsockname()[1])
     if device:
+        env["TEST_FREE_SERIAL"] = os.ttyname(free_slave)
+        env["TEST_BUSY_SERIAL"] = os.ttyname(held_slave)
         env["TEST_SERIAL_ALIAS"] = os.path.join(aliases, "serial-by-id")
     app = stack.enter_context(subprocess.Popen(args, stdout=subprocess.PIPE, env=env))
 
@@ -94,3 +107,6 @@ with contextlib.ExitStack() as stack:
         probe.sendall(line("GPRMC,123522,A,4600.000,N,01131.000,E,8.5,084.4,311226,003.1,W"))
     if app.wait(timeout=10):
         raise RuntimeError("Connector shutdown failed")
+    if device:
+        assert termios.tcgetattr(held_slave) == original
+        assert termios.tcgetattr(free_slave) == saved
