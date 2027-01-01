@@ -222,7 +222,7 @@ void Helm::reset() {
             scope->resetNotice.clear();
         } else {
             const auto& channel = scope->secondary ? *scope->secondary : *scope;
-            const auto reason = liveSession && channel.data.demo ? "Simulated radar"
+            const auto reason = liveSession && channel.simulated() ? "Simulated radar"
                                 : !channel.data.online ? "Radar offline"
                                 : channel.reason.empty() ? "No registered antenna" : channel.reason;
             scope->resetNotice = "Cannot center · " + reason;
@@ -367,8 +367,10 @@ bool Helm::handle(const SDL_Event& event) {
     }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
+    const bool editingRadar = scope && scope->sheet == radar::Sheet::source && ui.text_request();
     if (std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
-        (scope && scope->rebuild && !(field && ui.text_request())) || resized || before.page != model.page || before.panel != model.panel ||
+        (scope && scope->rebuild && !editingRadar) || resized || before.page != model.page ||
+        before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;

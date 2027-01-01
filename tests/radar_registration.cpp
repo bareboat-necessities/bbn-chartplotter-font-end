@@ -97,6 +97,9 @@ int main(int argc, char **argv) {
     };
     publish();
     CHECK(scope.chartOrigin(now, true) && scope.chartOrigin(now, true)->latitude == 42);
+    other.selection.id = "B";
+    other.data.radars["B"] = {{"brand", "Emulator"}};
+    CHECK(!scope.chartOrigin(now, true) && scope.chartOrigin(now, false));
     second.values["power"] = {{"value", 1}};
     publish();
     CHECK(!scope.chartOrigin(now, true));

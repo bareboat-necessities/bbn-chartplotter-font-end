@@ -51,6 +51,7 @@ struct Display {
     void tick(Engine &, int mode);
     void consume(Engine &, int mode, Update, RadarTime now);
     void draw(uwd::Painter &, uwd::Rect, const uwd::Theme &, int mode) const;
+    bool simulated() const;
     std::string status() const;
     void clear(Engine &);
 };

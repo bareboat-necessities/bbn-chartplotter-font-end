@@ -23,7 +23,6 @@ class MarkStore {
     const std::filesystem::path directory;
     const std::optional<ManOverboardMark> restored;
     std::optional<ManOverboardMark> desired;
-    ManOverboardMark last;
     std::mutex mutex;
     std::condition_variable changed;
     Status status = Status::saved;
