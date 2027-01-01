@@ -18,7 +18,7 @@ using namespace helm::traffic;
 using namespace std::chrono;
 #define CHECK(x) do { if (!(x)) throw std::runtime_error(#x); } while (false)
 
-// Static occupancy is at the default Mini capacity. One nearby AIS target and
+// AIS occupancy is at the default Mini capacity. One nearby AIS target and
 // a radar track with the same printed number must each raise exactly one alarm.
 int main() {
     auto engine = chart_api::chart::Engine::create().value();
@@ -41,11 +41,23 @@ int main() {
     }
     CHECK(layer.apply(engine->overlays(), frame));
     CHECK(contacts.tracks.size() == 4096);
+    const auto selected = layer.symbol(first);
+    CHECK(selected);
+    contacts.selected = layer.identity(*selected);
     std::vector<double> elapsed;
     for (unsigned step = 0; step < 100; ++step) {
         auto begin = steady_clock::now();
         clock += milliseconds(100);
         auto now = start + step * 100000;
+        // Update a rotating set of AIS targets and the selected contact.
+        vessel::TrafficUpdate update;
+        for (unsigned i = 0; i < 32; ++i) {
+            auto t = std::make_shared<vessel::Target>(*frame.changes[i ? 32 * step + i : 0].target);
+            t->position->longitude += step * .000001;
+            t->position->timeUs = t->details.speedUs = now;
+            update.changes.push_back({t->mmsi, t});
+        }
+        layer.ingest(update);
         auto r = std::make_shared<Report>();
         r->id = {0, "provider", "scanner", "A", std::to_string(first), 1};
         r->state = State::tracking;
@@ -62,6 +74,8 @@ int main() {
         contacts.evaluate(alarms, {GeoPoint{lon, 48}, 0}, now);
         alarms.tick();
         CHECK(layer.sync(engine->overlays()));
+        CHECK(layer.symbol(first) == selected && contacts.selection());
+        CHECK(contacts.selection()->report->observedUs == now);
         CHECK(contacts.tracks.size() == 4097 && alarms.size() == 2);
         CHECK(alarms.history().size() == 2 && tones == 1);
         elapsed.push_back(duration<double, std::milli>(steady_clock::now() - begin).count());
@@ -71,7 +85,11 @@ int main() {
     contacts.replaceRadar({});
     contacts.evaluate(alarms, {GeoPoint{11, 48}, 0}, start + 10000000);
     CHECK(contacts.tracks.size() == 4096);
-    CHECK(alarms.size() >= 1 && alarms.size() <= 2);
+    CHECK(alarms.size() == 2);
+    for (const auto& entry : alarms.list()) {
+        bool ais = entry.event.key.source == contacts.selected->source();
+        CHECK(entry.event.status == (ais ? alarms::Status::active : alarms::Status::unavailable));
+    }
     std::sort(elapsed.begin(), elapsed.end());
     std::cout << "4096 AIS + radar, navigation, pan, alarm evaluation (no rendering), median "
               << elapsed[49] << " ms, p95 " << elapsed[94] << " ms";
