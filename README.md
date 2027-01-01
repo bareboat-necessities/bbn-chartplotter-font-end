@@ -236,6 +236,13 @@ never disarm or move the watch.
   Nonzero offsets require true heading. Otherwise it binds to the original
   GNSS receiver. Incompatible receiver changes interrupt monitoring until
   the original reference is available. They never move the center.
+- **F6** and **Settings → Setup wizard** ask before interrupting an armed watch.
+  **Cancel** or Back keeps monitoring continuously. **Pause & enter** closes the
+  helm for the standalone wizard. GNSS sampling, breach timing and all helm alarms
+  stop during that interval. Arrange another watch first. Finishing or cancelling
+  setup restarts the helm with the saved center, radius and reference, a monitoring
+  gap warning and a requirement for a fresh fix. No drift during the gap can be
+  inferred. Startup setup also runs before live monitoring begins.
 - The live watch is stored in `mode.anchor.json` beside display preferences.
   After restart, check the **Monitoring gap** warning and verify fresh GNSS
   data. The same warning appears after a monitoring pause over five seconds.

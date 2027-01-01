@@ -33,7 +33,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm };
+enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, pauseWatch };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -96,6 +96,7 @@ class Helm {
     int timeout() const;
 
     const State& state() const { return model; }
+    const alarms::Service& events() const { return alarmService; }
     const alarms::Entry* topAlarm() const { return alarmService.first(); }
     const Layout& layout() const { return area; }
     chart::Vessel vesselGeometry() const { return engine->navigation().snapshot().vessel; }
@@ -184,6 +185,7 @@ class Helm {
     void drawGuard();
     void locateGuard();
     void monitorAnchor();
+    void requestSetup();
     std::unique_ptr<uwd::VulkanRenderer> widgets;
     VkRenderPass pass{};
     std::exception_ptr drawError;

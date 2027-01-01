@@ -299,7 +299,7 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         f.app.monitor();
     };
     {
-        Fixture f{window, {window, pref, storage}};
+        Fixture f{window, {window, pref, Launch{.storage = storage, .profile = chart_api::chart::setup::Profile{}}}};
         f.app.startGps("off");
         f.app.monitor();
         const auto& watch = f.app.anchorWatch();
@@ -357,21 +357,45 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         fix(f, -70.999);
         CHECK(watch.status() == anchor::Status::pending);
         f.key(SDLK_HOME);
+        f.key(SDLK_F6);
+        CHECK(!f.app.settingsRequested() && f.find("Cancel"));
+        f.key(SDLK_F6);
+        CHECK(!f.app.settingsRequested());
+        fix(f, -70.999);
+        CHECK(watch.status() == anchor::Status::pending && !watch.gap());
+        f.tap("Cancel");
+        CHECK(!f.app.settingsRequested() && watch.status() == anchor::Status::pending);
+        f.tap("Settings");
+        f.tap("Setup wizard");
+        CHECK(!f.app.settingsRequested());
+        f.app.receive({gpsd::Status::noFix});
+        f.app.monitor();
+        CHECK(watch.status() == anchor::Status::noFix && f.app.topAlarm()->audible());
+        fix(f, -70.999);
+        CHECK(watch.status() == anchor::Status::pending);
+        // The standalone wizard cannot sample. Keep the preflight warning
+        // open across a full breach interval before cancelling it.
+        for (int i = 0; i < 26; ++i) {
+            SDL_Delay(200);
+            fix(f, -70.999);
+        }
+        CHECK(watch.breached() && f.find("Cancel"));
+        CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::anchor &&
+              f.app.topAlarm()->audible());
+        f.key(SDLK_ESCAPE);
+        CHECK(!f.app.settingsRequested() && !watch.gap() && watch.breached() && f.app.topAlarm()->audible());
         if (captures) {
-            // Keep injecting fresh observations while the helm is on Home.
-            for (int i = 0; i < 26; ++i) {
-                SDL_Delay(200);
-                fix(f, -70.999);
-            }
-            CHECK(watch.breached());
-            CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::anchor &&
-                  !f.app.topAlarm()->acknowledged);
             f.tap("Alarms");
             f.tap("Acknowledge");
             CHECK(f.app.topAlarm() && f.app.topAlarm()->acknowledged);
             CHECK(watch.breached() && watch.guard()->center == center);
             f.tap("Close");
         }
+        f.tap("Settings");
+        f.tap("Setup wizard");
+        f.tap("Pause & enter");
+        CHECK(f.app.settingsRequested() && f.app.prepareToClose());
+        CHECK(watch.guard()->center == center && watch.guard()->radius == 55 && !watch.gap());
     }
     {
         Fixture demo{window, {window, pref, Launch{.storage = storage, .demo = true}}};
@@ -383,6 +407,11 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
     CHECK(watch.guard() && watch.gap() && watch.guard()->radius == 55);
     f.app.monitor();
     CHECK(watch.status() == anchor::Status::noFix);
+    CHECK(watch.guard()->reference == "11/fixture" && watch.guard()->center.longitude == -71.);
+    bool warned = false;
+    for (const auto& entry : f.app.events().list())
+        if (entry.event.key == alarms::Key{alarms::Condition::anchor, "restart"}) warned = entry.audible();
+    CHECK(warned);
     f.key(SDLK_F9);
     f.tap("Review gap");
     fix(f, -71.);
@@ -2068,7 +2097,8 @@ int main(int argc, char** argv) try {
 #ifdef HELM_GUIDANCE_FIXTURES
     capture |= argc == 3 && std::string_view(argv[1]) == "--guidance";
 #endif
-    if (capture || captureAnchor) {
+    const bool setupWatch = argc == 2 && std::string_view(argv[1]) == "--anchor-setup";
+    if (capture || captureAnchor || setupWatch) {
         chart_api::chart::initializeRuntime();
         flags |= SDL_WINDOW_VULKAN;
     }
@@ -2084,6 +2114,13 @@ int main(int argc, char** argv) try {
     CHECK(window);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (flags & SDL_WINDOW_VULKAN) {
+        if (setupWatch) {
+            auto dir = std::filesystem::temp_directory_path() /
+                       ("helm-setup-" + std::to_string(anchor::Clock::now().time_since_epoch().count()));
+            anchorWatch(window.get(), dir, false);
+            std::filesystem::remove_all(dir);
+            return 0;
+        }
         if (std::string_view(argv[1]) == "--traffic") {
             trafficCapture(window.get(), argv[2]);
             return 0;

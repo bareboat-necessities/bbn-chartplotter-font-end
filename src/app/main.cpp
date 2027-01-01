@@ -17,7 +17,7 @@
 #include <vector>
 
 namespace {
-constexpr int reopenSettings = 2;
+constexpr int reopenSettings = 2, resumeWatch = 3;
 // Release the live renderer, connections and SDL window before entering setup.
 // Chart storage and startup view changes apply to a fresh engine session.
 int run(const helm::Launch& launch) {
@@ -81,8 +81,13 @@ int run(const helm::Launch& launch) {
         if (SDL_WaitEventTimeout(&event, timeout)) {
             do {
                 const bool running = app.handle(event);
-                if ((!running || app.settingsRequested()) && app.prepareToClose())
-                    return running ? reopenSettings : 0;
+                if ((!running || app.settingsRequested()) && app.prepareToClose()) {
+                    if (!running) return 0;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+                    if (app.anchorWatch().guard()) return resumeWatch;
+#endif
+                    return reopenSettings;
+                }
             } while (--budget && SDL_PollEvent(&event));
         }
         app.monitor();
@@ -110,12 +115,18 @@ int main(int argc, char** argv) try {
     const char* chartFile = std::getenv("BBN_CHART_FILE");
     const bool skip = launch.skipSetup || launch.demo || !launch.replay.empty() || (chartFile && *chartFile);
     int step = setup::initialStep(profile, request, flags, launch.setup, skip);
+    bool interrupted = false;
     for (;;) {
-        if (step >= 0 && !setup::boatWizard(profile, request, flags, step)) return 0;
+        if (step >= 0 && !setup::boatWizard(profile, request, flags, step)) {
+            // Cancelling the standalone wizard must not exit an armed helm.
+            if (!interrupted) return 0;
+            profile = setup::Profile::read(profile.file);
+        }
         if (profile.complete() && !flags.directory)
             launch.storage.packDirectory = setup::path(profile.data.at("storage").value("packDirectory", ""));
         const int result = run(launch);
-        if (result != reopenSettings) return result;
+        interrupted = result == resumeWatch;
+        if (!interrupted && result != reopenSettings) return result;
         // The chart manager can record agreement to NOAA terms while the helm is running.
         profile = setup::Profile::read(profile.file);
         step = profile.complete() ? setup::settingsPage : setup::startPage;
