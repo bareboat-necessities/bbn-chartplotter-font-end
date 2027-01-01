@@ -9,12 +9,6 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#include <arpa/inet.h>
-#endif
 
 namespace helm::vessel {
 using Json = nlohmann::json;
@@ -31,29 +25,6 @@ int integer(const Json& object, const char* key, int low, int high) {
     return n.get<int>();
 }
 } // namespace
-
-bool Preferences::host(std::string_view value, bool udp) {
-    if (value.empty() || value.size() > 256) return false;
-    unsigned char bytes[16];
-    if (udp || value.find_first_not_of("0123456789.") == std::string_view::npos)
-        return inet_pton(AF_INET, std::string(value).c_str(), bytes) == 1;
-    if (value.starts_with('[') && value.ends_with(']'))
-        return inet_pton(AF_INET6, std::string(value.substr(1, value.size() - 2)).c_str(), bytes) == 1;
-    return value.front() != '.' && value.back() != '.' && value.find("..") == std::string_view::npos &&
-           value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") ==
-               std::string_view::npos;
-}
-
-bool Preferences::server(std::string_view address) {
-    if (address.ends_with(']')) return host(address);
-    auto colon = address.rfind(':');
-    if (colon == std::string_view::npos) return host(address);
-    int port{};
-    auto end = address.data() + address.size();
-    auto result = std::from_chars(address.data() + colon + 1, end, port);
-    return result.ec == std::errc{} && result.ptr == end && port > 0 && port <= 65535 &&
-           host(address.substr(0, colon));
-}
 
 bool Preferences::serialPort(const std::string& path) {
 #ifdef _WIN32

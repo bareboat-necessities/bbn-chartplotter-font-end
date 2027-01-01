@@ -202,6 +202,8 @@ inline std::string label(std::string_view english, uwd::Language lang) {
          "Introduzca un puerto serie"},
         {"Enter an IPv4 listen address", "IPv4-Empfangsadresse eingeben", "Saisir une adresse IPv4 locale",
          "Introduzca una dirección IPv4 local"},
+        {"Host or IP address", "Host oder IP-Adresse", "Hôte ou adresse IP", "Servidor o dirección IP"},
+        {"Enter a GPSD host", "GPSD-Host eingeben", "Saisir un hôte GPSD", "Introduzca un servidor GPSD"},
         {"Enter a host or IP address", "Host oder IP-Adresse eingeben", "Saisir un hôte ou une adresse IP",
          "Introduzca servidor o dirección IP"},
         {"Waiting for a valid message", "Warte auf gültige Daten", "En attente d’un message valide",

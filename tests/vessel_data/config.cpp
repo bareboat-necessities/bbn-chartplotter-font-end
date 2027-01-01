@@ -32,10 +32,6 @@ int main() {
     saved = Preferences::load(file);
     CHECK(saved && saved->receiverName(0) == "Cabin GPS" && saved->inputs[1].input.id == 12);
     CHECK(!saved->inputs[1].enabled && saved->inputs[1].name == "Helm");
-    CHECK(Preferences::server("boat.local:2947") && Preferences::server("[::1]:2947"));
-    CHECK(!Preferences::server("gps:0") && !Preferences::server("gps:65536") &&
-          !Preferences::server("gps:2e3"));
-    CHECK(!Preferences::host("192.168.1.300", true) && Preferences::host("0.0.0.0", true));
     CHECK(!Preferences::baud(12345) && Preferences::baud(38400));
     auto serial = *saved;
     auto& cable = serial.inputs[1].input;

@@ -7,8 +7,7 @@
 #include <uwd/controls/form.hpp>
 #include <uwd/controls/keyboard.hpp>
 #include <uwd/controls/choices.hpp>
-#include <uwd/controls/text_input.hpp>
-#include <charconv>
+#include <uwd/controls/network_input.hpp>
 
 namespace helm {
 using namespace boat;
@@ -56,16 +55,10 @@ std::string describe(ProbeResult result) {
         return "Cannot open input";
     }
 }
-int integer(std::string_view text) {
-    int value{};
-    auto end = text.data() + text.size();
-    auto result = std::from_chars(text.data(), end, value);
-    return result.ec == std::errc{} && result.ptr == end ? value : -1;
-}
 bool urlValid(std::string_view url) {
     if (!url.starts_with("http://") && !url.starts_with("https://")) return false;
     url.remove_prefix(url.find("://") + 3);
-    return Preferences::server(url.substr(0, url.find('/'))) &&
+    return HostInput::valid_server(url.substr(0, url.find('/'))) &&
            url.find_first_of("@?#\\ ") == std::string_view::npos;
 }
 void enable(Preferences& p, size_t index, bool on) {
@@ -421,12 +414,8 @@ void Helm::addConnections() {
                 : d.inputs[i - 2].input.transport == Transport::serial ? "USB or serial cable"
                                                                        : "Boat network";
         std::vector<TextInput*> fields;
-        auto field = [&](std::string label, std::string& value, int max = 128,
-                         bool numeric = false) -> TextInput& {
-            auto& input = form.add_field<TextInput>(boat::label(label, ui.language()), value,
-                                                    numeric ? InputKind::number : InputKind::text);
+        auto bindField = [&](TextInput& input, std::string& value) {
             fields.push_back(&input);
-            input.set_max_length(max);
             input.on_change = [this, &e, &value, &form, &input](std::string_view text) {
                 value = text;
                 form.set_error(input, {});
@@ -434,12 +423,19 @@ void Helm::addConnections() {
                 if (e.testing) vesselData.cancelTest();
                 e.testing = false;
             };
+        };
+        auto field = [&](std::string title, std::string& value, size_t max = 128) -> TextInput& {
+            auto& input = form.add_field<TextInput>(label(title, ui.language()), value);
+            input.set_max_length(max);
+            bindField(input, value);
             return input;
         };
-        auto validatePort = [&](TextInput& input, std::string& text) {
-            form.set_validator(input, [&text]() -> Label {
-                int n = integer(text);
-                return n > 0 && n <= 65535 ? "" : label("Enter a port from 1 to 65535", language());
+        PortInput* port = nullptr;
+        auto addPort = [&](std::string& value) {
+            port = &form.add_field<PortInput>(label("Port", ui.language()), value);
+            bindField(*port, value);
+            form.set_validator(*port, [port]() -> Label {
+                return port->value() ? "" : label("Enter a port from 1 to 65535", language());
             });
         };
         auto* entry = i >= 2 ? &d.inputs[i - 2] : nullptr;
@@ -459,11 +455,13 @@ void Helm::addConnections() {
                 e.changed = true;
             };
             if (!e.automatic) {
-                auto& host = field("Host", e.host, 250);
-                form.set_validator(host, [&e]() -> Label {
-                    return Preferences::host(e.host) && e.host != "off" ? "" : "Enter a GPSD host";
+                auto& host = form.add_field<HostInput>(label("Host", ui.language()), e.host);
+                host.set_max_length(250); // Leave space for the colon and five port digits.
+                bindField(host, e.host);
+                form.set_validator(host, [&host]() -> Label {
+                    return host.valid() && host.text() != "off" ? "" : label("Enter a GPSD host", language());
                 });
-                validatePort(field("Port", e.gpsPort, 5, true), e.gpsPort);
+                addPort(e.gpsPort);
             }
             auto& pin = field("GPSD device", d.device, 127);
             pin.set_placeholder("Optional device path");
@@ -482,29 +480,36 @@ void Helm::addConnections() {
             auto& format =
                 form.add_field<Button>(label("Data format", ui.language()), protocols[int(c->protocol)]);
             format.on_tap = [gotoPage] { gotoPage(Tab::protocol); };
-            auto& address = field(serial ? "Serial port"
-                                  : udp  ? "UDP listen address"
-                                         : "TCP host",
-                                  c->address, serial ? 320 : 256);
-            address.set_placeholder(serial ? "Enter port or choose below"
-                                    : udp  ? "0.0.0.0"
-                                           : "Host or IP address");
-            form.set_validator(address, [c, serial, udp]() -> Label {
-                if (serial)
-                    return Preferences::serialPort(c->address) ? ""
-                                                               : label("Enter a serial port", language());
-                return Preferences::host(c->address, udp) ? ""
-                       : udp                              ? label("Enter an IPv4 listen address", language())
-                                                          : label("Enter a host or IP address", language());
-            });
             if (serial) {
+                auto& address = field("Serial port", c->address, 320);
+                address.set_placeholder("Enter port or choose below");
+                form.set_validator(address, [c]() -> Label {
+                    return Preferences::serialPort(c->address) ? "" : label("Enter a serial port", language());
+                });
                 button("Available ports", [gotoPage] { gotoPage(Tab::ports); });
                 auto& rate = form.add_field<Button>(label("Baud rate", ui.language()),
                                                     c->portOrBaud ? std::to_string(c->portOrBaud)
                                                                   : label("Auto", ui.language()));
                 rate.on_tap = [gotoPage] { gotoPage(Tab::baud); };
-            } else
-                validatePort(field("Port", e.port, 5, true), e.port);
+            } else {
+                if (udp) {
+                    auto& address =
+                        form.add_field<IPv4Input>(label("UDP listen address", ui.language()), c->address);
+                    address.set_placeholder("0.0.0.0");
+                    bindField(address, c->address);
+                    form.set_validator(address, [&address]() -> Label {
+                        return address.valid() ? "" : label("Enter an IPv4 listen address", language());
+                    });
+                } else {
+                    auto& host = form.add_field<HostInput>(label("TCP host", ui.language()), c->address);
+                    host.set_placeholder(label("Host or IP address", ui.language()));
+                    bindField(host, c->address);
+                    form.set_validator(host, [&host]() -> Label {
+                        return host.valid() ? "" : label("Enter a host or IP address", language());
+                    });
+                }
+                addPort(e.port);
+            }
         }
         auto& nameValue = entry ? entry->name : i ? d.remoteName : d.gpsName;
         auto suggest = [this, &e, &nameValue] {
@@ -530,14 +535,14 @@ void Helm::addConnections() {
         form.set_validator(text, [&text]() -> Label {
             return text.text().size() <= 128 ? "" : label("Use a shorter name", language());
         });
-        auto prepare = [&form, &d, &e, c, i, suggest, &text, &nameValue] {
+        auto prepare = [&form, &d, &e, c, i, port, suggest, &text, &nameValue] {
             if (!form.validate()) return false;
             if (c && c->transport == Transport::serial) {
                 c->address = stablePort(c->address);
                 suggest();
                 text.set_text(nameValue);
             } else if (c)
-                c->portOrBaud = integer(e.port);
+                c->portOrBaud = *port->value();
             if (!i) d.gpsd = e.automatic ? "" : e.host + ":" + e.gpsPort;
             return true;
         };
@@ -545,12 +550,12 @@ void Helm::addConnections() {
         auto& test = form.add<Row>();
         form.set_size(test, 48);
         test.set_padding(0);
-        auto& check = action(test, testable ? "Test input" : "Validate", [this, &e, prepare, testable, c] {
+        auto& check = action(test, testable ? "Test input" : "Validate", [this, &e, prepare, testable, c, port] {
             if (!prepare()) return;
             if (!testable)
                 e.message = "Settings valid · no live test";
             else {
-                Input probe = c ? *c : Input{199, Protocol::ubx, Transport::tcp, e.host, integer(e.gpsPort)};
+                Input probe = c ? *c : Input{199, Protocol::ubx, Transport::tcp, e.host, *port->value()};
                 e.testing = vesselData.test(probe);
                 if (!e.testing) e.message = "Cannot test this input";
             }

@@ -52,14 +52,14 @@ else()
     set(CHART_API_BUILD_TESTS ${BUILD_TESTING})
 endif()
 FetchContent_Declare(chart_api
-    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/8ec39be0c67c678a608a608533c6cc8e5e23bdde
-    URL_HASH SHA256=b5c939553363dab1364c489a88b2bab276a5a058970e1a2b80a55e3587c8ede2)
+    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/602ba24e2eb23e29880c4ddfe948808f6e2fc046
+    URL_HASH SHA256=1070b9ab8eb66123176571157b9419b2e547d76871693b9f952919c688f7026e)
 
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
 FetchContent_Declare(uwd
-    URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/11b910fbad8d5cf75c6ac6c573e41aafd710d599
-    URL_HASH SHA256=4e3d2222aa0c9f8633671bc955a1445f2c5685870886cbc7fc6758ffca4fc72a)
+    URL https://codeload.github.com/bareboat-necessities/ui-widgets-depot/tar.gz/fdf22faa6b48b1734b742941ee4e0db640a534c9
+    URL_HASH SHA256=fc93bb06cc3adc1ec7f130ff453d92e18bd5735f87e2b0af453c8a13a4db7a13)
 if(HELM_INSTALLED_SDK)
     if(NOT HELM_FULL_CHART)
         message(FATAL_ERROR "HELM_INSTALLED_SDK requires HELM_FULL_CHART")
