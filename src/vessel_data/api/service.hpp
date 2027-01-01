@@ -48,6 +48,7 @@ struct Health {
     uint64_t messages{}, errors{}, lastInputUs{};
     uint64_t startedUs{};
     int depthOffsetCm{};
+    uint64_t bytes{}, lastAcceptedUs{}, lastPeer{}, lastAisUs{}, aisPeer{};
     bool operator==(const Health&) const = default;
 };
 struct Options {
@@ -74,6 +75,12 @@ struct Snapshot {
     signalk_mini::NavigationSnapshot data;
     Clock::time_point captured{};
     std::vector<Health> connections;
+    Status gpsStatus{Status::searching};
+    const Health* health(unsigned id) const {
+        for (const auto& link : connections)
+            if (link.id == id) return &link;
+        return nullptr;
+    }
     int depthOffsetCm() const {
         auto& m = data[Q::DepthTransducerM];
         for (const auto& c : connections)
@@ -127,6 +134,7 @@ class Service {
 
   public:
     ~Service();
+    static bool signalKSupported();
     // Serialize lifecycle calls on the application thread. Wake only signals pending data.
     void start(Options, std::function<void()> wake = {});
     void cancel();

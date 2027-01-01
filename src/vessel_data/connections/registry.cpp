@@ -15,6 +15,14 @@ namespace helm::vessel {
 using namespace std::chrono_literals;
 using namespace signalk_mini;
 
+bool Service::signalKSupported() {
+#ifdef VESSEL_SIGNALK
+    return true;
+#else
+    return false;
+#endif
+}
+
 void validate(const Options& options) {
     std::array<bool, 256> used{};
     if (options.inputs.size() > 16 || options.recovery < 0ms || options.recovery > 1min)
@@ -55,6 +63,7 @@ class Local {
         seatalk.reset_stream();
         nmea.disconnect(config.id, 0, micros(time));
         health.connected = false;
+        health.lastInputUs = health.lastAcceptedUs = health.lastAisUs = 0;
         ++health.errors;
         retry = time.monotonic + delay;
         delay = std::min(30000ms, delay * 2);
@@ -112,9 +121,13 @@ class Local {
                          partial.starts_with("!AIVDO,"))) {
                         auto source = serial.valid() ? ship_data_model::SensorSource::serial
                                                      : ship_data_model::SensorSource::tcp;
-                        if (nmea.feed_line(partial.c_str(), config.id, now, true, source, peer))
+                        if (nmea.feed_line(partial.c_str(), config.id, now, true, source, peer)) {
                             ++health.messages;
-                        else
+                            if (partial.starts_with("!AIVDM,") || partial.starts_with("!AIVDO,")) {
+                                health.lastAisUs=now;
+                                health.aisPeer=peer;
+                            }
+                        } else
                             ++health.errors;
                     }
                     partial.clear();
@@ -154,7 +167,13 @@ class Local {
             if (!n) break;
             delay = 250ms;
             health.lastInputUs = micros(time);
+            health.bytes += n;
+            const auto before = health.messages;
             decode(data, n, health.lastInputUs);
+            if (health.messages > before) {
+                health.lastAcceptedUs = health.lastInputUs;
+                health.lastPeer = udp.valid() ? udp.sender() : 0;
+            }
         }
     }
 };
@@ -204,6 +223,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
 #else
     if (!options.signalk.empty()) model.connections.push_back({200, false, 0, 1});
 #endif
+
     auto tick = [&] {
         probe.poll(options);
         auto time = options.clock();

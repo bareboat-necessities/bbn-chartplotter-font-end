@@ -96,17 +96,17 @@ controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-a
 
 ### Onboard instruments
 
-Choose **Settings → Connections and sources**. Add a receiver, select
+Choose **Settings → Boat data → Add device**. Select
 NMEA 0183, AIS only, SeaTalk 1 or UBX, enter a serial device, TCP host or
 UDP listener, then enable and save. Set priorities and transducer calibration
 under **Data sources**. The embedded receiver works offline. For a remote
-Signal K server, select **Next** from GPSD, enter a discovery URL, enable it
+Signal K server, open **Devices → GPS service → Edit → Next**, enter a discovery URL, enable it
 and save. See the [connection guide](docs/vessel-data.md#touch-setup)
 for examples, receiver tests and status indicators.
 
 ### GPSD
 
-[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Connections and sources**.
+[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Boat data**.
 
 The helm checks `127.0.0.1:2947` and then looks for a single IPv4
 `_gpsd._tcp` service on the local network using Avahi or Windows DNS-SD.

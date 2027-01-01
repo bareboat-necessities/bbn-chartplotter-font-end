@@ -28,6 +28,7 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
     // A new WATCH has a live socket but no fix from this daemon yet.
     model.status = Status::searching;
     health.connected = true;
+    health.lastInputUs = health.lastAcceptedUs = 0;
     std::string_view pending(request);
     std::string buffer;
     bool received = false;
@@ -48,6 +49,8 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
             pending.remove_prefix(n);
             continue;
         }
+        health.bytes += n;
+        health.lastInputUs = micros(options.clock());
         buffer.append(data, n);
         size_t start = 0;
         for (;;) {
@@ -56,7 +59,7 @@ bool watch(std::stop_token stop, Model& model, const Options& options, const Pub
             auto time = options.clock();
             if (model.read(std::string_view(buffer).substr(start, end - start), time)) {
                 ++health.messages;
-                health.lastInputUs = micros(time);
+                health.lastAcceptedUs = micros(time);
                 model.endpoint = endpoint;
                 received = true;
                 deadline = Clock::now() + 15s;
