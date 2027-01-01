@@ -46,6 +46,15 @@ void contacts() {
     CHECK(contacts.selection() && contacts.selection()->estimate.approach.distance.value() < 1);
     CHECK(contacts.selection()->report->providerCpaM == 2300);
     CHECK(alarms.size() == 6); // close range and future CPA, independent for each source
+    // Apply edited limits to the same contacts, without another sensor report.
+    helm::alarms::Limits edit;
+    edit.values = {.01, .1, .05, 0};
+    contacts.limits = edit.encounters();
+    contacts.evaluate(alarms, boat, now);
+    CHECK(!alarms.size());
+    contacts.limits = {};
+    contacts.evaluate(alarms, boat, now);
+    CHECK(alarms.size() == 6);
     contacts.evaluate(alarms, {}, now + 1);
     CHECK(alarms.size() == 6 && contacts.selection()->risk.uncertain());
     for (auto& e : alarms.list()) CHECK(e.event.status == Status::unavailable);
@@ -152,7 +161,7 @@ int main() {
     contacts();
     beacons();
     const std::string_view settings[]{"--close-nm", "0.2", "--cpa-nm", "1", "--tcpa-minutes", "5"};
-    auto limits = helm::parseLaunch(settings).encounters;
+    auto limits = helm::alarms::Limits{}.effective(helm::parseLaunch(settings).alarmOverrides).encounters();
     CHECK(limits.close == .2 * 1852 && limits.cpa == 1852 && limits.horizon == 300);
     for (auto bad : {"0", "-1", "21", "inf", "nan", "1NM"}) {
         const std::string_view args[]{"--cpa-nm", bad};

@@ -33,7 +33,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm };
+enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, limits, limitKeypad };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -206,6 +206,9 @@ class Helm {
     alarms::Audio sound;
     alarms::Service alarmService{std::ref(sound)};
     alarms::Depth depthAlarm;
+    alarms::LimitEditor limitEditor;
+    void applyLimits();
+    void addLimits();
     double shallowMetres{};
     std::set<alarms::Key> reportedRadar;
     size_t alarmIndex{};

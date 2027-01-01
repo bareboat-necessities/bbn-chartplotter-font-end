@@ -341,6 +341,7 @@ void Helm::addPanel() {
         return addAnchor();
 #endif
     if (panel == Panel::alarms) return addAlarms();
+    if (panel == Panel::limits || panel == Panel::limitKeypad) return addLimits();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };
         const float s = area.scale;
@@ -453,7 +454,8 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Close  ·  Watch unavailable", close);
     } else if (panel == Panel::settings) {
-        button({full.x, y - 125, full.width, 48}, "Instruments", [this] { open(Panel::instruments); });
+        button({right.x, y - 125, right.width, 48}, "Alarm limits", [this] { open(Panel::limits); });
+        button({full.x, y - 125, left.width, 48}, "Instruments", [this] { open(Panel::instruments); });
         const auto boatTitle = boat::label("Boat data",boat::language());
         button({full.x, y - 69, model.replay ? left.width : full.width, 48}, model.replay ? "Voyage replay" : boatTitle.c_str(),
                [this] { open(model.replay ? Panel::playback : Panel::connections); });

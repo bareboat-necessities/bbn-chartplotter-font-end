@@ -264,7 +264,9 @@ locating devices) use the same conservative **display** retention. Mark a
 position stale after 180 s, and evict a target after 600 s without any report
 or earlier under capacity pressure. A static change does not refresh a fix.
 Reports with no position use last receipt for the stale flag. Use the
-individual position, speed and course times for predictions.
+individual position, speed and course times for predictions. Solid arrows
+show true heading and outlined arrows show COG. Each expires independently
+after 30 seconds. A dot means neither is current.
 
 New voyage records include target category, static details, quality flags,
 motion times, remote field ownership and the latest received safety text.
@@ -476,6 +478,27 @@ sends a command, nor acknowledges an instrument. Only the source resolves an eve
 Escalation and recurrence sound again. Unacknowledged warnings repeat every 12 s.
 Use **Test sound** before relying on the speakers. A device or queue failure shows
 **Sound failed**. The application cannot detect muted speakers.
+
+Open **Settings → Alarm limits** to edit proximity, CPA, TCPA and corrected
+depth. Tap a row, enter the number on the keypad and tap **Done**. Use **Off**
+on the depth keypad to disable shallow warnings. **Back** discards the keypad
+entry. **Defaults** stages the factory settings. **Cancel** discards the draft.
+**Save** writes `mode.alarms.json` beside the display preferences and applies
+the limits on the next monitoring tick. A failed save leaves the running
+limits unchanged. A damaged file raises a storage warning and loads defaults.
+
+| Limit | Default | Allowed | Run-only option |
+| --- | --- | --- | --- |
+| Immediate proximity | 0.1 NM | >0 to 20 NM | `--close-nm` |
+| Closest point of approach | 0.5 NM | >0 to 20 NM | `--cpa-nm` |
+| Time to CPA | 15 min | >0 to 60 min | `--tcpa-minutes` |
+| Shallow depth | Off | Off or >0 to 1,000 m | `--shallow-metres` |
+
+Explicit launch options take precedence for this run. Rows marked **CLI**
+show the effective value and keep their saved preferences even on reset.
+Use `--shallow-metres=off` to temporarily disable a saved depth alarm.
+The [encounter limits](docs/traffic/README.md#local-calculation) apply to
+both AIS and radar contacts and never change scanner settings.
 
 Use `--shallow-metres=2.5` to alert at or below 2.5 m on the selected corrected
 sounder reading (transducer plus the configured signed offset). The threshold is off

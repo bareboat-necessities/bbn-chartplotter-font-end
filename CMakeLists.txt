@@ -70,7 +70,7 @@ else()
 endif()
 FetchContent_MakeAvailable(uwd)
 
-add_library(helm STATIC src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
+add_library(helm STATIC src/alarms/limits.cpp src/ui/limits.cpp src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
      src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
     src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp
     src/traffic/contact.cpp src/traffic/encounter.cpp src/radar/contact.cpp src/ui/traffic.cpp
@@ -162,6 +162,8 @@ if(BUILD_TESTING)
     set_tests_properties(helm-boat-data-locale PROPERTIES TIMEOUT 30 ENVIRONMENT "SDL_VIDEODRIVER=dummy;LC_ALL=de_DE.UTF-8")
     add_test(NAME frontend-smoke COMMAND ${PROJECT_NAME} --smoke-test)
     set_tests_properties(frontend-smoke PROPERTIES TIMEOUT 15 ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+    add_test(NAME helm-alarm-limits COMMAND helm-tests --alarm-limits)
+    set_tests_properties(helm-alarm-limits PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;LC_ALL=C")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
