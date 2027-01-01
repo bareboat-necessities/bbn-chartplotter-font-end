@@ -1,6 +1,6 @@
 # Helm issue #36 · Full-chart regression evidence
 
-[Tracking issue](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/issues/36) · [Source under test](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/tree/2fdb91de756132fe0a5178a2afb307ac1f4b8134d6b3e0bab8f3d922630aff1b)
+[Tracking issue](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/issues/36) · [Source under test](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/tree/ee59fe3379fa9c843fcb107dd77758a2c983708ea902034ba2d241cd1fb36209)
 
 **Experimental software. Do not use these simulated scenarios for navigation or emergencies.** The chart fixtures run on Debian Trixie amd64 with Xvfb, Mesa software Vulkan and SDL dummy audio. No live scanner, physical GNSS receiver, loudspeaker or vessel was used.
 
@@ -56,6 +56,8 @@ build/traffic-load-tests
 
 All 45 offline and loopback CTests passed on the combined code. The boat setup CLI, full-chart storage and reset regressions, traffic, route and anchor captures and Vulkan smoke test also passed. [CTest results](ctest.txt) include the radar emulator and the vessel, replay and connector fixtures.
 
+The review regressions check radar marker placement during heading loss and recovery, target clearing on a replay rewind, and a change from tracking to lost within one timestamp. The encounter tests keep a close-range warning active when motion is unavailable. Two broadcasts within a single publication interval preserve the emergency status of an active AIS-MOB device even when the latest text changes to `ASSISTANCE`. The replay fixture checks this again after seeking.
+
 **Load case** · Each of 100 steps updates 32 of 4,096 AIS targets, an independent radar track with an identical printed number, ownship and chart pan. Both proximity warnings stayed distinct. The ten simulated seconds produced two warning starts and one combined initial sound. Selection survived movement and a stalled-reader refresh. The radar warning became unavailable on withdrawal. A simulated seek removed earlier traffic warnings and preserved MOB.
 
 The optional [Vulkan test patch](render-load.patch) draws the chart and contact overlays at 800 × 480. In a disposable checkout of the linked revision, apply it with `git apply`, rebuild `traffic-load-tests` and run the executable under Xvfb from a writable directory. The patch uses offline chart mode with an isolated `load-cache` directory. [Before density adjustment](traffic/before-density.png) and [after](traffic/dense.png) show the same synthetic grid. Rendering uses Mesa llvmpipe. These measurements include neither a physical display nor a real GPU.
@@ -66,11 +68,11 @@ Three Release runs used the same synthetic contacts and a four-CPU cloud environ
 
 | Run | Update median | Update p95 | With rendering median | With rendering p95 | With rendering peak RSS |
 |---|---:|---:|---:|---:|---:|
-| 1 | 6.7 ms | 11.1 ms | 58.2 ms | 175.1 ms | 238,328 KiB |
-| 2 | 5.2 ms | 8.2 ms | 67.5 ms | 198.0 ms | 234,088 KiB |
-| 3 | 6.3 ms | 10.5 ms | 61.5 ms | 103.5 ms | 233,052 KiB |
+| 1 | 6.9 ms | 12.9 ms | 49.0 ms | 98.8 ms | 234,156 KiB |
+| 2 | 5.5 ms | 8.4 ms | 44.1 ms | 126.8 ms | 233,200 KiB |
+| 3 | 4.5 ms | 7.2 ms | 27.5 ms | 94.2 ms | 234,948 KiB |
 
-At this artificial density, software rendering can take nearly 200 ms per update at the 95th percentile. Peak RSS describes these finite runs. Long-duration field performance on marine hardware remains unmeasured. An earlier trial with the chart engine's default network settings logged terrain tile read errors. These results use the helm's offline setting and a separate cache. All three reruns finished without those errors.
+At this artificial density, the slowest run had a software rendering time of 126.8 ms at the 95th percentile. Peak RSS describes these finite runs. Long-duration field performance on marine hardware remains unmeasured. An earlier trial with the chart engine's default network settings logged terrain tile read errors. These results use the helm's offline setting and a separate cache. All three reruns finished without those errors.
 
 ## Build and test records
 
@@ -83,4 +85,4 @@ The [optimized Trixie amd64 suite](release-ctest.txt) also passed 45 of 45 cases
 | [#39](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/pull/39) | AIS lifecycle | [189fcd8](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/commit/189fcd8dec2fabb51ff32cdc5c92e5ccaf81eccc0b138709d36b94535f10044f) | [Build and release](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53194424668) | [Runtime reliability](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53194424787) |
 | [#41](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/pull/41) | Anchor watch | [c8943b8](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/commit/c8943b8b3a2251e88cb6ca758edb763d99457f5ecfc1f4522fe426901a46b51c) | [Build and release](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53194028547) | [Runtime reliability](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53194028531) |
 | [#40](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/pull/40) | Active guidance | [ba47f40](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/commit/ba47f401258fbffb509705e03322e11416207025aea82699a0b722f239e48e51) | [Build and release](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53194776094) | [Runtime reliability](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53194776108) |
-| [#42](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/pull/42) | Traffic and encounters | [2fdb91d](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/commit/2fdb91de756132fe0a5178a2afb307ac1f4b8134d6b3e0bab8f3d922630aff1b) | [Build and release](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53196164328) | [Runtime reliability](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53196164300) |
+| [#42](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/pull/42) | Traffic and encounters | [ee59fe3](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/commit/ee59fe3379fa9c843fcb107dd77758a2c983708ea902034ba2d241cd1fb36209) | [Build and release](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53201011634) | [Runtime reliability](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/actions/runs/53201011649) |

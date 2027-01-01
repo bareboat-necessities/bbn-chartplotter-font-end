@@ -1,96 +1,96 @@
 Internal ctest changing into directory: build
 Test project build
       Start  1: alarm-service
- 1/45 Test  #1: alarm-service ....................   Passed    0.00 sec
+ 1/45 Test  #1: alarm-service ....................   Passed    0.01 sec
       Start  2: gpsd-protocol
- 2/45 Test  #2: gpsd-protocol ....................   Passed    0.01 sec
+ 2/45 Test  #2: gpsd-protocol ....................   Passed    0.02 sec
       Start  3: vessel-chart
- 3/45 Test  #3: vessel-chart .....................   Passed    0.10 sec
+ 3/45 Test  #3: vessel-chart .....................   Passed    0.22 sec
       Start  4: radar-protocol
- 4/45 Test  #4: radar-protocol ...................   Passed    0.02 sec
+ 4/45 Test  #4: radar-protocol ...................   Passed    0.03 sec
       Start  5: radar-readonly
- 5/45 Test  #5: radar-readonly ...................   Passed    0.65 sec
+ 5/45 Test  #5: radar-readonly ...................   Passed    0.73 sec
       Start  6: radar-no-compass
- 6/45 Test  #6: radar-no-compass .................   Passed    0.63 sec
+ 6/45 Test  #6: radar-no-compass .................   Passed    1.21 sec
       Start  7: radar-reconnect
- 7/45 Test  #7: radar-reconnect ..................   Passed    2.24 sec
+ 7/45 Test  #7: radar-reconnect ..................   Passed    1.46 sec
       Start  8: radar-range
- 8/45 Test  #8: radar-range ......................   Passed    0.84 sec
+ 8/45 Test  #8: radar-range ......................   Passed    1.41 sec
       Start  9: radar-replay
- 9/45 Test  #9: radar-replay .....................   Passed    1.60 sec
+ 9/45 Test  #9: radar-replay .....................   Passed    0.89 sec
       Start 10: radar-commands
-10/45 Test #10: radar-commands ...................   Passed    0.67 sec
+10/45 Test #10: radar-commands ...................   Passed    0.70 sec
       Start 11: radar-failure
-11/45 Test #11: radar-failure ....................   Passed    0.63 sec
+11/45 Test #11: radar-failure ....................   Passed    1.67 sec
       Start 12: radar-http-error
-12/45 Test #12: radar-http-error .................   Passed    1.40 sec
+12/45 Test #12: radar-http-error .................   Passed    0.69 sec
       Start 13: radar-no-reply
-13/45 Test #13: radar-no-reply ...................   Passed    0.65 sec
+13/45 Test #13: radar-no-reply ...................   Passed    1.24 sec
       Start 14: radar-unsupported
-14/45 Test #14: radar-unsupported ................   Passed    0.64 sec
+14/45 Test #14: radar-unsupported ................   Passed    0.71 sec
       Start 15: radar-disabled
-15/45 Test #15: radar-disabled ...................   Passed    0.66 sec
+15/45 Test #15: radar-disabled ...................   Passed    0.77 sec
       Start 16: radar-targets
-16/45 Test #16: radar-targets ....................   Passed    1.81 sec
+16/45 Test #16: radar-targets ....................   Passed    1.03 sec
       Start 17: radar-slow-refresh
-17/45 Test #17: radar-slow-refresh ...............   Passed    7.41 sec
+17/45 Test #17: radar-slow-refresh ...............   Passed    7.36 sec
       Start 18: radar-revoke
-18/45 Test #18: radar-revoke .....................   Passed    1.01 sec
+18/45 Test #18: radar-revoke .....................   Passed    0.93 sec
       Start 19: radar-registration
-19/45 Test #19: radar-registration ...............   Passed    0.12 sec
+19/45 Test #19: radar-registration ...............   Passed    0.09 sec
       Start 20: radar-layout
-20/45 Test #20: radar-layout .....................   Passed    4.34 sec
+20/45 Test #20: radar-layout .....................   Passed    4.15 sec
       Start 21: encounters
-21/45 Test #21: encounters .......................   Passed    0.12 sec
+21/45 Test #21: encounters .......................   Passed    0.15 sec
       Start 22: traffic-load
-22/45 Test #22: traffic-load .....................   Passed    3.25 sec
+22/45 Test #22: traffic-load .....................   Passed    2.52 sec
       Start 23: anchor-watch
-23/45 Test #23: anchor-watch .....................   Passed    0.03 sec
+23/45 Test #23: anchor-watch .....................   Passed    0.04 sec
       Start 24: man-overboard-tests
 24/45 Test #24: man-overboard-tests ..............   Passed    0.10 sec
       Start 25: route-touch-tests
-25/45 Test #25: route-touch-tests ................   Passed    7.16 sec
+25/45 Test #25: route-touch-tests ................   Passed    5.10 sec
       Start 26: helm-live-instruments
-26/45 Test #26: helm-live-instruments ............   Passed    5.70 sec
+26/45 Test #26: helm-live-instruments ............   Passed    5.55 sec
       Start 27: helm-boat-data
-27/45 Test #27: helm-boat-data ...................   Passed    6.38 sec
+27/45 Test #27: helm-boat-data ...................   Passed    6.15 sec
       Start 28: helm-instruments
-28/45 Test #28: helm-instruments .................   Passed    5.09 sec
+28/45 Test #28: helm-instruments .................   Passed    4.52 sec
       Start 29: helm-interactions
-29/45 Test #29: helm-interactions ................   Passed   28.58 sec
+29/45 Test #29: helm-interactions ................   Passed   23.82 sec
       Start 30: helm-boat-data-locale
-30/45 Test #30: helm-boat-data-locale ............   Passed    0.72 sec
+30/45 Test #30: helm-boat-data-locale ............   Passed    0.84 sec
       Start 31: frontend-smoke
-31/45 Test #31: frontend-smoke ...................   Passed    0.26 sec
+31/45 Test #31: frontend-smoke ...................   Passed    0.30 sec
       Start 32: vessel-mini-compatibility
-32/45 Test #32: vessel-mini-compatibility ........   Passed    0.00 sec
+32/45 Test #32: vessel-mini-compatibility ........   Passed    0.01 sec
       Start 33: vessel-replay
-33/45 Test #33: vessel-replay ....................   Passed    0.18 sec
+33/45 Test #33: vessel-replay ....................   Passed    0.20 sec
       Start 34: vessel-traffic
-34/45 Test #34: vessel-traffic ...................   Passed    0.06 sec
+34/45 Test #34: vessel-traffic ...................   Passed    0.07 sec
       Start 35: vessel-history
-35/45 Test #35: vessel-history ...................   Passed    0.00 sec
+35/45 Test #35: vessel-history ...................   Passed    0.01 sec
       Start 36: vessel-config
-36/45 Test #36: vessel-config ....................   Passed    0.01 sec
+36/45 Test #36: vessel-config ....................   Passed    0.02 sec
       Start 37: vessel-peers
 37/45 Test #37: vessel-peers .....................   Passed    0.01 sec
       Start 38: vessel-service
-38/45 Test #38: vessel-service ...................   Passed    0.02 sec
+38/45 Test #38: vessel-service ...................   Passed    0.03 sec
       Start 39: vessel-serial
-39/45 Test #39: vessel-serial ....................   Passed    4.03 sec
+39/45 Test #39: vessel-serial ....................   Passed    4.06 sec
       Start 40: vessel-connectors
-40/45 Test #40: vessel-connectors ................   Passed    5.54 sec
+40/45 Test #40: vessel-connectors ................   Passed    5.51 sec
       Start 41: vessel-remote
-41/45 Test #41: vessel-remote ....................   Passed    1.93 sec
+41/45 Test #41: vessel-remote ....................   Passed    1.92 sec
       Start 42: vessel-stall-discovery
-42/45 Test #42: vessel-stall-discovery ...........   Passed    0.39 sec
+42/45 Test #42: vessel-stall-discovery ...........   Passed    0.48 sec
       Start 43: vessel-stall-rest
-43/45 Test #43: vessel-stall-rest ................   Passed    0.44 sec
+43/45 Test #43: vessel-stall-rest ................   Passed    0.48 sec
       Start 44: vessel-stall-upgrade
-44/45 Test #44: vessel-stall-upgrade .............   Passed    0.72 sec
+44/45 Test #44: vessel-stall-upgrade .............   Passed    0.53 sec
       Start 45: gpsd-connection
-45/45 Test #45: gpsd-connection ..................   Passed    6.71 sec
+45/45 Test #45: gpsd-connection ..................   Passed    6.65 sec
 
 100% tests passed, 0 tests failed out of 45
 
-Total Test time (real) = 102.91 sec
+Total Test time (real) =  94.45 sec
