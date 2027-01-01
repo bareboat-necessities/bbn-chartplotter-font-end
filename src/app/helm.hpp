@@ -163,6 +163,7 @@ class Helm {
     void monitorTraffic();
     void addTraffic();
     void openTraffic();
+    void refreshRadar();
     void showTraffic(const vessel::TrafficUpdate&);
     void inspectTraffic(uwd::Point);
     void centerOnFix();
@@ -179,6 +180,7 @@ class Helm {
     void requestMob();
     void launchRoutes();
     void updateTools();
+    void refreshMarkStorage();
     bool toolInput(SDL_Event);
     bool chartBusy() const;
 #endif

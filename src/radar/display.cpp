@@ -144,7 +144,7 @@ void Display::visibility(Engine &engine, bool active) {
 std::optional<GeoPosition> Display::chartOrigin(RadarTime now, bool live) const {
     const auto& channel = secondary ? *secondary : *this;
     if (chart.empty() || view == ViewMode::scope || (view == ViewMode::split && splitChannel.empty()) ||
-        !channel.data.online || (live && (channel.data.demo || channel.data.source.replay)) ||
+        !channel.data.online || (live && (channel.simulated() || channel.data.source.replay)) ||
         !channel.north || !channel.origin || channel.registeredId.empty() ||
         channel.latestSlot >= channel.rows.size()) return {};
     const auto& latestRow = channel.rows[channel.latestSlot];
@@ -334,11 +334,14 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
     (void)mode;
 #endif
 }
+bool Display::simulated() const {
+    return data.demo || (data.radars.contains(selection.id) &&
+                         data.radars.at(selection.id).value("brand", "") == "Emulator");
+}
+
 std::string Display::status() const {
     if (!data.online) return data.connection + " · Monitoring unavailable";
-    const bool simulated = data.demo || (data.radars.contains(selection.id) &&
-                                         data.radars.at(selection.id).value("brand", "") == "Emulator");
-    auto tag = data.source.replay ? "REPLAY" : simulated ? "SIM" : "LIVE";
+    auto tag = data.source.replay ? "REPLAY" : simulated() ? "SIM" : "LIVE";
     auto age = std::chrono::duration<double>(Clock::now() - latest).count();
     char line[160];
     std::snprintf(line, sizeof line, "%s  %s  %s  Scan %.2f NM   %.1fs  %s", tag, selection.id.c_str(),

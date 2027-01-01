@@ -416,7 +416,7 @@ sounder reading (transducer plus the configured signed offset). The threshold is
 by default. Recovery needs 0.3 m of clearance above the threshold. Missing depth
 is reported separately and does not clear a shallow condition. The monitor checks
 GNSS, depth, the active leg, MOB and mark storage between bounded input batches,
-including while hidden. Radar notifications come only from monitored channels.
+including while hidden. GNSS loss is immediate and recovery needs two seconds of continuous fixes. Radar notifications come only from monitored channels.
 Leaving Radar or opening Source stops the stream and shows monitoring unavailable
 for a configured source. No autonomous radar monitoring or control is implied.
 Alarms and acknowledgements are local to this run. A restored MOB alarms again.

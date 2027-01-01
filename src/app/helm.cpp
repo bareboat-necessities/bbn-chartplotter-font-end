@@ -223,7 +223,7 @@ void Helm::reset() {
             scope->resetNotice.clear();
         } else {
             const auto& channel = scope->secondary ? *scope->secondary : *scope;
-            const auto reason = liveSession && channel.data.demo ? "Simulated radar"
+            const auto reason = liveSession && channel.simulated() ? "Simulated radar"
                                 : !channel.data.online ? "Radar offline"
                                 : channel.reason.empty() ? "No registered antenna" : channel.reason;
             scope->resetNotice = "Cannot center · " + reason;
@@ -370,8 +370,10 @@ bool Helm::handle(const SDL_Event& event) {
     }
 
     // Replace the controls only after Depot has finished dispatching the gesture.
+    const bool editingRadar = scope && scope->sheet == radar::Sheet::source && ui.text_request();
     if (std::exchange(trafficChanged, false) || std::exchange(instrumentEditor.changed, false) || std::exchange(editor.changed, false) ||
-        (scope && scope->rebuild && !(field && ui.text_request())) || resized || before.page != model.page || before.panel != model.panel ||
+        (scope && scope->rebuild && !editingRadar) || resized || before.page != model.page ||
+        before.panel != model.panel ||
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
@@ -400,6 +402,16 @@ bool Helm::needsClock() const {
 #endif
 }
 
+void Helm::refreshRadar() {
+    if (hidden) return;
+    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
+        scope->tick(*engine, static_cast<int>(model.mode));
+        // A connection status update must not remove a focused server field.
+        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
+        ui.invalidate();
+    }
+}
+
 bool Helm::render() {
     if (hidden) return false;
     refreshGps();
@@ -421,12 +433,7 @@ bool Helm::render() {
         editor.now = vessel::Clock::now();
         ui.invalidate();
     }
-    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
-        scope->tick(*engine, static_cast<int>(model.mode));
-        // A connection status update must not remove a focused server field.
-        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
-        ui.invalidate();
-    }
+    refreshRadar();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) updateTools();
 #endif
