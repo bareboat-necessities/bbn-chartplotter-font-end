@@ -47,6 +47,10 @@ struct ConnectionEditor {
     signalk_mini::ReceiverId transducer;
     int reference{};
     Placement placement;
+    struct Receivers {
+        vessel::GnssReceiver active, gpsd;
+        bool operator==(const Receivers&) const = default;
+    } listed;
     bool calibrating{}, preferring{};
     vessel::Device device{vessel::Device::none};
     vessel::Clock::time_point now{};

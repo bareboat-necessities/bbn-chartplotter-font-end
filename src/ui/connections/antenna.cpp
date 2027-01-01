@@ -68,6 +68,22 @@ class Deck final : public Widget {
 };
 } // namespace
 
+ConnectionEditor::Receivers Helm::antennaSources() const {
+    ConnectionEditor::Receivers result;
+    if (model.gps) result.active = model.gps->receiver;
+    if (result.active.connection == gpsSource) {
+        result.gpsd = result.active;
+    } else if (model.readings && model.readings->mode == vessel::Mode::live &&
+               model.readings->gpsStatus == Status::valid) {
+        result.gpsd = gpsdReceiver(model.readings->endpoint, model.readings->device);
+    } else {
+        const auto& saved = sensors.gpsd == "off" ? sensors.disabledEndpoint : sensors.gpsd;
+        const auto& pin = gpsDevice.empty() ? sensors.device : gpsDevice;
+        if (!pin.empty()) result.gpsd = gpsdReceiver(gpsEndpoint.empty() ? saved : gpsEndpoint, pin);
+    }
+    return result;
+}
+
 void Helm::addAntennas() {
     auto& e = editor;
     auto& draft = e.placement;
@@ -88,7 +104,7 @@ void Helm::addAntennas() {
     e.list = &form;
     if (choose) {
         const bool all = e.history.back().page == Tab::sources;
-        const auto active = model.gps ? model.gps->receiver : GnssReceiver{};
+        e.listed = antennaSources();
         const auto hull = vesselGeometry();
         for (size_t i = 0; i < sensors.inputs.size() + 2; ++i) {
             if ((!all && i != e.index) || !sensors.supports(i, Device::gnss)) continue;
@@ -122,22 +138,11 @@ void Helm::addAntennas() {
                 continue;
             }
             // Discovery, shared listeners and feeds need an actual receiver identity.
-            GnssReceiver identified;
-            if (active.connection == source) {
-                identified = active;
-            } else if (source == gpsSource) {
-                const auto& saved = sensors.gpsd == "off" ? sensors.disabledEndpoint : sensors.gpsd;
-                const auto& pin = gpsDevice.empty() ? sensors.device : gpsDevice;
-                if (model.readings && model.readings->mode == vessel::Mode::live &&
-                    model.readings->gpsStatus == Status::valid)
-                    identified = gpsdReceiver(model.readings->endpoint, model.readings->device);
-                else if (!pin.empty())
-                    identified = gpsdReceiver(gpsEndpoint.empty() ? saved : gpsEndpoint, pin);
-            }
-            if (identified.connection) offer(identified);
+            const auto& identified = source == gpsSource ? e.listed.gpsd : e.listed.active;
+            if (identified.connection == source) offer(identified);
             for (const auto& [key, offsets] : sensors.antennas)
                 if (key.connection == source && key != identified) offer(key);
-            if (!identified.connection)
+            if (identified.connection != source)
                 note(form, title, label("Use a live fix to identify a new receiver", ui.language()));
         }
         form.scroll_to(e.offset);
@@ -205,6 +210,7 @@ void Helm::addAntennas() {
         draft.set(1, {});
         refresh();
     });
+    if (configError) note(form, "Invalid profile", "Saving replaces the existing file.");
     action(form, "Save", [this, &draft, &e] {
         auto a = draft.offsets();
         if (!a) {
@@ -218,6 +224,7 @@ void Helm::addAntennas() {
             else pending.antennas[draft.receiver] = *a;
             if (pending.save(sensorFile)) {
                 sensors = std::move(pending);
+                configError = false;
                 if (model.gps) applyAntenna(model.gps->receiver);
                 connectionBack();
                 return;

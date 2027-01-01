@@ -376,6 +376,28 @@ void receiverSettings(SDL_Window* window) {
 #endif
     CHECK(!f.app.vesselGeometry().antennaForwardMeters);
     f.resize(800, 480);
+    f.tap("Back");
+    f.tap("GPS service");
+    f.tap("Antenna position");
+    auto first = vessel::gpsdReceiver("localhost", "/dev/ttyACM0");
+    auto second = vessel::gpsdReceiver("localhost", "/dev/ttyACM1");
+    auto title = "GPS service · " + first.identity;
+    CHECK(!f.find(title));
+    gpsd::Report report{gpsd::Status::valid};
+    report.fix.position = chart_api::chart::GeoPosition{42, -71};
+    report.fix.fix = chart_api::chart::FixQuality::standard;
+    report.expires = gpsd::Clock::now() + std::chrono::minutes(1);
+    report.receiver = first;
+    f.app.receive(report);
+    f.tap(title); // A fix arrived while the list was already open.
+    f.tap("Center");
+    report.receiver = second;
+    f.app.receive(report);
+    f.tap("Save");
+    after = vessel::Preferences::load(path);
+    CHECK(after && after->antenna(first).forward == 0 && !after->antenna(second).forward);
+    CHECK(!f.app.vesselGeometry().antennaForwardMeters);
+    CHECK(f.find("GPS service · " + second.identity));
     std::filesystem::remove(path);
 }
 

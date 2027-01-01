@@ -351,6 +351,13 @@ bool Helm::needsClock() const {
 bool Helm::render() {
     if (hidden) return false;
     refreshGps();
+    // Rebuild only the chooser when a receiver appears or changes. An
+    // open placement draft stays bound to the original physical receiver.
+    if (model.panel == Panel::connections && editor.page == ConnectionEditor::Page::antennas &&
+        editor.listed != antennaSources()) {
+        if (editor.list) editor.offset = editor.list->offset();
+        rebuild();
+    }
     if (needsClock() && gpsd::Clock::now() >= clockRefresh) {
         auto utc = std::chrono::system_clock::now();
         clockRefresh = gpsd::Clock::now() + std::chrono::duration_cast<gpsd::Clock::duration>(

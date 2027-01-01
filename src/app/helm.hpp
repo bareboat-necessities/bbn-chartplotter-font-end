@@ -119,6 +119,7 @@ class Helm {
     ReceiverEvents receiverEvents;
     void addOverview();
     void addSources();
+    ConnectionEditor::Receivers antennaSources() const;
     void addAntennas();
     void applyAntenna(const vessel::GnssReceiver&);
     vessel::Antenna activeAntenna;
