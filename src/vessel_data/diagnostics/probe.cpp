@@ -2,6 +2,9 @@
 #include <algorithm>
 #ifndef _WIN32
 #include <sys/stat.h>
+#include <sys/file.h>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace helm::vessel {
@@ -34,8 +37,37 @@ bool samePort(const std::string& a, const std::string& b) {
 void Probe::close() {
     tcp.reset();
     serial.close();
+#ifndef _WIN32
+    if (guard >= 0) {
+        if (saved) tcsetattr(guard, TCSANOW, &*saved);
+        saved.reset();
+        ::close(guard);
+        guard = -1;
+    }
+#endif
     if (udp >= 0) evutil_closesocket(udp);
     udp = -1;
+}
+ProbeState Probe::openSerial(const Input& input) {
+#ifdef _WIN32
+    if (serial.open(input.address.c_str(), input.portOrBaud)) return ProbeState::testing;
+    auto error = GetLastError();
+    return error == ERROR_SHARING_VIOLATION || error == ERROR_ACCESS_DENIED ? ProbeState::busy
+                                                                            : ProbeState::failed;
+#else
+    // Check ownership before the native stream can change the baud rate.
+    // Hold the lock until the original terminal settings have been restored.
+    guard = ::open(input.address.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (guard < 0) return errno == EBUSY ? ProbeState::busy : ProbeState::failed;
+    if (flock(guard, LOCK_EX | LOCK_NB) != 0)
+        return errno == EWOULDBLOCK ? ProbeState::busy : ProbeState::failed;
+    termios previous{};
+    if (tcgetattr(guard, &previous) != 0) return ProbeState::failed;
+    saved = previous;
+    // Reopen the same device even if a by-id symlink changes during hotplug.
+    auto path = "/proc/self/fd/" + std::to_string(guard);
+    return serial.open(path.c_str(), input.portOrBaud) ? ProbeState::testing : ProbeState::failed;
+#endif
 }
 // Live listeners allow sharing. A diagnostic must never become a second
 // consumer of an occupied port, including one outside this service.
@@ -62,11 +94,13 @@ ProbeState Probe::listen(const Input& input) {
 }
 void Probe::poll(const Options& options) {
     std::optional<Input> request;
+    std::shared_ptr<const Snapshot> snapshot;
     {
         std::lock_guard lock(box.mutex);
         if (sequence != box.probeSequence) {
             sequence = box.probeSequence;
             request = box.request;
+            snapshot = box.current;
             if (!request) {
                 close();
                 result = {};
@@ -86,6 +120,9 @@ void Probe::poll(const Options& options) {
             if (c.transport == Transport::serial) return samePort(c.address, live.address);
             return c.transport == Transport::udp && c.portOrBaud == live.portOrBaud;
         });
+        if (c.transport == Transport::serial && options.endpoint != "off")
+            busy |= (!options.device.empty() && samePort(c.address, options.device)) ||
+                    (snapshot && !snapshot->device.empty() && samePort(c.address, snapshot->device));
         if (busy)
             result.state = ProbeState::busy;
         else if (c.transport == Transport::tcp) {
@@ -93,8 +130,8 @@ void Probe::poll(const Options& options) {
             if (!tcp->open(c.address + ":" + std::to_string(c.portOrBaud))) result.state = ProbeState::failed;
         } else if (c.transport == Transport::udp) {
             result.state = listen(c);
-        } else if (!serial.open(c.address.c_str(), c.portOrBaud))
-            result.state = ProbeState::failed;
+        } else
+            result.state = openSerial(c);
     }
     if (result.state == ProbeState::testing) {
         uint8_t data[4096];

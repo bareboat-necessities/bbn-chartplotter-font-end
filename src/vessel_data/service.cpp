@@ -94,6 +94,7 @@ void Service::cancelTest() {
     mailbox->request.reset();
     mailbox->probe = {};
     ++mailbox->probeSequence;
+    mailbox->testRequested.notify_one();
 }
 ProbeResult Service::probe() const {
     if (!mailbox) return {};

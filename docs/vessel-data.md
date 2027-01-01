@@ -163,6 +163,13 @@ input. **Save & connect** enables it. Review interruptions before applying.
 Cancel discards the draft. Use **Devices → Menu** to disable or remove
 a receiver. Confirm removal by name. Existing profiles need no migration.
 
+The test skips ports already used by the helm and known GPSD devices.
+It requires a free UDP bind, an exclusive Windows COM handle or a Linux
+serial lock. Linux file locks are advisory. If an unrelated application
+uses a serial device without locking it, stop that application before
+testing. A cancelled serial test releases the lock and restores the prior
+terminal settings on Linux.
+
 Use **Devices → Menu → Advanced** to set priority, recovery delay and independent motion.
 A larger priority wins. Set the transducer correction per receiver in
 10 cm steps. Negative values refer to the keel, positive values to the
