@@ -205,6 +205,25 @@ the radius in 5 m steps from 5 to 500 m. The watch stays inactive.
 **Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
 to return. The operating system stays on.
 
+### AIS report age and replay
+
+The vessel service keeps up to 4,096 MMSIs and 64 trail points per vessel.
+A receiver or local/remote position source change starts a new trail.
+A report without coordinates is available to inspectors but never drawn at
+an invented position. All categories (A/B, base, aid, SAR aircraft and
+locating devices) use the same conservative **display** retention. Mark a
+position stale after 180 s, and evict a target after 600 s without any report
+or earlier under capacity pressure. A static change does not refresh a fix.
+Reports with no position use last receipt for the stale flag. Use the
+individual position, speed and course times for predictions.
+
+New voyage records include target category, static details, quality flags,
+motion times, remote field ownership and the latest received safety text.
+Older recordings have unknown values for missing fields. Replay advances
+from recorded ticks. A seek rebuilds traffic from the log. Provider-specific
+source IDs are meaningful only in that session. Missing or remote accuracy
+flags remain unknown. Local safety broadcasts have a 95-character limit.
+
 ## Install a release
 
 Choose **arm64** for a Raspberry Pi running 64-bit Debian Trixie or a
@@ -397,22 +416,3 @@ The primary targets are **Linux and Windows on ARM64 and AMD64**. Raspberry Pi 4
 The longer-term vision includes Android phones and tablets, iPhones and iPads. The controls should feel familiar across devices, with layouts suited to the screen and the task at hand.
 
 Community OSEA charts are for evaluation only and are unsuitable for navigation. A suggested route cannot establish safe passage.
-
-### AIS report age and replay
-
-The vessel service keeps up to 4,096 MMSIs and 64 trail points per vessel.
-A receiver or local/remote position source change starts a new trail.
-A report without coordinates is available to inspectors but never drawn at
-an invented position. All categories (A/B, base, aid, SAR aircraft and
-locating devices) use the same conservative **display** retention. Mark a
-position stale after 180 s, and evict a target after 600 s without any report
-or earlier under capacity pressure. A static change does not refresh a fix.
-Reports with no position use last receipt for the stale flag. Use the
-individual position, speed and course times for predictions.
-
-New voyage records include target category, static details, quality flags,
-motion times, remote field ownership and the latest received safety text.
-Older recordings have unknown values for missing fields. Replay advances
-from recorded ticks. A seek rebuilds traffic from the log. Provider-specific
-source IDs are meaningful only in that session. Missing or remote accuracy
-flags remain unknown. Local safety broadcasts have a 95-character limit.

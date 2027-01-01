@@ -80,6 +80,9 @@ int main(int argc, char** argv) try {
     CHECK(traffic && traffic->traffic.changes.size() == 1);
     auto target = traffic->traffic.changes.front().target;
     CHECK(target && target->position && !target->remote && target->mmsi > 0);
+    CHECK(target->details.kind == Kind::classA && target->details.positionSource == 14);
+    CHECK(target->details.highAccuracy.has_value() && target->details.raim.has_value());
+    CHECK(target->details.speedUs == target->position->timeUs && target->speedKn == 0.);
     CHECK(traffic->snapshot->data[Q::Position].source != 14);
     const auto* ais = traffic->snapshot->health(14);
     CHECK(ais && ais->bytes > 0 && ais->messages == 1 && ais->lastAcceptedUs);
