@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 from websockets.asyncio.server import serve
 
 async def main():
-    hidden, clear = asyncio.Event(), asyncio.Event()
+    hidden, lost, clear = asyncio.Event(), asyncio.Event(), asyncio.Event()
     base = "/signalk/v2/api/vessels/self/radars"
     sessions = 0
     writes = []
@@ -86,6 +86,10 @@ async def main():
                 if not header.startswith(b"GET "):
                     writes.append(header.split()[0])
                     return
+                # Hold the replacement WebSocket handshake until the helm
+                # observes the disconnect, even when the test runner is busy.
+                if hidden.is_set() and header.startswith(b"GET /signalk/v1/stream"):
+                    await lost.wait()
                 upstream, out = await asyncio.open_connection("127.0.0.1", server.sockets[0].getsockname()[1])
                 out.write(header)
                 await asyncio.gather(copy(reader, out), copy(upstream, writer))
@@ -110,9 +114,12 @@ async def main():
                 async for line in proc.stdout:
                     if line.strip() == b"hidden":
                         hidden.set()
+                    if line.strip() == b"lost":
+                        lost.set()
                     if line.strip() == b"clear":
                         clear.set()
                 hidden.set()
+                lost.set()
                 clear.set()
                 assert await proc.wait() == 0
         assert sessions == 2 and not writes

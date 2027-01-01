@@ -63,9 +63,9 @@ int main(int argc, char** argv) {
         for (const auto& entry : app.events().list()) if (entry.event.key == k) return true;
         return false;
     };
-    wait([&] { return has({Condition::radar, root + "/B/guard"}) &&
-                       has({Condition::monitoring, root + "/A"}); });
+    wait([&] { return has({Condition::monitoring, root + "/A"}); });
     CHECK(ringing());
+    std::cout << "lost" << std::endl;
     e.window.event = SDL_WINDOWEVENT_SHOWN;
     CHECK(app.handle(e));
     wait([&] { return has({Condition::radar, root + "/A/other"}) &&
