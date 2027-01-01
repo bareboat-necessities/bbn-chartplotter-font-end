@@ -1,0 +1,68 @@
+--- a/tests/traffic_load.cpp
++++ b/tests/traffic_load.cpp
+@@ -1,6 +1,9 @@
+ /*
+   Copyright (c) 2026 Mikhail Grushinskiy
+ */
++#include <SDL.h>
++#include <chart_api/chart/console.hpp>
++#include <chart_api/chart/adapters/vulkan.hpp>
+ #include "alarms/service.hpp"
+ #include "traffic/contact.hpp"
+ #include "chart/traffic.hpp"
+@@ -21,8 +24,20 @@
+ // AIS occupancy is at the default Mini capacity. One nearby AIS target and
+ // a radar track with the same printed number must each raise exactly one alarm.
+ int main() {
++    chart_api::chart::initializeRuntime();
++    SDL_SetMainReady();
++    CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
++    auto* window = SDL_CreateWindow("Traffic test", 0, 0, 800, 480, SDL_WINDOW_VULKAN);
++    CHECK(window);
+     auto engine = chart_api::chart::Engine::create().value();
++    auto& render = engine->rendering();
++    render.attach(chart_api::chart::vulkan::windowTarget(window, {})).value();
+     engine->start().value();
++    engine->actions().setViewport({800, 480});
++    engine->actions().centerOn({48.035, 11.03}).value();
++    auto view = engine->actions().view();
++    view.metersPerPixel = 25;
++    engine->actions().restore(view, {800, 480});
+     TrafficLayer layer;
+     auto& contacts = layer.contacts;
+     int tones{};
+@@ -87,8 +102,17 @@
+         CHECK(contacts.selection()->report->observedUs == now);
+         CHECK(contacts.tracks.size() == 4097 && alarms.size() == 2);
+         CHECK(alarms.history().size() == 2 && tones == 1);
++        SDL_PumpEvents();
++        render.update().value();
++        render.requestFrame();
++        CHECK(render.renderFrame().value());
+         elapsed.push_back(duration<double, std::milli>(steady_clock::now() - begin).count());
+     }
++    const auto stats = render.statistics();
++    CHECK(stats.presented >= 100);
++    std::cout << stats.presented << " frames on " << stats.device
++              << ", limited overlays on last frame " << stats.limitedOverlays << '\n';
++    render.snapshot("dense.png").value();
+     // Force a stalled-reader snapshot without withdrawing either threat.
+     frame.reset = true;
+     layer.ingest(frame);
+@@ -110,12 +134,15 @@
+     CHECK(contacts.tracks.empty() && !contacts.selected);
+     CHECK(alarms.size() == 1 && alarms.first()->event.key.condition == alarms::Condition::mob);
+     std::sort(elapsed.begin(), elapsed.end());
+-    std::cout << "4096 AIS + radar, navigation, pan, alarm evaluation (no rendering), median "
++    std::cout << "4096 AIS + radar, navigation, pan, alarm evaluation (800x480 Vulkan chart), median "
+               << elapsed[49] << " ms, p95 " << elapsed[94] << " ms";
+ #ifdef __linux__
+     rusage usage{};
+     if (getrusage(RUSAGE_SELF, &usage) == 0) std::cout << ", peak " << usage.ru_maxrss << " KiB";
+ #endif
+     std::cout << '\n';
++    render.detach();
+     engine->shutdown();
++    SDL_DestroyWindow(window);
++    SDL_Quit();
+ }
