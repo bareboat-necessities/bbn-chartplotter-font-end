@@ -334,6 +334,8 @@ void Helm::addPanel() {
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::guidance || panel == Panel::nextLeg || panel == Panel::stopRoute)
+        return addGuidance();
     if ((panel == Panel::anchor || panel == Panel::disarm) && liveSession && tools)
         return addAnchor();
 #endif

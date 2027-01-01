@@ -289,6 +289,7 @@ void Helm::updateTools() {
         rebuild();
     }
 
+    refreshGuidance();
     const bool allow = !choosingAnchor && model.page == Page::chart && model.panel == Panel::none;
     const auto size = engine->actions().viewport();
     const auto palette = static_cast<::chart::ChartPalette>(model.mode);

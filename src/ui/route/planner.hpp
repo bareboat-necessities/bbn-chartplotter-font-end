@@ -68,6 +68,8 @@ class RoutePlanner : private api::RouteOverlay {
     void edit(api::Engine &, Edit);
     bool review(api::Engine &, bool);
     void inspect(api::Engine &, int, bool);
+    bool onConsole() const { return page == Page::console || page == Page::summary; }
+    void refreshGuidance(api::Engine&);
     void show(api::Engine &);
     void convert(api::Engine &, std::span<const GeoPoint>);
     void hide(api::Engine &);

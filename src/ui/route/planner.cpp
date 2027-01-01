@@ -794,15 +794,24 @@ void RoutePlanner::start(size_t leg) {
     go(Page::console);
     draw(*engine, {});
 }
+void RoutePlanner::refreshGuidance(api::Engine& e) {
+    if (!guiding) return;
+    live = e.navigation().snapshot().route;
+    if (!live) {
+        guiding = false;
+        active.reset();
+        go(Page::edit);
+    } else {
+        segment = live->leg;
+    }
+    draw(e, {});
+}
+
 void RoutePlanner::inspect(api::Engine &e, int direction, bool activate) {
     if (activate) {
         if (guiding) {
             e.routing().stopGuidance();
-            guiding = false;
-            active.reset();
-            live.reset();
-            go(Page::edit);
-            draw(e, notice);
+            refreshGuidance(e);
         } else
             start(segment);
         return;

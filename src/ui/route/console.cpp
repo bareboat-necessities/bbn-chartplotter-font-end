@@ -4,6 +4,7 @@
 
 #include <chart_api/chart/widgets/panel_colors.hpp>
 #include "planner.hpp"
+#include "guidance.hpp"
 namespace chart::app {
 using ui::isolate;
 using ui::tr;
@@ -19,26 +20,14 @@ void RoutePlanner::console(widgets::OverlayPainter &paint, Bounds box, bool narr
     auto clock = [&](std::optional<api::UtcTime> t) {
         if (!t)
             return std::string("—");
-        auto diff = floor<days>(*t) - floor<days>(s.calculated);
-        auto time = std::format("{:%H:%M}", floor<minutes>(*t));
-        if (diff.count())
-            time += std::format(" {:+}d", diff.count());
-        return isolate(time);
+        return isolate(routeClock(s.calculated, *t));
     };
     auto duration = [](std::optional<seconds> t) {
         return t ? isolate(std::format("{} min", ceil<minutes>(*t).count())) : std::string("—");
     };
     auto range = [](auto value) { return value ? isolate(MeasureTool::distanceText(*value)) : std::string("—"); };
     double w = box.east - box.west;
-    auto status = s.completed                                 ? "Complete"
-                  : !s.distanceMeters                         ? "Fix lost"
-                  : s.suspended                               ? "Paused"
-                  : s.missed                                  ? "Missed"
-                  : s.offTrack                                ? "Off track"
-                  : s.arrived                                 ? "Arrived"
-                  : s.validity != api::RouteValidity::current ? "Recheck passage"
-                  : !s.reason.empty()                         ? s.reason.c_str()
-                                                              : "Tracking";
+    auto status = routeStatus(s);
     paint.add(OverlayAnnotation{{box.west + 17, box.south + 11},
                                 s.completed        ? "check-google"
                                 : s.distanceMeters ? "sensor-gps-full"
@@ -62,9 +51,7 @@ void RoutePlanner::console(widgets::OverlayPainter &paint, Bounds box, bool narr
         double x = box.west + center + std::clamp(*s.crossTrackMeters / 25., -1., 1.) * scale / 2, y = box.south + 33;
         paint.box({x - 4, y - 5, x + 4, y + 5}, {base, accent, 1}, 107, 4);
     }
-    auto side = s.side == api::TrackSide::starboard ? tr("Starboard")
-                : s.side == api::TrackSide::port    ? tr("Port")
-                                                    : "";
+    auto side = tr(trackSide(s.side));
     text(50 + scale, 33, narrow ? w * .59 - 129 : 180,
          s.crossTrackMeters ? isolate(std::format("{:+.0f} m", *s.crossTrackMeters)) + " " + side : "—", 13, accent);
     if (!narrow)

@@ -3,6 +3,9 @@
 */
 
 #include "ui/drawing.hpp"
+#ifndef CHART_API_CHART_CAMERA_ONLY
+#include "tools.hpp"
+#endif
 
 #include <chart_api/chart/camera.hpp>
 #include <array>
@@ -195,10 +198,11 @@ void Helm::addChart() {
     surface.set_touch_enabled(false);
 
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools && model.page != Page::radar && !choosingAnchor) addGuidanceButton();
     if (tools && model.page == Page::chart) {
         if (choosingAnchor || (watch.guard() && !chartBusy())) addAnchorChart();
         if (chartBusy() && !choosingAnchor) return;
-        if (!choosingAnchor) ui.add<HelmButton>(
+        if (!choosingAnchor && !tools->guidanceButton) ui.add<HelmButton>(
               "Routes", [](Painter& p, Rect b, const Theme& t) {
                   p.box(b.inset(2), 9, t.panel, t.border, 1);
                   p.text("Routes", middle(b), 15, t.text, Align::center, true);
