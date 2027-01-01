@@ -10,16 +10,21 @@
  #include "alarms/service.hpp"
  #include "traffic/contact.hpp"
  #include "chart/traffic.hpp"
-@@ -21,8 +24,20 @@
+@@ -21,8 +24,24 @@
  // AIS occupancy is at the default Mini capacity. One nearby AIS target and
  // a radar track with the same printed number must each raise exactly one alarm.
  int main() {
+-    auto engine = chart_api::chart::Engine::create().value();
 +    chart_api::chart::initializeRuntime();
 +    SDL_SetMainReady();
 +    CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
 +    auto* window = SDL_CreateWindow("Traffic test", 0, 0, 800, 480, SDL_WINDOW_VULKAN);
 +    CHECK(window);
-     auto engine = chart_api::chart::Engine::create().value();
++    chart_api::chart::EngineOptions options;
++    options.network.offline = true;
++    options.storage.cacheDirectory = "load-cache";
++    std::filesystem::create_directories(options.storage.cacheDirectory);
++    auto engine = chart_api::chart::Engine::create(options).value();
 +    auto& render = engine->rendering();
 +    render.attach(chart_api::chart::vulkan::windowTarget(window, {})).value();
      engine->start().value();
@@ -31,7 +36,7 @@
      TrafficLayer layer;
      auto& contacts = layer.contacts;
      int tones{};
-@@ -87,8 +102,17 @@
+@@ -87,8 +106,17 @@
          CHECK(contacts.selection()->report->observedUs == now);
          CHECK(contacts.tracks.size() == 4097 && alarms.size() == 2);
          CHECK(alarms.history().size() == 2 && tones == 1);
@@ -49,7 +54,7 @@
      // Force a stalled-reader snapshot without withdrawing either threat.
      frame.reset = true;
      layer.ingest(frame);
-@@ -110,12 +134,15 @@
+@@ -110,12 +138,15 @@
      CHECK(contacts.tracks.empty() && !contacts.selected);
      CHECK(alarms.size() == 1 && alarms.first()->event.key.condition == alarms::Condition::mob);
      std::sort(elapsed.begin(), elapsed.end());

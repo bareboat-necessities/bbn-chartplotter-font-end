@@ -1,0 +1,9 @@
+4096 AIS + radar, navigation, pan, alarm evaluation (no rendering), median 6.6749 ms, p95 11.0799 ms, peak 46984 KiB
+100 frames on llvmpipe (LLVM 19.1.7, 256 bits), limited overlays on last frame 0
+4096 AIS + radar, navigation, pan, alarm evaluation (800x480 Vulkan chart), median 58.1688 ms, p95 175.107 ms, peak 238328 KiB
+4096 AIS + radar, navigation, pan, alarm evaluation (no rendering), median 5.18315 ms, p95 8.16897 ms, peak 47116 KiB
+100 frames on llvmpipe (LLVM 19.1.7, 256 bits), limited overlays on last frame 0
+4096 AIS + radar, navigation, pan, alarm evaluation (800x480 Vulkan chart), median 67.4926 ms, p95 197.975 ms, peak 234088 KiB
+4096 AIS + radar, navigation, pan, alarm evaluation (no rendering), median 6.34452 ms, p95 10.4807 ms, peak 47204 KiB
+100 frames on llvmpipe (LLVM 19.1.7, 256 bits), limited overlays on last frame 0
+4096 AIS + radar, navigation, pan, alarm evaluation (800x480 Vulkan chart), median 61.5187 ms, p95 103.473 ms, peak 233052 KiB
