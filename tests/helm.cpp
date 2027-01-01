@@ -288,7 +288,7 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
     storage.cacheDirectory = cache;
     storage.navigationDatabase = cache / "routes.sqlite";
     const auto pref = cache / "mode";
-    auto fix = [&](Fixture& f, double longitude) {
+    auto fix = [&](Fixture& f, double longitude, anchor::Clock::time_point now = anchor::Clock::now()) {
         gpsd::Report report{gpsd::Status::valid};
         report.expires = gpsd::Clock::now() + gpsd::lifetime;
         report.receiver = {11, "fixture"};
@@ -296,7 +296,7 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         report.fix.fix = chart_api::chart::FixQuality::standard;
         report.fix.horizontalAccuracyMeters = 2.5;
         f.app.receive(report);
-        f.app.monitor();
+        f.app.monitor(now);
     };
     {
         Fixture f{window, {window, pref, Launch{.storage = storage, .profile = chart_api::chart::setup::Profile{}}}};
@@ -370,15 +370,15 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         CHECK(!f.app.settingsRequested());
         f.app.receive({gpsd::Status::noFix});
         f.app.monitor();
-        CHECK(watch.status() == anchor::Status::noFix && f.app.topAlarm()->audible());
-        fix(f, -70.999);
-        CHECK(watch.status() == anchor::Status::pending);
-        // The standalone wizard cannot sample. Keep the preflight warning
-        // open across a full breach interval before cancelling it.
-        for (int i = 0; i < 26; ++i) {
-            SDL_Delay(200);
-            fix(f, -70.999);
+        CHECK(watch.status() == anchor::Status::noFix && f.app.topAlarm() && f.app.topAlarm()->audible());
+        // A lost fix resets the breach timer. Supply fresh GNSS observations
+        // on a controlled clock while the setup warning remains open.
+        const auto start = anchor::Clock::now();
+        for (int ms : {0, 1000, 2000, 3000, 4000, 4999}) {
+            fix(f, -70.999, start + std::chrono::milliseconds(ms));
+            CHECK(watch.status() == anchor::Status::pending && !watch.breached());
         }
+        fix(f, -70.999, start + std::chrono::seconds(5));
         CHECK(watch.breached() && f.find("Cancel"));
         CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::anchor &&
               f.app.topAlarm()->audible());

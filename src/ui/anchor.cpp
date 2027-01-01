@@ -21,10 +21,10 @@ std::optional<anchor::Fix> Helm::anchorFix() const {
     return anchor::reference(fix, activeAntenna.forward, activeAntenna.starboard, nav.headingTrue);
 }
 
-void Helm::monitorAnchor() {
+void Helm::monitorAnchor(alarms::Clock::time_point now) {
     using namespace alarms;
     const auto previous = watch.status();
-    if (watch.guard()) watch.sample(anchorFix(), alarms::Clock::now());
+    if (watch.guard()) watch.sample(anchorFix(), now);
     if (previous != watch.status()) ui.invalidate();
 
     auto condition = [&](std::string id, bool active, Severity severity, std::string message,

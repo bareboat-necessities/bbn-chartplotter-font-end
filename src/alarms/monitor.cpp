@@ -12,7 +12,7 @@ using namespace alarms;
 
 // Called by the input loop, including while hidden. Rendering and page
 // construction never own thresholds, acknowledgement or the audio timer.
-void Helm::monitor() {
+void Helm::monitor([[maybe_unused]] alarms::Clock::time_point now) {
     refreshGps();
     refreshRadar();
     const auto before = alarmService.revision();
@@ -35,7 +35,7 @@ void Helm::monitor() {
         alarmService.gnss(!disabled, model.position().has_value());
     }
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (liveSession && tools) monitorAnchor();
+    if (liveSession && tools) monitorAnchor(now);
 #endif
     depthAlarm.sample(alarmService, shallowMetres, model.depth(),
                       model.readings ? model.readings->depthOffsetCm() : 0);

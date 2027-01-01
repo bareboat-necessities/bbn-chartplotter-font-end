@@ -90,7 +90,7 @@ class Helm {
     void startGps(std::string endpoint, std::string device = {});
     void receive(gpsd::Report report);
     bool handle(const SDL_Event& event); // False requests application exit.
-    void monitor();
+    void monitor(alarms::Clock::time_point now = alarms::Clock::now());
     bool render();
     void snapshot(const std::filesystem::path&);
     int timeout() const;
@@ -184,7 +184,7 @@ class Helm {
     void addAnchorChart();
     void drawGuard();
     void locateGuard();
-    void monitorAnchor();
+    void monitorAnchor(alarms::Clock::time_point now);
     void requestSetup();
     std::unique_ptr<uwd::VulkanRenderer> widgets;
     VkRenderPass pass{};
