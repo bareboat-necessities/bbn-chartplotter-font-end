@@ -32,7 +32,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms };
+enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -170,6 +170,10 @@ class Helm {
     std::unique_ptr<Tools> tools;
     void requestMob();
     void launchRoutes();
+    void addGuidanceButton();
+    void addGuidance();
+    void refreshGuidance();
+    friend struct GuidanceFixture;
     void updateTools();
     bool toolInput(SDL_Event);
     bool chartBusy() const;

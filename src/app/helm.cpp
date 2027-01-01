@@ -185,6 +185,7 @@ void Helm::show(Page page) {
 
 void Helm::open(Panel panel) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::guidance && tools) tools->guidanceError.clear();
     if (panel == Panel::mob && tools) {
         requestMob();
         return;
@@ -272,7 +273,13 @@ bool Helm::shortcut(SDL_Keycode key) {
             show(Page::home);
         else
             return false;
-    } else if (key == SDLK_F8)
+    }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    else if (key == SDLK_F10 && tools && tools->guidanceButton && !area.chart.empty() && model.page != Page::radar &&
+             (model.panel == Panel::none || model.panel == Panel::guidance))
+        open(model.panel == Panel::guidance ? Panel::none : Panel::guidance);
+#endif
+    else if (key == SDLK_F8)
         open(model.panel == Panel::alarms ? Panel::none : Panel::alarms);
     else if (key == SDLK_HOME)
         show(Page::home);
@@ -487,6 +494,9 @@ int Helm::timeout() const {
 
 void Helm::rebuild() {
     instrumentUpdates.clear();
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (tools) tools->updateGuidance = {};
+#endif
     gesture = {};
     ui.pointer_cancel();
     while (!ui.children().empty()) ui.remove(*ui.children().back());

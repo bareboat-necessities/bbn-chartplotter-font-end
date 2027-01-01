@@ -333,6 +333,10 @@ void Helm::addPanel() {
     auto& shade = ui.add<Illustration>(
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::guidance || panel == Panel::nextLeg || panel == Panel::stopRoute)
+        return addGuidance();
+#endif
     if (panel == Panel::alarms) return addAlarms();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };

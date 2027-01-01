@@ -1,5 +1,14 @@
 #include "app/helm.hpp"
 #include "app/launch.hpp"
+#ifdef HELM_GUIDANCE_FIXTURES
+#include "ui/route/guidance.hpp"
+#include <chart_api/testing/harbour.hpp>
+namespace helm {
+struct GuidanceFixture {
+    static chart::Engine& engine(Helm& app) { return *app.engine; }
+};
+}
+#endif
 #include "ui/connections/instruments.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "ui/marks.hpp"
@@ -1652,7 +1661,11 @@ void connectionSettings(SDL_Window* window) {
 int main(int argc, char** argv) try {
     unsigned flags = SDL_WINDOW_RESIZABLE;
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (argc == 3 && std::string_view(argv[1]) == "--chart-tools") {
+    bool capture = argc == 3 && std::string_view(argv[1]) == "--chart-tools";
+#ifdef HELM_GUIDANCE_FIXTURES
+    capture |= argc == 3 && std::string_view(argv[1]) == "--guidance";
+#endif
+    if (capture) {
         chart_api::chart::initializeRuntime();
         flags |= SDL_WINDOW_VULKAN;
     }
@@ -1668,6 +1681,12 @@ int main(int argc, char** argv) try {
     CHECK(window);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (flags & SDL_WINDOW_VULKAN) {
+#ifdef HELM_GUIDANCE_FIXTURES
+        if (std::string_view(argv[1]) == "--guidance") {
+            guidance(window.get(), argv[2]);
+            return 0;
+        }
+#endif
         storageFailures(window.get(), std::filesystem::path(argv[2]) / "storage");
         radarReset(window.get(), std::filesystem::path(argv[2]) / "radar");
         helmSafety(window.get(), std::filesystem::path(argv[2]) / "typing");
