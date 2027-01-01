@@ -11,9 +11,14 @@ endif()
 FetchContent_Declare(ArduinoJson
     URL https://codeload.github.com/bblanchon/ArduinoJson/tar.gz/refs/tags/v7.4.3
     URL_HASH SHA256=a2a8a277fc3cd0404499199bf1468682ea3688f354be0eaf6af8648366911257)
+# Keep the ranking hook in Mini's selector so recovery, pairing, history and
+# event delivery all see the same receiver. Apply only to the pinned archive.
+find_package(Git REQUIRED)
 FetchContent_Declare(signalk_mini
     URL https://codeload.github.com/bareboat-necessities/signalk-mini/tar.gz/dbdab465e88c9094b9f3d49b21137e18319c02e7
-    URL_HASH SHA256=ca16c0fc5594fda60c2faf97cfd943300c3f87dba750da76611840dfa9fbebe6)
+    URL_HASH SHA256=ca16c0fc5594fda60c2faf97cfd943300c3f87dba750da76611840dfa9fbebe6
+    PATCH_COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/mini-preferred-sources.patch")
 set(SIGNALK_MINI_JSON ON)
 if(CURL_VERSION_STRING VERSION_GREATER_EQUAL "8.14" OR CURL_VERSION VERSION_GREATER_EQUAL "8.14")
     set(SIGNALK_MINI_CLIENT ON)
@@ -24,7 +29,7 @@ endif()
 FetchContent_MakeAvailable(ArduinoJson signalk_mini)
 
 add_library(VesselDataService STATIC replay/journal.cpp replay/player.cpp traffic/feed.cpp history/series.cpp diagnostics/probe.cpp config/preferences.cpp service.cpp events/mailbox.cpp simulation/demo.cpp
-    connections/gpsd/input.cpp connections/gpsd/watch.cpp connections/registry.cpp)
+    navigation/heading.cpp connections/gpsd/input.cpp connections/gpsd/watch.cpp connections/registry.cpp)
 if(WIN32)
     # Conda provides libevent headers and libraries without the vcpkg CMake config.
     find_path(EVENT_HEADERS event2/event.h REQUIRED)

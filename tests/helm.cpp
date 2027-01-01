@@ -1,5 +1,6 @@
 #include "app/helm.hpp"
 #include "app/launch.hpp"
+#include "ui/connections/instruments.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "ui/marks.hpp"
 #include <chart_api/chart/console.hpp>
@@ -263,7 +264,9 @@ void liveInstruments(SDL_Window* window, int port) {
     };
     wait([&] { return state.position() && state.depth() && state.wind(Q::ApparentWindKn); });
     CHECK(state.position()->latitude == 48 && state.speed() == 8.5);
-    CHECK(state.gps->fix.headingMagnetic == 91.5 && !state.gps->fix.headingTrue);
+    CHECK(state.gps->fix.headingMagnetic == 91.5 && state.gps->fix.headingTrue);
+    CHECK(state.readings->heading().derived && state.gps->fix.magneticVariation);
+    CHECK(std::abs(*state.gps->fix.headingTrue - 91.5 - *state.gps->fix.magneticVariation) < .001);
     CHECK(state.depth() == 11 && state.readings->value(Q::DepthTransducerM) == 12.5);
     auto checkWind = [&] {
         for (auto& child : f.app.controls().children()) {
@@ -324,13 +327,22 @@ void boatData(SDL_Window* window, int first, int second) {
     wait([&] { return state.position() && state.position()->latitude == 48 && state.depth() == 5.; });
     f.click(540, 360);
     f.tap("Boat data");
+    wait([&] { return state.readings->heading().derived && state.wind(Q::ApparentWindKn); });
+    CHECK(!boat::summary(Device::speed, p, state, Clock::now(), 0).receiver);
+    CHECK(!boat::summary(Device::ais, p, state, Clock::now(), 0).receiver);
+    CHECK(boat::summary(Device::heading, p, state, Clock::now(), 0).derived);
     capture("connections-live-Day.bmp");
-    auto row = f.find("GPS position");
+    f.tap("Heading / AHRS / INS");
+    wait([&] { return state.readings->eligible(12, Q::HeadingMagneticDeg); });
+    capture("connections-heading-Day.bmp");
+    CHECK(!f.find("True heading") && !f.find("Magnetic heading"));
+    f.tap("Cancel");
+    auto row = f.find("GNSS");
     CHECK(row);
     f.touch(SDL_FINGERDOWN, .5f, .31f);
     SDL_Delay(200);
     f.app.render();
-    CHECK(f.find("GPS position") == row);
+    CHECK(f.find("GNSS") == row);
     f.touch(SDL_FINGERUP, .5f, .31f);
     wait([&] { return state.readings->eligible(12, Q::Position); });
     f.tap("Cabin GPS");
@@ -338,9 +350,9 @@ void boatData(SDL_Window* window, int first, int second) {
     CHECK(state.position()->latitude == 48);
     f.tap("Review preference");
     f.tap("Cancel");
-    CHECK(Preferences::load(path)->inputs[1].input.priority == 20);
+    CHECK(Preferences::load(path)->preferred[Device::gnss] == 0);
     f.tap("Cancel");
-    f.tap("Depth");
+    f.tap("Depth sounder");
     f.tap("Depth reference");
     f.tap("Below keel");
     auto field = f.find("Sensor above keel (m)");
@@ -360,7 +372,7 @@ void boatData(SDL_Window* window, int first, int second) {
     CHECK(saved && saved->inputs[0].input.depthOffsetCm == -80 && saved->inputs[1].input.depthOffsetCm == 0);
     wait([&] { return state.depth() == 4.2; });
     f.tap("Back");
-    f.tap("Depth");
+    f.tap("Depth sounder");
     f.tap("Depth reference");
     f.tap("Below surface");
     std::ofstream("drop-helm") << "drop";
@@ -372,18 +384,29 @@ void boatData(SDL_Window* window, int first, int second) {
     f.tap("Cancel");
     std::filesystem::remove("drop-helm");
     wait([&] { return state.position() && state.position()->latitude == 48; });
-    f.tap("GPS position");
+    f.tap("GNSS");
     wait([&] { return state.readings->eligible(12, Q::Position); });
     f.tap("Cabin GPS");
     f.tap("Review preference");
     f.tap("Save & reconnect");
     saved = Preferences::load(path);
-    CHECK(saved && saved->inputs[0].input.priority == 50 && saved->inputs[1].input.priority == 51);
+    CHECK(saved && saved->inputs[0].input.priority == 50 && saved->inputs[1].input.priority == 20);
+    CHECK(saved->preferred[Device::gnss] == 12 && !saved->preferred[Device::depth]);
     wait([&] {
         auto firstLink = state.readings ? state.readings->health(11) : nullptr;
         return firstLink && firstLink->messages && state.position() && state.position()->latitude == 49 &&
-               state.depth() == 6.5;
+               state.depth() == 4.2 && state.readings->data[Q::HeadingMagneticDeg].source == 11 &&
+               state.readings->data[Q::ApparentWindKn].source == 11 &&
+               state.readings->data[Q::SpeedOverGroundKn].source == 12 &&
+               state.readings->data[Q::CourseTrueDeg].source == 12;
     });
+    f.tap("GNSS");
+    wait([&] { return state.readings->eligible(11, Q::Position); });
+    f.tap("Automatic");
+    f.tap("Review preference");
+    f.tap("Save & reconnect");
+    wait([&] { return state.position() && state.position()->latitude == 48 && state.depth() == 4.2; });
+    CHECK(!Preferences::load(path)->preferred[Device::gnss]);
 }
 
 void voyage(SDL_Window* window) {
@@ -459,6 +482,12 @@ void hardwareOptions(SDL_Window* window) {
     Fixture f{window, {window, "test-mode", launch}};
     const auto& state = f.app.state();
     const auto& eq = state.equipment;
+    using vessel::Device;
+    CHECK(!boat::installed(Device::autopilot, eq) && !boat::installed(Device::speed, eq));
+    CHECK(!boat::installed(Device::wind, eq) && !boat::installed(Device::heading, eq));
+    auto partial = eq;
+    partial.attitude = true;
+    CHECK(boat::installed(Device::heading, partial));
     CHECK(!eq.autopilot && !eq.windSensor && !eq.speedThroughWater && !eq.compass && !eq.attitude &&
           !eq.engineRpm && !eq.oilPressure && !eq.radar && !eq.fuelGauge);
     CHECK(f.app.render());
@@ -924,14 +953,36 @@ void connectionSettings(SDL_Window* window) {
             }
         };
         capture("wide");
-        CHECK(f.find("Speed over ground"));
+        for (auto title : {"GNSS", "Depth sounder", "Speed transducer", "Wind transducer",
+                           "Heading / AHRS / INS", "AIS receiver", "Autopilot"}) {
+            auto row = f.find(title);
+            CHECK(row && row->bounds().height >= 48 && row->bounds().bottom() <= 480);
+        }
+        for (auto title : {"GPS position", "Speed over ground", "Course over ground", "Wind angle",
+                           "Apparent wind", "True heading", "Magnetic heading", "Pitch", "Roll"})
+            CHECK(!f.find(title));
+        f.tap("Autopilot");
+        CHECK(state.panel == Panel::pilot);
+        f.tap("Close");
+        f.click(540,360);
+        f.tap("Boat data");
         f.touch(SDL_FINGERDOWN, .5f,.65f);
         f.touch(SDL_FINGERMOTION,.5f,.25f);
         f.touch(SDL_FINGERUP,.5f,.25f);
-        CHECK(f.find("Devices"));
+        CHECK(f.find("Connections"));
         f.resize(360,640);
         capture("portrait");
-        f.tap("Devices");
+        f.tap("Wind transducer");
+        f.tap("Check receiver");
+        f.tap("GPS service");
+        f.tap("Back");
+        f.tap("Back");
+        CHECK(f.find("Automatic") && !f.find("GPS service"));
+        f.tap("+ Add device");
+        CHECK(!f.find("GPS service"));
+        f.tap("Cancel");
+        f.tap("Cancel");
+        f.tap("Connections");
         f.tap("GPS service");
         CHECK(f.find("View details"));
         f.tap("View details");
@@ -939,7 +990,7 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Back");
         CHECK(f.app.controls().focused());
         f.key(SDLK_ESCAPE);
-        CHECK(f.find("Devices"));
+        CHECK(f.find("Connections"));
         CHECK(!std::filesystem::exists(path));
         f.resize(800,480);
         f.tap("+ Add device");
@@ -1013,7 +1064,7 @@ void connectionSettings(SDL_Window* window) {
         many.click(540, 360);
         many.tap("Boat data");
         many.resize(360, 640);
-        many.tap("Devices");
+        many.tap("Connections");
         for (int j = 0; j < 19; ++j)
             many.key(SDLK_TAB);
         many.app.render();
@@ -1056,7 +1107,7 @@ int main(int argc, char** argv) try {
         f.click(540, 360);
         f.tap("Bootsdaten");
         f.resize(360, 640);
-        CHECK(f.find("Geschwindigkeit über Grund"));
+        CHECK(f.find("Echolot") && f.find("Windgeber") && f.find("Kurs / AHRS / INS"));
         f.tap("+ Neu");
         f.tap("Bordnetz");
         f.tap("UDP-Empfang");
@@ -1065,7 +1116,7 @@ int main(int argc, char** argv) try {
         f.tap("Abbrechen");
         f.tap("Abbrechen");
         f.tap("Abbrechen");
-        f.tap("Geräte");
+        f.tap("Verbindungen");
         f.tap("Back");
         f.tap("MOB");
         CHECK(f.app.state().panel == Panel::mob);

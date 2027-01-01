@@ -1,50 +1,8 @@
-#include "boat.hpp"
+#include "instruments.hpp"
 
 namespace helm {
 using namespace boat;
 namespace {
-struct Instrument {
-    Q key;
-    const char* label;
-    Icon icon;
-    const char* format;
-    bool installed(const Equipment& eq) const {
-        switch (key) {
-        case Q::ApparentWindKn:
-        case Q::ApparentWindDeg:
-            return eq.windSensor;
-        case Q::HeadingTrueDeg:
-        case Q::HeadingMagneticDeg:
-            return eq.compass;
-        case Q::RollDeg:
-        case Q::PitchDeg:
-            return eq.attitude;
-        case Q::SpeedThroughWaterKn:
-            return eq.speedThroughWater;
-        default:
-            return true;
-        }
-    }
-};
-constexpr Instrument instruments[]{
-    {Q::Position, "GPS position", Icon::sensor_gps_full, ""},
-    {Q::SpeedOverGroundKn, "Speed over ground", Icon::speed, "%.1f kn"},
-    {Q::CourseTrueDeg, "Course over ground", Icon::heading_n_up_proposal, "%03.0f° T"},
-    {Q::DepthTransducerM, "Depth", Icon::depth, "%.1f m"},
-    {Q::Count, "AIS traffic", Icon::ais_target_activated_iec, ""},
-    {Q::ApparentWindKn, "Apparent wind", Icon::wind, "%.1f kn"},
-    {Q::ApparentWindDeg, "Wind angle", Icon::wind, "%.0f°"},
-    {Q::HeadingTrueDeg, "True heading", Icon::heading_n_up_proposal, "%03.0f° T"},
-    {Q::HeadingMagneticDeg, "Magnetic heading", Icon::heading_n_up_proposal, "%03.0f° M"},
-    {Q::SpeedThroughWaterKn, "Speed through water", Icon::speed, "%.1f kn"},
-    {Q::RollDeg, "Roll", Icon::own_ship_iec, "%.1f°"},
-    {Q::PitchDeg, "Pitch", Icon::own_ship_iec, "%.1f°"},
-};
-struct Reading {
-    std::string label, value, source, age;
-    std::optional<size_t> receiver;
-    bool available{};
-};
 double elapsed(const Snapshot& s, Clock::time_point now) {
     return s.mode == vessel::Mode::live
                ? std::max(0., std::chrono::duration<double>(now - s.captured).count())
@@ -91,23 +49,10 @@ std::string advice(std::string_view status, bool ais) {
     if (ais && status.starts_with("Open")) return "AIS may be quiet. Check sender and port.";
     return "Check power and the cable or network.";
 }
-bool supports(const Preferences& p, size_t i, Q q) {
-    if (i == 1) return !p.remote.empty();
-    bool fix = q == Q::Position || q == Q::SpeedOverGroundKn || q == Q::CourseTrueDeg;
-    if (!i) return fix;
-    switch (p.inputs[i - 2].input.protocol) {
-    case Protocol::ais:
-        return q == Q::Count;
-    case Protocol::ubx:
-        return fix;
-    case Protocol::seatalk:
-        return q != Q::Count && !fix;
-    default:
-        return true;
-    }
-}
-Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock::time_point now,
-                size_t targets) {
+} // namespace
+
+Reading boat::reading(Field item, const Preferences& p, const Snapshot* s, Clock::time_point now,
+                      size_t targets) {
     Reading r{item.label, "No data", "No receiver", "Add device"};
     auto q = item.key;
     if (!s) return r;
@@ -116,18 +61,28 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
                   : s->depthOffsetCm() > 0 ? "Depth below surface"
                                            : "Depth at transducer";
     if (q != Q::Count) {
-        auto& m = s->data[q];
+        const auto heading = q == Q::HeadingTrueDeg ? s->heading() : Heading{};
+        r.derived = heading.derived;
+        auto& m = s->data[r.derived ? Q::HeadingMagneticDeg : q];
         double seconds = age(*s, m.received_us, now);
+        if (r.derived) {
+            seconds = std::max(seconds, age(*s, s->data[Q::Position].received_us, now));
+            r.label = "True heading (derived)";
+            r.detail = "GNSS + WMM2025 · " + number(*heading.variationEast, "%+.1f°");
+        }
         if (m.valid && (s->mode != vessel::Mode::live || seconds < 5)) {
             r.available = true;
             r.source = sourceName(p, *s, m.source, m.peer);
             r.age = number(seconds) + " s ago";
-            r.value = q == Q::Position
-                          ? "Valid fix"
-                          : number(q == Q::DepthTransducerM ? *s->depth() : m.value, item.format);
+            if (q == Q::Position)
+                r.value = "Valid fix";
+            else if (q == Q::DepthTransducerM)
+                r.value = number(*s->depth(), item.format);
+            else
+                r.value = number(heading.trueDegrees.value_or(m.value), item.format);
             if (s->mode == vessel::Mode::live)
                 for (size_t i = 0; i < p.inputs.size() + 2; ++i)
-                    if (matches(id(p, i), m.source)) r.receiver = i;
+                    if (matchesSource(id(p, i), m.source)) r.receiver = i;
             return r;
         }
     }
@@ -143,12 +98,19 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
     // Retain the last source on loss. A valid reading always takes precedence.
     int best = 0;
     for (size_t i = 0; i < p.inputs.size() + 2; ++i) {
-        if (!supports(p, i, q)) continue;
+        if (!p.supports(i, item.device())) continue;
         auto h = s->health(id(p, i));
-        int rank = h ? 3 : 1;
-        if (q != Q::Count && matches(id(p, i), s->data[q].source)) rank = 4;
+        // A generic network input may carry many instruments, or just one.
+        // Never attribute a missing measurement to it on protocol alone.
+        int rank = 0;
+        if (item.device() == Device::gnss &&
+            (!i || (i >= 2 && p.inputs[i - 2].input.protocol == Protocol::ubx)))
+            rank = h ? 2 : 1;
+        if (p.preferred[item.device()] == id(p, i)) rank = 3;
+        if (q != Q::Count && matchesSource(id(p, i), s->data[q].source)) rank = 4;
         if (q == Q::Count && i >= 1) {
-            if (i >= 2 && p.inputs[i - 2].input.protocol == Protocol::ais) rank += 2;
+            if (i >= 2 && p.inputs[i - 2].input.protocol == Protocol::ais) rank = h ? 3 : 1;
+            if (h && h->lastAisUs) rank = 4;
             if (h && h->connected && h->lastAisUs && age(*s, h->lastAisUs, now) <= 5) rank = 6;
         }
         if (rank <= best) continue;
@@ -167,14 +129,31 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
     if (q != Q::Count && s->data[q].revision) r.value = "Expired";
     return r;
 }
-} // namespace
+Reading boat::summary(Device d, const Preferences& prefs, const State& state, Clock::time_point now,
+                      size_t targets) {
+    if (d == Device::autopilot) return {"Autopilot", "Demo only", "No steering output", ""};
+    Reading result;
+    bool mixed = false;
+    for (auto item : fields) {
+        if (item.device() != d || !item.installed(state.equipment)) continue;
+        auto r = reading(item, prefs, state.readings.get(), now, targets);
+        if (result.label.empty() || (r.available && !result.available)) result = r;
+        if (r.available && result.source != r.source) mixed = true;
+        // Standalone motion cannot establish a fix.
+        if (item.key == Q::Position && !r.available) break;
+    }
+    result.mixed = mixed;
+    if (mixed) result.source = "Multiple sources";
+    if (result.available && d == Device::depth) result.source += " · " + label(result.label, language());
+    return result;
+}
 
 void Helm::addOverview() {
     auto& e = editor;
     e.now = Clock::now();
     auto frame = area.body;
     bool wide = frame.width >= 700;
-    bool home = e.page == Tab::readings;
+    bool home = e.page == Tab::instruments;
     bool devices = e.page == Tab::devices;
     bool split = devices && wide;
     bool stats = e.page == Tab::details;
@@ -183,7 +162,10 @@ void Helm::addOverview() {
         e.draft = sensors;
         e.begin(i);
     };
-    auto add = [&e] { e.visit(Tab::add, e.focus); };
+    auto add = [&e] {
+        e.visit(Tab::add, e.focus);
+        e.device = Device::none;
+    };
     float right = frame.right() - 10;
     auto tool = [&](std::string label, float width, auto fn, Style style = Style::plain) {
         right -= width;
@@ -192,8 +174,15 @@ void Helm::addOverview() {
     };
     if ((home || devices) && !model.replay)
         tool(wide ? "+ Add device" : "+ Add", wide ? 168 : 86, add, Style::primary);
-    if (home && !model.replay) tool("Devices", wide ? 144 : 94, [&e] { e.visit(Tab::devices); });
-    std::string title = home ? "Boat data" : devices ? "Devices" : stats ? "Details" : name(sensors, e.index);
+    if (home && !model.replay)
+        tool("Connections", wide ? 158 : 114, [&e] {
+            e.device = Device::none;
+            e.visit(Tab::devices);
+        });
+    std::string title = home      ? "Boat data"
+                        : devices ? "Connections"
+                        : stats   ? "Details"
+                                  : name(sensors, e.index);
     if (home || devices || stats) title = label(title, ui.language());
     ui.add<HelmButton>(
           "Back",
@@ -214,7 +203,7 @@ void Helm::addOverview() {
         list.set_bounds(box);
         return list;
     };
-    auto get = [this, &e](Instrument item) {
+    auto get = [this, &e](Field item) {
         return reading(item, sensors, model.readings.get(), e.now, traffic.records.size());
     };
     if (home || devices) {
@@ -225,53 +214,58 @@ void Helm::addOverview() {
         Widget* focus = nullptr;
         if (configError) note(list, "Invalid profile", "A manual save will replace it.");
         if (home) {
+            const auto count = std::ranges::count_if(
+                instruments, [this](auto item) { return installed(item.device, model.equipment); });
+            const float height = std::clamp((box.height + 2) / count - 2, 48.f, 90.f);
             for (auto item : instruments) {
-                if (!item.installed(model.equipment)) continue;
+                auto d = item.device;
+                if (!installed(d, model.equipment)) continue;
+                auto show = [this, &e, d] {
+                    return summary(d, sensors, model, e.now, traffic.records.size());
+                };
+                auto title = label(item.title, ui.language());
                 auto& row = list.add<HelmButton>(
-                    label(item.label, ui.language()),
-                    [get, item, wide](Painter& p, Rect b, const Theme& t) {
-                        auto r = get(item);
+                    title,
+                    [show, item, title, wide](Painter& p, Rect b, const Theme& t) {
+                        auto r = show();
                         auto y = middle(b).y;
-                        auto ink = r.available ? t.blue : t.amber;
+                        bool pilot = item.device == Device::autopilot;
+                        auto ink = r.available ? t.blue : r.receiver ? t.amber : t.muted;
                         p.box(b, 7, r.available ? t.panel : t.face);
-                        if (!r.available) p.box({b.x, y - 21, 4, 42}, 2, ink);
-                        float x = b.x + (wide ? 62 : 40);
-                        float valueX = b.x + b.width * (wide ? .65f : .91f);
-                        p.icon(item.icon, {b.x + (wide ? 17 : 7.f), y - 14, 28, 28}, ink);
-                        p.text(label(r.label, p.language()), {x, y - 11}, wide ? 19 : 16, t.text, Align::left,
-                               true, b.width * .61f - (x - b.x));
-                        p.text(r.source, {x, y + 12}, 15, t.muted, Align::left, false,
-                               b.width * .61f - (x - b.x));
-                        p.text(label(r.value, p.language()), {valueX, y - (wide ? 0 : 11.f)}, wide ? 24 : 17,
-                               r.available ? t.text : ink, wide ? Align::center : Align::right, true,
-                               b.width * .26f);
-                        p.text(label(r.age, p.language()), {b.right() - 31, y + (wide ? 0 : 12.f)},
-                               wide ? 16 : 14, r.available ? t.muted : ink, Align::right, false,
-                               b.width * (wide ? .20f : .31f));
+                        float x = b.x + (wide ? 54 : 40);
+                        p.icon(item.icon, {b.x + (wide ? 13 : 6.f), y - 14, 28, 28}, ink);
+                        float end = b.right() - 30;
+                        float sourceX = wide ? b.x + b.width * .35f : x;
+                        float valueX = end - (wide ? b.width * .16f : 0);
+                        float split = wide ? b.x + b.width * .64f : end - 96;
+                        p.text(title, {x, y - (wide ? 0 : 12.f)}, wide ? 18 : 16, t.text, Align::left, true,
+                               (wide ? sourceX : split) - x - 5);
+                        p.text(pilot || r.mixed || !r.receiver ? label(r.source, p.language()) : r.source,
+                               {sourceX, y + (wide ? 0 : 12.f)}, 15, t.muted, Align::left, false,
+                               split - sourceX - 5);
+                        p.text(label(r.value, p.language()), {valueX, y - (wide ? 0 : 12.f)}, wide ? 19 : 16,
+                               r.available ? t.text : ink, Align::right, true, valueX - split);
+                        p.text(label(r.age, p.language()), {end, y + (wide ? 0 : 12.f)}, wide ? 15 : 14,
+                               r.available ? t.muted : ink, Align::right, false,
+                               wide ? end - valueX - 8 : end - split);
                         p.line({b.right() - 20, y - 6}, {b.right() - 14, y}, 2, t.muted);
                         p.line({b.right() - 20, y + 6}, {b.right() - 14, y}, 2, t.muted);
                     },
-                    [this, &e, item, get, add] {
-                        auto r = get(item);
-                        if (model.replay) {
-                            open(Panel::playback);
-                            return;
-                        }
-                        e.quantity = item.key;
-                        if (r.receiver) {
-                            e.index = *r.receiver;
-                            e.readingLabel = label(r.label, ui.language());
-                            e.proposal.reset();
-                            e.preferring = e.calibrating = e.removing = false;
-                            e.visit(r.available && item.key != Q::Count ? Tab::sources : Tab::check,
-                                    int(item.key));
-                        } else if (r.available)
-                            e.visit(Tab::devices, int(item.key));
+                    [this, &e, d, show] {
+                        if (model.replay) return open(Panel::playback);
+                        if (d == Device::autopilot) return open(Panel::pilot);
+                        auto r = show();
+                        e.device = d;
+                        e.index = r.receiver.value_or(0);
+                        e.proposal = sensors.preferred[d];
+                        e.preferring = e.calibrating = e.removing = false;
+                        if (d == Device::ais)
+                            e.visit(r.receiver ? Tab::check : Tab::add, int(d));
                         else
-                            add();
+                            e.visit(Tab::sources, int(d));
                     });
-                list.set_size(row, std::clamp((box.height - 8) / 5, 62.f, 102.f));
-                if (e.focus == int(item.key)) focus = &row;
+                list.set_size(row, height);
+                if (e.focus == int(d)) focus = &row;
             }
         } else {
             for (size_t i = 0; i < sensors.inputs.size() + 2; ++i) {
@@ -287,7 +281,6 @@ void Helm::addOverview() {
                     },
                     [&e, i, split] {
                         e.index = i;
-                        e.quantity = Q::Count;
                         if (split) {
                             e.offset = e.list->offset();
                             e.focus = int(i);
@@ -319,7 +312,7 @@ void Helm::addOverview() {
     }
     info(detail, [this, i, ais, &e](Painter& p, Rect b, const Theme& t) {
         auto status = condition(sensors, i, model.readings.get(), e.now);
-        if (e.quantity == Q::Count && ais && status == "Receiving" && !traffic.records.size()) {
+        if (ais && status == "Receiving" && !traffic.records.size()) {
             line(p, b, t, label("No targets", p.language()), "Valid AIS messages are arriving.");
             return;
         }
@@ -364,7 +357,7 @@ void Helm::addOverview() {
                 [this, source, n](Painter& p, Rect b, const Theme& t) {
                     int k = 0;
                     for (auto it = receiverEvents.recent.rbegin(); it != receiverEvents.recent.rend(); ++it) {
-                        if (!matches(source, it->source) || k++ != n) continue;
+                        if (!matchesSource(source, it->source) || k++ != n) continue;
                         constexpr const char* kinds[]{"Lost", "Selected", "Expired", "Link", "Error", "AIS"};
                         line(p, b, t,
                              "#" + std::to_string(it->sequence) + " · " + kinds[int(it->kind)] +
@@ -376,15 +369,14 @@ void Helm::addOverview() {
                 48);
         return;
     }
-    for (auto item : instruments) {
-        if (!item.installed(model.equipment) || (!supports(sensors, i, item.key) && item.key != e.quantity))
-            continue;
+    for (auto item : fields) {
+        if (!item.installed(model.equipment) || !sensors.supports(i, item.device())) continue;
         info(detail, [get, i, item](Painter& p, Rect b, const Theme& t) {
             auto r = get(item);
             r.label = label(r.label, p.language());
             r.value = label(r.value, p.language());
             if (r.available && r.receiver == i)
-                line(p, b, t, r.label + " · " + r.value, r.source + " · " + r.age);
+                line(p, b, t, r.label + " · " + r.value, r.description());
             else
                 line(p, b, t, r.label, r.available ? "In use · " + r.source : r.value);
         });

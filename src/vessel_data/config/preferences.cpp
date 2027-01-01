@@ -119,26 +119,47 @@ bool Preferences::valid() const {
                        std::string::npos)
             return false;
     }
+    for (size_t k = 0; k < preferred.ids.size(); ++k) {
+        auto id = preferred.ids[k];
+        if (!id) continue;
+        bool known = id == gpsSource ? k == size_t(Device::gnss) : id == 200 && !remote.empty();
+        for (size_t i = 0; i < inputs.size(); ++i)
+            if (inputs[i].input.id == id) known = supports(i + 2, Device(k));
+        if (!known) return false;
+    }
     return true;
 }
 
-bool Preferences::prefer(unsigned id, Q key, const Snapshot& view) {
-    if (view.mode != Mode::live || !view.eligible(id, key)) return false;
-    int* chosen = nullptr;
-    int highest = -1;
-    auto consider = [&](unsigned source, int& priority) {
-        if (source == id)
-            chosen = &priority;
-        else if (view.health(source))
-            highest = std::max(highest, priority);
-    };
-    consider(gpsSource, gpsPriority);
-    consider(200, remotePriority);
-    for (auto& entry : inputs)
-        if (entry.enabled) consider(entry.input.id, entry.input.priority);
-    if (!chosen || highest >= 1000) return false;
-    *chosen = std::max(*chosen, highest + 1);
-    return true;
+bool Preferences::supports(size_t index, Device d) const {
+    if (!selectable(d) && d != Device::ais) return false;
+    if (!index) return d == Device::gnss;
+    if (index == 1) return !remote.empty();
+    switch (inputs.at(index - 2).input.protocol) {
+    case Protocol::ais: return d == Device::ais;
+    case Protocol::ubx: return d == Device::gnss;
+    case Protocol::seatalk: return d != Device::ais && d != Device::gnss;
+    case Protocol::nmea0183: return true;
+    }
+    return false;
+}
+
+bool Preferences::prefer(unsigned id, Device device, const Snapshot& view) {
+    if (!selectable(device) || view.mode != Mode::live) return false;
+    if (id) {
+        bool eligible = false;
+        for (size_t i = 0; i < signalk_mini::quantity_count; ++i)
+            if (qualifies(device, Q(i)) && view.eligible(id, Q(i))) eligible = true;
+        if (!eligible || id > 200) return false;
+        bool enabled = id == gpsSource || (id == 200 && remoteEnabled);
+        for (const auto& entry : inputs)
+            if (entry.input.id == id) enabled = entry.enabled;
+        if (!enabled) return false;
+    }
+    auto before = preferred;
+    preferred.ids[size_t(device)] = static_cast<signalk_mini::SourceId>(id);
+    if (valid()) return true;
+    preferred = before;
+    return false;
 }
 
 bool Preferences::calibrate(signalk_mini::ReceiverId sensor, int cm, const Snapshot& view) {
@@ -162,6 +183,7 @@ Options Preferences::options(std::string endpoint, std::string pin) const {
     Options result;
     result.endpoint = endpoint.empty() ? gpsd : std::move(endpoint);
     result.device = pin.empty() ? device : std::move(pin);
+    result.preferred = preferred;
     result.gpsPriority = gpsPriority;
     result.remotePriority = remotePriority;
     result.recovery = std::chrono::milliseconds(recoveryMs);
@@ -178,9 +200,13 @@ std::optional<Preferences> Preferences::load(const fs::path& path) try {
     if (fs::file_size(path) > 32768) return {};
     std::ifstream in(path);
     auto j = Json::parse(in);
-    if (integer(j, "version", 1, 1) != 1 || !j.at("inputs").is_array() || j.at("inputs").size() > 16)
+    if (integer(j, "version", 2, 2) != 2 || !j.at("inputs").is_array() || j.at("inputs").size() > 16)
         return {};
     Preferences p;
+    const auto& sources = j.at("preferredSources");
+    if (!sources.is_object() || sources.size() != deviceKeys.size()) return {};
+    for (size_t i = 0; i < deviceKeys.size(); ++i)
+        p.preferred.ids[i] = integer(sources, deviceKeys[i], 0, 200);
     j.at("gpsd").get_to(p.gpsd);
     p.gpsName = j.value("gpsName", "");
     p.remoteName = j.value("remoteName", "");
@@ -230,8 +256,10 @@ bool Preferences::save(const fs::path& path) const try {
         if (c.depthPeer) items.back()["depthPeer"] = *c.depthPeer;
     }
     Json j = {
-        {"version", 1},   {"gpsd", gpsd}, {"device", device}, {"remote", remote}, {"recoveryMs", recoveryMs},
+        {"version", 2},   {"gpsd", gpsd}, {"device", device}, {"remote", remote}, {"recoveryMs", recoveryMs},
         {"inputs", items}};
+    for (size_t i = 0; i < deviceKeys.size(); ++i)
+        j["preferredSources"][deviceKeys[i]] = preferred.ids[i];
     j["gpsName"] = gpsName;
     j["remoteName"] = remoteName;
     j["disabledEndpoint"] = disabledEndpoint;

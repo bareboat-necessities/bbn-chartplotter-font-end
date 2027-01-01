@@ -152,6 +152,6 @@ Snapshot Model::snapshot(Time time) {
     return {mode,       aggregate,
             endpoint,   gps->observed.value_or(gps->pin),
             frame,      time.monotonic,
-            connections, status};
+            connections, status, {}, time.utc, preferredHeading};
 }
 } // namespace helm::vessel

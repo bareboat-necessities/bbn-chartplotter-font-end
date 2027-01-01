@@ -136,12 +136,21 @@ reconnect and absence of echoed messages.
 
 ## Touch setup
 
-Open **Settings → Boat data**. The first rows show position, speed,
-course, depth and AIS. Scroll for installed instruments. Each live reading
-shows the selected receiver, peer when available and age. A missing value
-is different from zero. Tap a warning to check its receiver, or **Devices**
-to pick one directly. In portrait, Back returns to the list. Demo and
-voyage replay show isolated data. Replay controls remain in Settings.
+Open **Settings → Boat data**. Choose an instrument to see its measurements,
+the receivers supplying them and their ages. When several receivers supply
+the same instrument, the overview shows **Multiple sources**. **Connections**
+lists the physical and network inputs. Demo and replay data stay separate
+from live equipment.
+
+| Device | Readings and controls |
+| --- | --- |
+| GNSS | Position, speed over ground and course over ground. A preferred receiver must supply a valid fix. |
+| Depth sounder | Depth and the reference for the selected local transducer. |
+| Speed transducer | Speed through water, independent of GNSS ground speed. |
+| Wind transducer | Apparent and true wind speed, angle and direction where available. |
+| Heading / AHRS / INS | Magnetic heading, true heading, rate of turn, roll and pitch. |
+| AIS receiver | Combined traffic and input diagnostics. All enabled AIS feeds contribute. |
+| Autopilot | Opens the standby demo. There is no steering output. |
 
 **View details** shows bytes, accepted messages, mean rate, errors and
 recent events for that input where available. Signal K exposes errors
@@ -160,8 +169,8 @@ Environment pins take precedence. Unsupported Signal K builds show **Setup only*
 to navigation. Bytes alone do not establish a valid fix. Demo, discovery
 and server forms offer validation only. **Save for later** disables the
 input. **Save & connect** enables it. Review interruptions before applying.
-Cancel discards the draft. Use **Devices → Menu** to disable or remove
-a receiver. Confirm removal by name. Existing profiles need no migration.
+Cancel discards the draft. Use **Connections → Menu** to disable or remove
+a receiver. Confirm removal by name.
 
 The test skips ports already used by the helm and known GPSD devices.
 It requires a free UDP bind, an exclusive Windows COM handle or a Linux
@@ -170,17 +179,39 @@ uses a serial device without locking it, stop that application before
 testing. A cancelled serial test releases the lock and restores the prior
 terminal settings on Linux.
 
-Tap a valid reading for **Preferred source**. **In use now** follows the
-actual measurement. A radio mark indicates your proposed choice. The
-service tests whether that receiver could supply the reading by running
-Mini selection on a private copy with a higher priority and no recovery
-delay. A receiver sending bytes without a valid fix cannot take over GPS.
-**Review preference** raises only the chosen receiver, up to 1000. If
-another receiver already has priority 1000, adjust priorities in
-**Advanced**. The preference applies to every reading the receiver supplies.
-Loss allows immediate fallback. A recovered receiver waits for the shared
-recovery delay. **Devices → Menu → Advanced** also lets a local input
-supply speed and course independently of the selected fix.
+Choose a device type, select a receiver and tap **Review preference**.
+**In use now** identifies a live source. The radio mark shows the proposed
+preference. Choosing **Automatic** restores the ordinary receiver priorities
+for this device. A GNSS change leaves depth, wind, heading and water speed
+alone even when all readings arrive over one cable. Removing or replacing a
+local input clears its preferences. Disabling it allows fallback.
+
+Mini checks eligibility on a copy of the live state. Its fix, wind pairing,
+depth offset, expiry and recovery rules still apply. A failed source drops
+out immediately and must meet the shared recovery delay before taking over
+again. **Connections → Menu → Advanced** lets a local input supply ground
+motion independently of the selected fix. The build uses Git to patch the
+pinned Mini archive with the preference ranking used for both preview and
+live selection.
+
+### Heading and magnetic variation
+
+The helm adds east-positive magnetic declination to the selected magnetic
+heading and wraps the result to 0–360°. **True heading (derived)** requires
+a fresh compass and GNSS fix. It uses the fix date, or the session or
+recorded UTC when the fix has no date. Course over ground never supplies
+heading. When derivation is unavailable a receiver's direct true heading
+can still be shown as **True heading**. An explicitly preferred true-only
+gyro takes precedence over a backup magnetic sensor. `Snapshot::heading()` returns the
+resolved result and its origin. Raw measurements remain available for
+diagnostics and recording.
+
+The offline [NOAA/BGS WMM2025 coefficients](https://www.ncei.noaa.gov/products/world-magnetic-model/wmm-coefficients)
+are evaluated at zero WGS84 ellipsoidal height for 2025 through 2029. The
+helm suppresses derivation in the [weak-field caution and blackout zones](https://www.ncei.noaa.gov/products/world-magnetic-model/accuracy-limitations-error-model)
+below 6,000 nT. Regression tests use the published [WMM2025 test values](https://www.ncei.noaa.gov/sites/g/files/anmtlf171/files/2025-02/WMM2025testvalues.pdf).
+
+### Depth reference
 
 For live, raw depth from a local receiver, open **Depth reference**.
 **Transducer** clears the correction. **Below keel** subtracts the distance
@@ -193,10 +224,16 @@ are saved in centimetres with the UDP sender identity when applicable.
 To replace a sender, choose **Transducer** and confirm clearing the old
 correction before calibrating the new sender. Use separate inputs to keep
 two different corrections.
-Older profiles retain their receiver-wide correction until edited.
 
-IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
-take precedence over the saved endpoint and device. The version 1 JSON file
+### Saved connections
+
+**Set up older profiles again.** Only version 2 is accepted. Its
+`preferredSources` object maps `gnss`, `depth`, `speed`, `wind` and
+`heading` to connection IDs. Zero selects automatic priority. There is
+no migration. The first manual save replaces any rejected file.
+
+IDs 11–199 identify local receivers. Signal K uses 200. GPSD uses ID 10. Environment pins
+take precedence over the saved endpoint and device. The version 2 JSON file
 is stored beside the display preferences as `mode.connections.json`. The
 helm checks addresses, IDs, ports, baud rates and file size, and renames a
 completed temporary file into place. No credentials are accepted. An invalid
@@ -206,7 +243,8 @@ explicit activation even if a URL was previously stored.
 Native SDL captures from the touch regression:
 
 ![Boat data with local instrument fixtures](connections/boat-live.png)
-![GPS selection](connections/boat-prefer.png)
+![GNSS selection](connections/boat-prefer.png)
+![Heading and attitude](connections/boat-heading.png)
 ![Depth reference](connections/boat-depth.png)
 ![Connection choices](connections/add-Day.png)
 ![Serial setup](connections/serial-Dusk.png)

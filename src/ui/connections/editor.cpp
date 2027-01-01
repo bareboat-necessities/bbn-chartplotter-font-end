@@ -1,4 +1,4 @@
-#include "boat.hpp"
+#include "instruments.hpp"
 #include <uwd/controls/form.hpp>
 #include <uwd/controls/keyboard.hpp>
 #include <uwd/controls/choices.hpp>
@@ -107,6 +107,7 @@ void Helm::reviewConnections() {
         auto& next = e.pending.inputs[e.index - 2].input;
         if (previous.address != next.address || previous.transport != next.transport ||
             previous.protocol != next.protocol || previous.portOrBaud != next.portOrBaud) {
+            e.pending.preferred.forget(previous.id);
             next.depthOffsetCm = 0;
             next.depthPeer.reset();
         }
@@ -122,7 +123,7 @@ void Helm::reviewConnections() {
         liveSession && (before.inputs != after.inputs || before.endpoint != after.endpoint ||
                         before.device != after.device || before.signalk != after.signalk ||
                         before.recovery != after.recovery || before.gpsPriority != after.gpsPriority ||
-                        before.remotePriority != after.remotePriority);
+                        before.remotePriority != after.remotePriority || before.preferred != after.preferred);
     if (e.testing) vesselData.cancelTest();
     e.testing = false;
     e.visit(Tab::confirm);
@@ -130,12 +131,12 @@ void Helm::reviewConnections() {
 
 void Helm::saveConnections() {
     auto& e = editor;
-    if (e.preferring || e.calibrating) {
+    if ((e.preferring && e.proposal) || e.calibrating) {
         refreshGps();
         auto s = model.readings;
         const auto key = vessel::Q::DepthTransducerM;
         const bool valid =
-            s && (e.preferring ? s->eligible(id(sensors, e.index), e.quantity)
+            s && (e.preferring ? eligible(model, e.device, e.proposal)
                                : s->data[key].valid && s->data[key].receiver() == e.transducer &&
                                      std::chrono::microseconds(s->data[key].age_us(s->data.now_us)) +
                                              (Clock::now() - s->captured) <=
@@ -154,6 +155,13 @@ void Helm::saveConnections() {
     sensors = e.pending;
     configError = false;
     if (e.reconnect) connect(sensors);
+    if (e.preferring) {
+        auto device = e.device;
+        e = {};
+        e.focus = int(device);
+        e.changed = true;
+        return;
+    }
     auto index = e.removing ? 0 : e.index;
     e = {};
     e.draft = sensors;
@@ -196,8 +204,13 @@ void Helm::addConnections() {
             while (std::ranges::any_of(e.draft.inputs, [next](auto& item) { return item.input.id == next; }))
                 ++next;
             auto serial = transport == Transport::serial;
-            e.draft.inputs.push_back({{next, serial ? Protocol::ubx : Protocol::ais, transport,
-                                       transport == Transport::udp ? "0.0.0.0" : "", serial ? 9600 : 10110},
+            const auto protocol = e.device == Device::ais    ? Protocol::ais
+                                  : e.device != Device::none ? Protocol::nmea0183
+                                  : serial                   ? Protocol::ubx
+                                                             : Protocol::ais;
+            int baud = protocol == Protocol::ais ? 38400 : protocol == Protocol::ubx ? 9600 : 4800;
+            e.draft.inputs.push_back({{next, protocol, transport,
+                                       transport == Transport::udp ? "0.0.0.0" : "", serial ? baud : 10110},
                                       false});
             e.begin(e.draft.inputs.size() + 1);
         };
@@ -211,11 +224,13 @@ void Helm::addConnections() {
             button("Boat network", [gotoPage] {
                 gotoPage(Tab::network);
             }).set_enabled(sensors.inputs.size() < 16);
-            for (size_t k : {0, 1})
+            for (size_t k : {0, 1}) {
+                if (!k && e.device != Device::none && e.device != Device::gnss) continue;
                 button(k ? "Signal K server" : "GPS service", [this, &e, k] {
                     e.draft = sensors;
                     e.begin(k);
                 });
+            }
         } else {
             button("Connect to TCP host", [create] { create(Transport::tcp); });
             button("Listen on UDP", [create] { create(Transport::udp); });
@@ -270,6 +285,7 @@ void Helm::addConnections() {
             "Remove",
             [this, &e, i] {
                 e.pending = sensors;
+                e.pending.preferred.forget(id(sensors, i));
                 if (i >= 2)
                     e.pending.inputs.erase(e.pending.inputs.begin() + i - 2);
                 else if (i) {
@@ -288,9 +304,16 @@ void Helm::addConnections() {
             Style::danger);
     } else if (e.page == Tab::confirm) {
         title = e.removing ? "Remove device?" : "Review changes";
-        note(form, name(e.removing ? sensors : e.pending, i), endpoint(e.removing ? sensors : e.pending, i));
-        if (e.preferring)
-            note(form, "Receiver-wide priority", "Speed, course and other readings may change.");
+        if (e.preferring) {
+            note(form, label(instruments[size_t(e.device)].title, ui.language()),
+                 e.proposal ? name(sensors, i) : label("Automatic", ui.language()));
+            note(form, label("Other device preferences stay unchanged", ui.language()));
+        } else {
+            note(form, name(e.removing ? sensors : e.pending, i),
+                 endpoint(e.removing ? sensors : e.pending, i));
+            if (sensors.preferred != e.pending.preferred)
+                note(form, label("Reset affected devices to automatic", ui.language()));
+        }
         if (e.calibrating) {
             const auto& before = sensors.inputs[i - 2].input;
             const int cm = e.pending.inputs[i - 2].input.depthOffsetCm;
@@ -303,7 +326,7 @@ void Helm::addConnections() {
             sensors.inputs[i - 2].input.depthOffsetCm != e.pending.inputs[i - 2].input.depthOffsetCm)
             note(form, "Changing the input resets depth correction");
         if (configError) note(form, "Invalid profile", "Saving replaces the existing file.");
-        if (!i && (!gpsEndpoint.empty() || !gpsDevice.empty()))
+        if (!e.preferring && !i && (!gpsEndpoint.empty() || !gpsDevice.empty()))
             note(form, "GPSD environment override", "Saved values may not take effect.");
         if (e.removing || !e.activating)
             note(form, e.removing ? "Remove this saved receiver" : "Keep receiver disabled");
@@ -311,24 +334,25 @@ void Helm::addConnections() {
             note(form, "All live inputs will reconnect", "Navigation may pause until data returns.");
         else
             note(form, liveSession ? "No interruption to live inputs" : "Live hardware stays off");
-        if (i < sensors.inputs.size() + 2) {
+        if (!e.preferring && i < sensors.inputs.size() + 2) {
             auto source = id(sensors, i);
             info(form, [this, source](Painter& p, Rect b, const Theme& t) {
                 std::string affected;
                 if (liveSession && model.readings) {
-                    for (auto [key, label] : {std::pair{Q::Position, "GPS"},
-                                              {Q::SpeedOverGroundKn, "Speed"},
-                                              {Q::CourseTrueDeg, "Course"},
-                                              {Q::DepthTransducerM, "Depth"},
-                                              {Q::ApparentWindKn, "Wind"},
-                                              {Q::HeadingMagneticDeg, "Compass"}}) {
-                        const auto& m = model.readings->data[key];
-                        if (m.valid && matches(source, m.source))
-                            affected += (affected.empty() ? "" : " · ") + std::string(label);
+                    for (auto instrument : instruments) {
+                        if (!selectable(instrument.device)) continue;
+                        for (auto f : fields) {
+                            if (f.device() != instrument.device || !f.installed(model.equipment)) continue;
+                            const auto& m = model.readings->data[f.key];
+                            if (!m.valid || !matchesSource(source, m.source)) continue;
+                            if (!affected.empty()) affected += " · ";
+                            affected += label(instrument.title, p.language());
+                            break;
+                        }
                     }
                 }
-                line(p, b, t, "Readings from this receiver",
-                     affected.empty() ? "No selected readings" : affected);
+                line(p, b, t, label("In use now", p.language()),
+                     affected.empty() ? label("No data", p.language()) : affected);
             });
         }
         button(

@@ -29,9 +29,10 @@ Report adapt(const vessel::Snapshot& view, Clock::time_point now) {
     fix.horizontalAccuracyMeters = view.value(Q::HorizontalAccuracyM);
     fix.speedOverGroundKnots = view.value(Q::SpeedOverGroundKn);
     fix.courseOverGroundTrue = view.value(Q::CourseTrueDeg);
-    fix.headingTrue = view.value(Q::HeadingTrueDeg);
+    const auto heading = view.heading();
+    fix.headingTrue = heading.trueDegrees;
     fix.headingMagnetic = view.value(Q::HeadingMagneticDeg);
-    fix.magneticVariation = view.value(Q::MagneticVariationDeg);
+    fix.magneticVariation = heading.variationEast;
     // A valid RMC can have no GGA quality.
     switch (int(view.value(Q::FixQuality).value_or(1))) {
     case 2:

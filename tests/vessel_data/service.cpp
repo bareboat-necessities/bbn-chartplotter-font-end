@@ -1,6 +1,7 @@
 #include "vessel_data/api/service.hpp"
 #include "vessel_data/core/model.hpp"
 #include "vessel_data/connections/gpsd/watch.hpp"
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
@@ -83,6 +84,63 @@ void devices() {
     CHECK(view.data[Q::Position].value == 49);
 }
 
+void headings() {
+    using namespace std::chrono;
+    // NOAA WMM2025 test vectors, WGS84 ellipsoidal height 0 km, degrees east.
+    const auto epoch = sys_days{2025y / January / 1};
+    const auto middle = sys_days{2027y / January / 1} + 4380h;
+    for (auto [lat, lon, start, later] : {std::array{80., 0., 1.28, 2.59},
+                                         std::array{0., 120., -.16, -.24},
+                                         std::array{-80., -120., 68.78, 68.49}}) {
+        CHECK(std::abs(declination(lat, lon, epoch).value() - start) < .005);
+        CHECK(std::abs(declination(lat, lon, middle).value() - later) < .005);
+    }
+    CHECK(!declination(89, -121, epoch) && !declination(75, -90, epoch));
+    CHECK(!declination(0, 120, epoch - 1s) && !declination(0, 120, sys_days{2030y / January / 1}));
+    CHECK(!declination(91, 10, epoch) && !declination(0, 200, epoch));
+    Snapshot s;
+    s.utc = epoch;
+    auto& position = s.data.selected[signalk_mini::index_of(Q::Position)];
+    auto& compass = s.data.selected[signalk_mini::index_of(Q::HeadingMagneticDeg)];
+    auto& course = s.data.selected[signalk_mini::index_of(Q::CourseTrueDeg)];
+    position.valid = course.valid = true;
+    position.value = 80;
+    position.source = 11;
+    course.value = 187;
+    CHECK(!s.heading().trueDegrees);
+    compass.valid = true;
+    compass.source = 12;
+    compass.value = 359;
+    auto east = s.heading();
+    CHECK(east.derived && std::abs(*east.trueDegrees - .28) < .005);
+    position.utc_us = duration_cast<microseconds>(middle.time_since_epoch()).count();
+    CHECK(std::abs(s.heading().trueDegrees.value() - 1.59) < .005);
+    position.value = 0;
+    position.longitude_deg = 120;
+    compass.value = 0;
+    CHECK(std::abs(s.heading().trueDegrees.value() - 359.76) < .005);
+    position.valid = false;
+    CHECK(!s.heading().trueDegrees);
+    position.valid = true;
+    s.data.now_us = 5000000;
+    position.received_us = s.data.now_us;
+    CHECK(!s.heading().trueDegrees);
+    compass.received_us = s.data.now_us;
+    position.received_us = 0;
+    CHECK(!s.heading().trueDegrees);
+    auto& gyro = s.data.selected[signalk_mini::index_of(Q::HeadingTrueDeg)];
+    gyro.valid = true;
+    gyro.received_us = s.data.now_us;
+    gyro.value = 125;
+    CHECK(!s.heading().derived && s.heading().trueDegrees == 125);
+    position.received_us = s.data.now_us;
+    gyro.source = 206;
+    s.preferredHeading = 200;
+    CHECK(!s.heading().derived && s.heading().trueDegrees == 125);
+    s.preferredHeading = 12;
+    CHECK(s.heading().derived && std::abs(s.heading().trueDegrees.value() - 359.76) < .005);
+}
+
 void lifecycle() {
     Subscription detached;
     for (int i = 0; i < 12; ++i) {
@@ -117,6 +175,7 @@ int main(int argc, char** argv) try {
         discovery();
         epochs();
         devices();
+        headings();
         lifecycle();
         return 0;
     }

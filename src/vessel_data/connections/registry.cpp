@@ -193,6 +193,8 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         ~Cleanup() { curl_global_cleanup(); }
     } cleanup;
     Probe probe(box);
+    applyPreferences(model.selection, options.preferred);
+    model.preferredHeading = options.preferred[Device::heading];
     model.selection.set_recovery(
         std::chrono::duration_cast<std::chrono::microseconds>(options.recovery).count());
     Nmea0183Input<double> decoder(model.store);

@@ -13,6 +13,7 @@ struct Preferences {
     int recoveryMs{};
     bool remoteEnabled{};
     int gpsPriority{}, remotePriority{};
+    DeviceSources preferred;
     std::vector<Entry> inputs;
     std::string gpsName, remoteName, disabledEndpoint;
     std::string receiverName(size_t index) const;
@@ -23,8 +24,8 @@ struct Preferences {
     static std::optional<Preferences> load(const std::filesystem::path&);
     bool save(const std::filesystem::path&) const;
     bool valid() const;
-    // Promote one whole receiver, leaving every other priority unchanged.
-    bool prefer(unsigned id, Q, const Snapshot&);
+    bool supports(size_t index, Device) const;
+    bool prefer(unsigned id, Device, const Snapshot&);
     bool calibrate(signalk_mini::ReceiverId, int cm, const Snapshot&);
     Options options(std::string endpoint, std::string pin) const;
 };
