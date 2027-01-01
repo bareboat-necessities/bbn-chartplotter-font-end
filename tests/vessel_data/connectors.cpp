@@ -86,6 +86,28 @@ int main(int argc, char** argv) try {
         std::this_thread::sleep_for(10ms);
     CHECK(service.probe().state == ProbeState::received && service.probe().bytes > 0);
     CHECK(service.snapshot()->value(Q::Position) == 49);
+    auto probe = [&](Input draft) {
+        CHECK(service.test(draft));
+        auto end = Clock::now() + 7s;
+        while (service.probe().state == ProbeState::testing && Clock::now() < end)
+            std::this_thread::sleep_for(10ms);
+        return service.probe().state;
+    };
+    CHECK(probe(options.inputs[1]) == ProbeState::busy);
+    auto occupied = std::getenv("TEST_BUSY_UDP");
+    CHECK(occupied);
+    CHECK(probe({15, Protocol::ais, Transport::udp, "127.0.0.1", std::stoi(occupied)}) == ProbeState::busy);
+    CHECK(probe({15, Protocol::ais, Transport::udp, "invalid", 1234}) == ProbeState::failed);
+    CHECK(service.snapshot()->value(Q::Position) == 49);
+    if (argc == 5) {
+        // Use the now closed listener after stopping the live session.
+        service.start({.endpoint="off"});
+        CHECK(probe(options.inputs[1])==ProbeState::silent);
+        CHECK(!service.snapshot()->value(Q::Position));
+        CHECK(service.test(options.inputs[1]));
+        service.cancelTest();
+        CHECK(service.probe().state==ProbeState::idle);
+    }
     auto start = Clock::now();
     service.stop();
     CHECK(Clock::now() - start < 1s);

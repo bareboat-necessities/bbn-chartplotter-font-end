@@ -96,12 +96,11 @@ controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-a
 
 ### Onboard instruments
 
-Choose **Settings → Connections and sources**. Add a receiver, select
-NMEA 0183, AIS only, SeaTalk 1 or UBX, enter a serial device, TCP host or
-UDP listener, then enable and save. Set priorities and transducer calibration
-under **Data sources**. The embedded receiver works offline. For a remote
-Signal K server, select **Next** from GPSD, enter a discovery URL, enable it
-and save. See the [connection guide](docs/vessel-data.md#touch-setup)
+Choose **Settings → Boat data → Add device**. Choose a cable or boat network
+for NMEA 0183, AIS only, SeaTalk 1 or UBX. Choose GPS service for GPSD
+discovery and pinning, or Signal K server to enter a discovery URL.
+**Save for later** keeps the input disabled. **Save & connect** opens a review
+before applying. Use **Devices → Menu → Advanced** for receiver settings. See the [connection guide](docs/vessel-data.md#touch-setup)
 for examples, receiver tests and status indicators.
 
 ### GPSD

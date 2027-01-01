@@ -897,6 +897,28 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Remove");
         f.tap("Confirm removal");
         CHECK(vessel::Preferences::load(path)->inputs.empty());
+        f.tap("Back");
+        f.tap("Back");
+        CHECK(state.panel==Panel::settings);
+        f.key(SDLK_ESCAPE);
+        f.key(SDLK_HOME);
+        vessel::Preferences full;
+        for (uint8_t id=11;id<27;++id)
+            full.inputs.push_back({{id,vessel::Protocol::ais,vessel::Transport::udp,"0.0.0.0",10100+id},false,std::string(80,'A')});
+        CHECK(full.save(path));
+        Fixture many{window};
+        many.click(540,360);
+        many.tap("Boat data");
+        many.resize(360,640);
+        many.tap("Devices");
+        for(int j=0;j<19;++j) many.key(SDLK_TAB);
+        many.app.render();
+        auto focused=many.app.controls().focused();
+        CHECK(focused && focused->bounds().bottom()<=640);
+        many.key(SDLK_ESCAPE);
+        many.tap("Home");
+        CHECK(many.app.state().panel==Panel::none);
+        many.resize(800,480);
         std::filesystem::remove(path);
     }
 }
