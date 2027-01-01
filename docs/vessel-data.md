@@ -89,8 +89,8 @@ Build with libevent development headers. The optional remote client requires
 libcurl 8.14+ with AsynchDNS and WebSocket support. The offline inputs
 remain usable if the loaded libcurl cannot stream Signal K.
 
-Choose **Settings → Connections and sources → Add** to enable a serial,
-TCP or UDP receiver. For Signal K choose **Next** from GPSD, enter a
+Choose **Settings → Boat data → Add device** to enable a serial,
+TCP or UDP receiver. For Signal K choose **Devices → GPS service → Edit → Next**, enter a
 discovery URL such as `http://192.168.1.20:3000/signalk`, enable it and
 save. A remote source can run alongside local receivers. To stay offline
 leave Signal K disabled. To run remote-only, disable all local inputs
@@ -144,21 +144,23 @@ to pick one directly. In portrait, Back returns to the list. Demo and
 voyage replay show isolated data. Replay controls remain in Settings.
 
 **View details** shows bytes, accepted messages, mean rate, errors and
-recent events for that input. The helm keeps at most 256 events. A silent
+recent events for that input where available. Signal K exposes errors
+but no byte or message totals. The helm keeps at most 256 events. A silent
 AIS channel can be normal. Check power, the sender and its destination
 port. If bytes arrive without accepted messages, check format and baud.
 AIS target counts are fleet totals across the chart.
 
 Choose **Add device** for a new local receiver or **Edit** on a saved
 receiver. New entries start disabled. Test checks transport for five
-seconds without passing the bytes to navigation. Save applies settings
+seconds without passing the bytes to navigation. In demo mode and for
+Signal K, **Check** only validates the settings. Save applies settings
 and reconnects the live session. Cancel discards the draft.
 
 Use **Data sources** to set priority, recovery delay and independent motion.
 A larger priority wins. Set the transducer correction per receiver in
 10 cm steps. Negative values refer to the keel, positive values to the
-water surface. Zero selects raw depth. The preview always shows raw
-metres. The snapshot exposes both raw and corrected readings. Corrections
+water surface. Zero selects raw depth. Boat data shows the corrected
+depth. The snapshot exposes both raw and corrected readings. Corrections
 apply only to the selected transducer and never stack with an offset on
 the wire. IDs 11 and above identify local receivers. GPSD uses ID 10. Environment pins
 take precedence over the saved endpoint and device. The version 1 JSON file
@@ -196,7 +198,7 @@ display as unavailable.
 
 ## AIS traffic
 
-In Settings → Connections add a receiver, select **AIS only**, choose
+In **Settings → Boat data → Add device**, select **AIS only**, choose
 Serial (typically 38400 baud), TCP client or UDP, set the endpoint,
 enable and save. This input passes only !AIVDM and !AIVDO to Mini.
 It cannot select a GPS or supply depth on a multiplexed stream. No sentences are sent.

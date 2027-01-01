@@ -11,6 +11,7 @@ struct ConnectionEditor {
         Page page;
         float offset;
         int focus;
+        size_t receiver;
     };
     std::vector<Location> history;
     float offset{};
@@ -24,7 +25,7 @@ struct ConnectionEditor {
     vessel::Q quantity{vessel::Q::Count};
     vessel::Clock::time_point now{};
     void visit(Page next, int row = -1) {
-        history.push_back({page, list ? list->offset() : 0, row});
+        history.push_back({page, list ? list->offset() : 0, row, index});
         page = next;
         offset = 0;
         focus = -1;
@@ -37,6 +38,7 @@ struct ConnectionEditor {
         page = last.page;
         offset = last.offset;
         focus = last.focus;
+        index = last.receiver;
         changed = true;
         testing = false;
         message.clear();

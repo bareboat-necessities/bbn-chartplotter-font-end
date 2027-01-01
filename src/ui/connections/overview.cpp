@@ -145,8 +145,8 @@ Reading reading(Instrument item, const Preferences& p, const Snapshot* s, Clock:
         auto h = s->health(id(p, i));
         int rank = h ? 3 : 1;
         if (q != Q::Count && matches(id(p, i), s->data[q].source)) rank = 4;
-        if (q == Q::Count && i >= 2) {
-            if (p.inputs[i - 2].input.protocol == Protocol::ais) rank += 2;
+        if (q == Q::Count && i >= 1) {
+            if (i >= 2 && p.inputs[i - 2].input.protocol == Protocol::ais) rank += 2;
             if (h && h->connected && h->lastAisUs && age(*s, h->lastAisUs, now) <= 5) rank = 6;
         }
         if (rank <= best) continue;
@@ -189,9 +189,9 @@ void Helm::addOverview() {
     bool split = devices && wide;
     bool stats = e.page == Tab::details;
     auto edit = [this, &e](size_t i) {
+        e.visit(Tab::list, e.focus);
         e.index = i;
         e.draft = sensors;
-        e.visit(Tab::list);
     };
     auto add = [this, &e, edit] {
         if (sensors.inputs.size() >= 16) return;
@@ -338,6 +338,11 @@ void Helm::addOverview() {
         info(detail, [this, source, &e](Painter& p, Rect b, const Theme& t) {
             auto s = model.readings;
             auto h = s ? s->health(source) : nullptr;
+            if (source == 200 && h) {
+                line(p, b, t, "ID 200 · " + std::to_string(h->errors) + " errors",
+                     "Byte and message counts unavailable");
+                return;
+            }
             auto seconds = h ? age(*s, h->startedUs, e.now) : 0.;
             line(p, b, t,
                  "ID " + std::to_string(source) + (h ? " · " + std::to_string(h->bytes) + " bytes" : ""),
