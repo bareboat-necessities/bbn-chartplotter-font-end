@@ -9,6 +9,18 @@
 
 namespace helm::vessel {
 namespace fs = std::filesystem;
+#ifndef _WIN32
+namespace {
+// stat follows the link. Compare character device numbers even when the
+// filesystem library cannot compare device nodes with equivalent().
+std::optional<dev_t> deviceNumber(const std::string& path) {
+    struct stat info{};
+    if (::stat(path.c_str(), &info) == 0 && S_ISCHR(info.st_mode)) return info.st_rdev;
+    return {};
+}
+} // namespace
+#endif
+
 std::vector<std::string> serialPorts(const fs::path& root) {
     std::vector<std::string> ports;
 #ifdef _WIN32
@@ -31,9 +43,8 @@ std::vector<std::string> serialPorts(const fs::path& root) {
         }
         std::ranges::sort(candidates);
         for (const auto& path : candidates) {
-            struct stat info{};
-            if (::stat(path.c_str(), &info) == 0 && S_ISCHR(info.st_mode) && seen.insert(info.st_rdev).second)
-                ports.push_back(path);
+            auto number = deviceNumber(path);
+            if (number && seen.insert(*number).second) ports.push_back(path);
         }
     };
     scan(root / "serial/by-id", true);
@@ -44,12 +55,13 @@ std::vector<std::string> serialPorts(const fs::path& root) {
 
 std::string stablePort(const std::string& path, const fs::path& root) {
 #ifndef _WIN32
-    const auto byId = root / "serial/by-id";
     if (fs::path(path).parent_path() != root) return path;
+    const auto number = deviceNumber(path);
+    if (!number) return path;
+    const auto prefix = (root / "serial/by-id").string() + "/";
     for (const auto& candidate : serialPorts(root)) {
-        if (fs::path(candidate).parent_path() != byId) break;
-        std::error_code error;
-        if (fs::equivalent(candidate, path, error)) return candidate;
+        if (!candidate.starts_with(prefix)) break;
+        if (deviceNumber(candidate) == number) return candidate;
     }
 #endif
     return path;

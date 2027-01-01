@@ -65,6 +65,8 @@ int main() try {
     CHECK(ports.size() == 2 && ports.front() == link && ports.back() == root / "ttyACM1");
     CHECK(stablePort((root / "ttyUSB0").string(), root) == link);
     CHECK(stablePort(link.string(), root) == link);
+    CHECK(stablePort((root / "ttyACM1").string(), root) == root / "ttyACM1");
+    CHECK(stablePort((root / "missing").string(), root) == root / "missing");
     CHECK(portLabel(link.string()) == "Acme Compass 123");
 
     Input serial{11, Protocol::nmea0183, Transport::serial, link.string(), autoBaud};
