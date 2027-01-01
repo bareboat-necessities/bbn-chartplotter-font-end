@@ -17,6 +17,7 @@
 #include <functional>
 #include <uwd/wind_instrument.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
+#include "anchor/watch.hpp"
 #include <uwd/vulkan_renderer.hpp>
 #endif
 #include <uwd/sdl2_input.hpp>
@@ -32,7 +33,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms };
+enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -95,10 +96,12 @@ class Helm {
     int timeout() const;
 
     const State& state() const { return model; }
+    const alarms::Entry* topAlarm() const { return alarmService.first(); }
     const Layout& layout() const { return area; }
     chart::Vessel vesselGeometry() const { return engine->navigation().snapshot().vessel; }
     chart::View view() const { return engine->actions().view(); }
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    const anchor::Watch& anchorWatch() const { return watch; }
     bool nightShadowVisible() const {
         return vulkan && !area.chart.empty() && engine->layers().status(chart::Layer::nightShadow).effective;
     }
@@ -163,6 +166,16 @@ class Helm {
     std::optional<radar::Display> scope;
     bool vulkan{};
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    anchor::Watch watch;
+    std::optional<anchor::GeoPoint> anchorSelection;
+    std::optional<chart::GroupId> anchorGroup;
+    bool choosingAnchor{}, anchorChanged{}, circleFailed{};
+    std::optional<anchor::Fix> anchorFix() const;
+    void addAnchor();
+    void addAnchorChart();
+    void drawGuard();
+    void locateGuard();
+    void monitorAnchor();
     std::unique_ptr<uwd::VulkanRenderer> widgets;
     VkRenderPass pass{};
     std::exception_ptr drawError;

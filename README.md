@@ -180,6 +180,7 @@ available readings, units, depth references and data quality indicators.
 | Level, return north-up and recenter | Tap the north arrow | **R** |
 | Open the route editor | Chart → Routes | **Ctrl+Alt+Q** |
 | View the active leg | Tap **Guidance** in a chart layout | **F10** |
+| Inspect or set an anchor watch | Home → Anchor Watch | **F9** |
 | Mark a person overboard | Tap the red **MOB** button | **M** outside text entry, **Ctrl+Space** or **Pause** |
 | Go back | Dismiss the panel or tap Home | **Esc**, **Backspace** or **Back** closes the panel, returns Home, then exits from Home |
 
@@ -204,11 +205,50 @@ See [active route instruments](docs/guidance/README.md) for controls, units and 
 
 **No distress alert is sent.** Keep watch on the person. Wind and current can carry them away from the mark. The direct line ignores land, depth and hazards.
 
+### Anchor watch
+
+On the full live chart, choose **Home → Anchor Watch** or press **F9**.
+Choose a 5–500 m radius in 5 m steps. **Arm at GNSS** fixes the center at
+the current position. To mark the point where the anchor was dropped,
+use **Pick on chart**, pan and zoom under the crosshair, then tap
+**Use crosshair**. Check the coordinates before **Arm at chart point**.
+Both options require a fresh live position from an identified receiver.
+A degraded fix or known error radius at least as large as the watch radius
+blocks arming.
+Demo and replay neither load nor change a live watch.
+
+The chart shows the fixed center and guard circle. Tap the anchor readout
+or press **F9** to inspect the distance from that center, true bearing to
+the boat, reported accuracy and monitoring state. **Save radius** changes
+only the radius. **Show circle** moves the camera. **Disarm…** requires a
+separate **Disarm now** confirmation. Alarm acknowledgement and silence
+never disarm or move the watch.
+
+- Monitoring runs in every workspace. A breach requires five continuous
+  seconds outside the radius plus the reported accuracy. If the accuracy
+  interval crosses the boundary, the watch reports uncertainty. Without an
+  accuracy estimate the display says so and uses the measured distance.
+  A breach clears more than 1 m inside the boundary after accounting for
+  accuracy. A lost fix cannot clear a breach.
+- With both horizontal antenna offsets configured, the watch uses midships.
+  Nonzero offsets require true heading. Otherwise it binds to the original
+  GNSS receiver. Incompatible receiver changes interrupt monitoring until
+  the original reference is available. They never move the center.
+- The live watch is stored in `mode.anchor.json` beside display preferences.
+  After restart, check the **Monitoring gap** warning and verify fresh GNSS
+  data. The same warning appears after a monitoring pause over five seconds.
+  No monitoring takes place while the application is stopped. Storage errors
+  need operator attention. Verify the actual arm state after any failure.
+
+To reproduce on Debian with the full test build, run
+`ctest --test-dir build -R anchor-watch --output-on-failure` and
+`xvfb-run -a -s '-screen 0 800x640x24' build/helm-tests --anchor-watch "$(mktemp -d)"`.
+The second scenario generates day, dusk and night watch and guard-circle
+images at both 800×480 and 360×640, and simulates drift while on Home.
+
 ### Other controls
 
-**Autopilot** stays in standby while you adjust a demo
-heading. **Anchor Watch** shows the current center and lets you change
-the radius in 5 m steps from 5 to 500 m. The watch stays inactive.
+**Autopilot** stays in standby while you adjust a demo heading.
 **Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
 to return. The operating system stays on.
 

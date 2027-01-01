@@ -187,7 +187,7 @@ bool Helm::toolInput(SDL_Event event) {
         t.helmPress.reset();
         t.mob.handle(event);
     }
-    if (model.page != Page::chart || model.panel != Panel::none) return false;
+    if (choosingAnchor || model.page != Page::chart || model.panel != Panel::none) return false;
 
     const auto r = area.chart;
     const chart::Point size{r.width, r.height};
@@ -290,7 +290,7 @@ void Helm::updateTools() {
     }
 
     refreshGuidance();
-    const bool allow = model.page == Page::chart && model.panel == Panel::none;
+    const bool allow = !choosingAnchor && model.page == Page::chart && model.panel == Panel::none;
     const auto size = engine->actions().viewport();
     const auto palette = static_cast<::chart::ChartPalette>(model.mode);
     auto& renderer = *engine->rendering().presentation();
