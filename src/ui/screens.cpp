@@ -258,20 +258,27 @@ void Helm::addHeader() {
         [this] { show(Page::home); });
     homeButton.set_bounds({0, 0, mode.x - (compact ? 74 : 153 * s), h});
 
-    ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
-          const bool live = model.gps && model.position();
-          p.disc({b.x + 8 * s, y}, 4 * s, live ? t.green : t.amber);
+    ui.add<HelmButton>("Alarms", [=, this](Painter& p, Rect b, const Theme& t) {
+          auto first = alarmService.first();
+          const auto color = alarmService.soundFailed() ? t.red : first ?
+              first->event.severity >= alarms::Severity::danger ? t.red : t.amber : t.blue;
+          p.box(b.inset(3), 7, t.face, color, 1);
+          const auto line = alarmService.soundFailed() ? "Sound failed" :
+                            first ? "Alarms " + std::to_string(alarmService.size()) : "Alarms";
+          p.text(line, {middle(b).x, y - 9}, 13, color, Align::center, true, b.width - 9);
           const auto status = vesselData.playback();
-          p.text(model.replay ? (status.error ? "ERROR" : "REPLAY") :
-                 status.error ? "REC ERR" : status.recording ? "REC" : !model.gps ? "DEMO" : model.panel == Panel::connections ? "LIVE" : live ? "GPS" : "NO FIX",
-                 {b.x + 20 * s, y}, 12 * s, t.muted, Align::left);
-          if (!compact) {
+          std::string detail = status.error ? (model.replay ? "REPLAY ERR" : "REC ERR") :
+                               status.recording ? "REC" : model.replay ? "REPLAY" :
+                               first ? first->event.message : !model.gps ? "DEMO" : model.position() ? "GPS" : "NO FIX";
+          if (!compact && !first) {
               char clock[16] = "--:--";
               auto now = std::time(nullptr);
               if (auto utc = std::gmtime(&now)) std::strftime(clock, sizeof clock, "%H:%MZ", utc);
-              p.text(clock, {mode.x - 16 * s, y}, 15 * s, t.text, Align::right);
+              detail += std::string("  ·  ") + clock;
           }
-      }).set_bounds({homeButton.bounds().right(), 0, mode.x - homeButton.bounds().right(), h});
+          p.text(detail, {middle(b).x, y + 9}, 12, t.text, Align::center, false, b.width - 9);
+      }, [this] { open(model.panel == Panel::alarms ? Panel::none : Panel::alarms); })
+        .set_bounds({homeButton.bounds().right(), 0, mode.x - homeButton.bounds().right(), h});
 
     const std::string name = modeNames[static_cast<int>(model.mode)];
     ui.add<HelmButton>(
@@ -326,6 +333,7 @@ void Helm::addPanel() {
     auto& shade = ui.add<Illustration>(
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
+    if (panel == Panel::alarms) return addAlarms();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };
         const float s = area.scale;

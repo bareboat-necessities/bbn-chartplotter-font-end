@@ -57,6 +57,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, chart::StorageO
 
 Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch)
     : window(window), preference(std::move(preference)), model{.equipment = launch.equipment, .page = launch.page} {
+    shallowMetres = launch.shallowMetres;
     if (!this->preference.empty()) {
         instrumentFile = this->preference;
         instrumentFile += ".instruments.json";
@@ -203,6 +204,10 @@ void Helm::open(Panel panel) {
         editor.draft = sensors;
         if (configError) editor.message = "Invalid file. Save replaces it.";
     }
+    if (panel == Panel::alarms) {
+        alarmIndex = 0;
+        alarmHistory = false;
+    }
     model.panel = panel;
 }
 
@@ -267,7 +272,9 @@ bool Helm::shortcut(SDL_Keycode key) {
             show(Page::home);
         else
             return false;
-    } else if (key == SDLK_HOME)
+    } else if (key == SDLK_F8)
+        open(model.panel == Panel::alarms ? Panel::none : Panel::alarms);
+    else if (key == SDLK_HOME)
         show(Page::home);
     else if (key == SDLK_d)
         open(model.panel == Panel::modes ? Panel::none : Panel::modes);
@@ -392,6 +399,16 @@ bool Helm::needsClock() const {
 #endif
 }
 
+void Helm::refreshRadar() {
+    if (hidden) return;
+    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
+        scope->tick(*engine, static_cast<int>(model.mode));
+        // A connection status update must not remove a focused server field.
+        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
+        ui.invalidate();
+    }
+}
+
 bool Helm::render() {
     if (hidden) return false;
     refreshGps();
@@ -413,12 +430,7 @@ bool Helm::render() {
         editor.now = vessel::Clock::now();
         ui.invalidate();
     }
-    if (model.page == Page::radar && radar::Clock::now() >= scope->nextTick) {
-        scope->tick(*engine, static_cast<int>(model.mode));
-        // A connection status update must not remove a focused server field.
-        if (scope->rebuild && !(scope->sheet == radar::Sheet::source && ui.text_request())) rebuild();
-        ui.invalidate();
-    }
+    refreshRadar();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) updateTools();
 #endif

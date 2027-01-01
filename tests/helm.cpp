@@ -233,6 +233,31 @@ void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
     f.app.render();
     CHECK(f.app.state().mobActive);
     eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
+    if (std::getenv("BBN_CAPTURE_ALARMS")) {
+        auto resize = [&](int w, int h) {
+            SDL_SetWindowSize(window, w, h);
+            SDL_Event event{};
+            event.type = SDL_WINDOWEVENT;
+            event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+            CHECK(f.app.handle(event));
+            f.app.render();
+        };
+        for (auto [w,h] : {std::pair{800,480}, std::pair{360,640}}) {
+            resize(w, h);
+            for (auto mode : modeNames) {
+                f.key(SDLK_d);
+                f.tap(mode);
+                f.app.monitor();
+                f.key(SDLK_F8);
+                f.app.render();
+                CHECK(f.app.state().panel == Panel::alarms);
+                f.app.snapshot(cache / ("alarms-" + std::to_string(w) + "-" + mode + ".png"));
+                f.tap("Close");
+                f.app.render();
+            }
+        }
+        resize(800, 480);
+    }
     f.key(SDLK_ESCAPE);
     f.app.render();
     f.key(SDLK_RETURN);
@@ -391,6 +416,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
 
 void startupOptions(SDL_Window* window) {
     using namespace std::literals;
+    CHECK(parseLaunch(std::array{"--shallow-metres=2.5"sv}).shallowMetres == 2.5);
     const auto defaults = parseLaunch({});
     CHECK(!defaults.fullscreen && defaults.page == Page::home);
     const auto replay = parseLaunch(std::array{"--replay=test.jsonl"sv});
@@ -1654,6 +1680,8 @@ void connectionSettings(SDL_Window* window) {
 } // namespace
 
 int main(int argc, char** argv) try {
+    // Exercise SDL queueing without opening the host sound server or playing a real MOB alert.
+    CHECK(SDL_setenv("SDL_AUDIODRIVER", "dummy", 1) == 0);
     unsigned flags = SDL_WINDOW_RESIZABLE;
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (argc == 3 && std::string_view(argv[1]) == "--chart-tools") {
@@ -1714,6 +1742,25 @@ int main(int argc, char** argv) try {
     antennaPlacement();
     receiverSettings(window.get());
     chartStorage();
+    {
+        Fixture f{window.get()};
+        f.key(SDLK_m);
+        f.app.monitor();
+        auto mark = f.app.state().mark;
+        CHECK(mark);
+        f.tap("Alarms");
+        CHECK(f.app.state().panel == Panel::alarms);
+        f.tap("Silence all");
+        f.tap("Acknowledge");
+        CHECK(f.app.state().mark == mark);
+        f.tap("Close");
+        f.key(SDLK_F8);
+        CHECK(f.app.state().panel == Panel::alarms);
+        f.resize(360, 640);
+        f.tap("History / List");
+        f.tap("Close");
+        f.resize(800, 480);
+    }
     startupOptions(window.get());
     noRadar(window.get());
     hardwareOptions(window.get());

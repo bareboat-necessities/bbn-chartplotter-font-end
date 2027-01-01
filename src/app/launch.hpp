@@ -32,6 +32,7 @@ struct Launch {
     bool fullscreen{};
     bool demo{}, smoke{}, vulkanSmoke{};
     std::filesystem::path record, replay;
+    double shallowMetres{};
 };
 
 Launch parseLaunch(std::span<const std::string_view> args);
