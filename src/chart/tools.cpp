@@ -169,6 +169,11 @@ bool Helm::toolInput(SDL_Event event) {
     auto& t = *tools;
     if (event.type == SDL_KEYDOWN && !event.key.repeat) {
         const auto key = event.key.keysym;
+        if (key.sym == SDLK_F4 && model.panel == Panel::none) {
+            openForecast();
+            rebuild();
+            return true;
+        }
         if (key.sym == SDLK_F6) {
             requestSetup();
             if (model.panel == Panel::pauseWatch) rebuild();

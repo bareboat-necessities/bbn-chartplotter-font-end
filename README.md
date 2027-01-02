@@ -191,7 +191,23 @@ file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
 or unrecognized preferences start in Day. **Settings** also lets you hide
 chart soundings for this session.
 
-### Routes and measurement
+### GRIB forecasts
+
+On Chart choose **Weather** or press **F4**. Pan first to center the desired
+area. Select the width of the square in degrees, GFS or regional NAM, wind or
+air temperature, and forecast lead time. **Download** requests one field and
+one forecast hour from NOAA NOMADS over HTTPS. The request includes the area
+around the chart center. It uses a six-hour model cycle at least six hours old.
+Check the valid UTC time and model coverage. Areas crossing the date line or
+poles need a different center or width. **Cancel** stops the transfer.
+
+To use a local GRIB1 or GRIB2 file, place it in the chart cache's
+`forecasts` folder, then reopen Weather. Tap the filename to cycle through
+files and choose **Open offline**. **Fit** frames the forecast. **Overlay**
+toggles its visibility. Use **Previous**, **Play** and **Next** on multi-time
+files. A failed load keeps the previous forecast available.
+
+## Routes and measurement
 
 On **Chart**, tap **Routes**, then tap the chart to add waypoints. Tap the last point or press **Enter** to finish. Use **More** to save the draft or edit the boat, and **Check** to review the route. The ruler can also turn a measurement into a route with **Make route**. The engine draws the points and legs and performs the checks. See the [route editor guide](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/user-guide.md#plan-a-route) for gestures and guidance.
 

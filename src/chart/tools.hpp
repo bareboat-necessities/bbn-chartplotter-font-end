@@ -4,6 +4,7 @@
 
 #pragma once
 #include "app/helm.hpp"
+#include "weather/forecast.hpp"
 #include "ui/man_overboard.hpp"
 #include "ui/mark_store.hpp"
 #include "ui/route/planner.hpp"
@@ -13,6 +14,7 @@
 namespace helm {
 // All chart tools use coordinates local to the active chart viewport.
 struct Helm::Tools {
+    forecast::Panel forecast;
     ::chart::ManOverboard mob;
     ::chart::route::Tap placement;
     std::optional<::chart::widgets::PointerOwner> helmPress;

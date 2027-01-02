@@ -34,7 +34,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, pauseWatch, limits, limitKeypad };
+enum class Panel { none, forecast, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, pauseWatch, limits, limitKeypad };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -203,6 +203,9 @@ class Helm {
     void refreshMarkStorage();
     bool toolInput(SDL_Event);
     bool chartBusy() const;
+    void addForecast();
+    void openForecast();
+    void pollForecast();
 #endif
     void addRadar();
     void rebuild();

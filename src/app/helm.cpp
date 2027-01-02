@@ -470,7 +470,7 @@ bool Helm::render() {
     }
     refreshRadar();
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools) updateTools();
+    if (tools) { pollForecast(); updateTools(); }
 #endif
     const bool changed = ui.update(ReadingClock::now());
 #ifndef CHART_API_CHART_CAMERA_ONLY
