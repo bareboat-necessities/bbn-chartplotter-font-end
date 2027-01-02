@@ -3,6 +3,9 @@
 */
 
 #include "boat_setup.hpp"
+#include "wizard_host.hpp"
+#include "app/helm.hpp"
+#include "emergency.hpp"
 #include <chart_api/chart/language.hpp>
 #include <ranges>
 
@@ -308,3 +311,60 @@ bool boatWizard(Profile &profile, const api::JobRequest &job, Overrides flags, i
                   [](WizardForm &host) { return std::make_unique<BoatPages>(host); });
 }
 } // namespace chart::app::setup
+
+namespace helm {
+bool Helm::runSetup(const Launch& launch) {
+    namespace setup = chart::setup;
+    if (!std::exchange(settings, false) || !launch.profile || !canSetup || chartBusy()) return false;
+    open(Panel::none);
+    gesture = {};
+    SDL_HideWindow(window);
+    hidden = true;
+    if (scope) scope->visibility(*engine, false);
+    bool showAlarms = false, completed = false, quitRequested = false;
+    try {
+        auto profile = setup::Profile::read(launch.profile->file);
+        chart::JobRequest job;
+        job.configuration.storage = launch.storage;
+        auto poll = [this]() -> std::string {
+            monitor();
+            auto entry = topAlarm();
+            if (!entry) return {};
+            return std::format("{} · {} · {}", events().soundFailed() ? "Sound failed" : "Alarms",
+                               events().size(), entry->event.message);
+        };
+        auto interrupt = [&](const SDL_Event& e) {
+            if (e.type == SDL_QUIT) {
+                quitRequested = true;
+                return true;
+            }
+            if (e.type != SDL_KEYDOWN || e.key.repeat) return false;
+            if (emergencyShortcut(e)) {
+                handle(e);
+                return true;
+            }
+            showAlarms = e.key.keysym.sym == SDLK_F8;
+            return showAlarms || e.key.keysym.sym == SDLK_F6;
+        };
+        completed = setup::hostedWizard(profile, profile.file, job, {.directory = launch.packsOverride},
+                            profile.complete() ? setup::settingsPage : setup::startPage,
+                            [](setup::WizardForm& form) { return std::make_unique<setup::BoatPages>(form); },
+                            {poll, interrupt, [&] { showAlarms = true; }});
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Setup failed: %s\n", error.what());
+    }
+    SDL_ShowWindow(window);
+    SDL_RaiseWindow(window);
+    hidden = false;
+    if (showAlarms) open(Panel::alarms);
+    rebuild();
+    monitor();
+    if (quitRequested) {
+        // Give the main loop its usual prepareToClose interlock.
+        SDL_Event quit{};
+        quit.type = SDL_QUIT;
+        SDL_PushEvent(&quit);
+    }
+    return completed;
+}
+}
