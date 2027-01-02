@@ -125,22 +125,24 @@ std::string plural(size_t n, std::string_view one, std::string_view many) {
 // Changes -------------------------------------------------------------------
 
 #ifndef CHART_API_CHART_CAMERA_ONLY
-// Another program may have changed the shared profile since it was read.
-bool Helm::saveProfile(const std::function<void(nlohmann::json&)>& change) {
-    settingsNote = tr("Not saved. It lasts until you close the app");
-    if (!profile) return false;
+// Another program may have changed the shared profile since it was read. An edit
+// that cannot be saved stays in use, and goes with the next one that can.
+void Helm::saveProfile(std::function<void(nlohmann::json&)> change) {
     change(profile->data);
+    unsaved.push_back(std::move(change));
     try {
         auto latest = chart::setup::Profile::read(profile->file);
-        change(latest.data);
+        for (const auto& edit : unsaved) edit(latest.data);
         latest.save(latest.file);
         *profile = std::move(latest);
+        unsaved.clear();
+        settingsNote.clear();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "Cannot save settings: %s\n", error.what());
-        return false;
+        settingsNote = tr("Not saved. It lasts until you close the app");
     }
-    settingsNote.clear();
-    return true;
+    applyUnits(readUnits(profile->data.at("units")));
+    applyBoat();
 }
 
 void Helm::applyBoat() {
@@ -163,6 +165,10 @@ void Helm::allowDownloads(bool on) {
         return;
     }
     if (tools) tools->packs.setOffline(!on);
+    if (!profile) {
+        settingsNote = tr("Not saved. It lasts until you close the app");
+        return;
+    }
     saveProfile([on](nlohmann::json& data) {
         auto& mode = data.at("network").at("mode");
         if (!on) mode = "offline";
@@ -180,6 +186,7 @@ void Helm::reloadProfile() {
         settingsNote = error.what();
         return;
     }
+    for (const auto& edit : unsaved) edit(profile->data);
     if (profile->data == before) return;
     applyUnits(readUnits(profile->data.at("units")));
     applyBoat();
@@ -194,13 +201,14 @@ void Helm::reloadProfile() {
     const auto differs = [&](const char* section, const char* key) {
         return before.at(section).value(key, "") != profile->data.at(section).value(key, "");
     };
-    settingsNote.clear();
+    if (unsaved.empty()) settingsNote.clear();
     if (differs("appearance", "language") || differs("storage", "packDirectory"))
         settingsNote = tr("Restart to use the new language or chart folder");
 }
 #endif
 
 void Helm::applyUnits(const Units& next) {
+    if (next == units()) return;
     setUnits(next);
     (void)engine->options().set(&chart::EngineOptions::display, [&] {
         auto display = engine->options().snapshot().display;
@@ -212,15 +220,18 @@ void Helm::applyUnits(const Units& next) {
     ui.invalidate();
 }
 
-void Helm::changeUnits(const Units& next) {
-    applyUnits(next);
+void Helm::changeUnits(std::function<void(Units&)> change) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (profile) {
-        saveProfile([&](nlohmann::json& data) { writeUnits(data.at("units"), next); });
-        if (tools) tools->adopt(*profile);
-        return;
-    }
+    if (profile)
+        return saveProfile([change = std::move(change)](nlohmann::json& data) {
+            auto next = readUnits(data.at("units"));
+            change(next);
+            writeUnits(data.at("units"), next);
+        });
 #endif
+    auto next = units();
+    change(next);
+    applyUnits(next);
     own.units = next;
     settingsNote = own.save(ownFile) ? "" : tr("Not saved. It lasts until you close the app");
 }
@@ -378,9 +389,13 @@ void Helm::addSettings() {
         }, [this] {
             auto& updates = tools->updates;
             if (updates.task) return updates.task->operation.cancel();
-            if (updates.state == Tools::Updates::State::known && updates.count) return manageCharts(ChartTask::updates);
-            if (engine->options().snapshot().network.offline) allowDownloads(true);
-            if (!engine->options().snapshot().network.offline) tools->checkUpdates(*engine);
+            if (const auto offline = [this] { return engine->options().snapshot().network.offline; }; offline()) {
+                allowDownloads(true);
+                if (offline()) return;
+            } else if (updates.state == Tools::Updates::State::known && updates.count) {
+                return manageCharts(ChartTask::updates);
+            }
+            tools->checkUpdates(*engine);
         });
         const auto allowed = [this] { return !engine->options().snapshot().network.offline; };
         toggle("Chart downloads", [allowed, plain] {
@@ -415,9 +430,7 @@ void Helm::addSettings() {
         using Value = std::remove_reference_t<decltype(Units{}.*field)>;
         choice(name, [plain, where = tr(where)] { return plain("", where); }, std::move(words),
                [field] { return size_t(units().*field); }, [this, field](size_t i) {
-                   auto next = units();
-                   next.*field = static_cast<Value>(i);
-                   changeUnits(next);
+                   changeUnits([=](Units& next) { next.*field = static_cast<Value>(i); });
                });
     };
     unit("Depths", "Chart, gauges and alarms", {"metres", "feet", "fathoms"}, &Units::depth);
@@ -459,11 +472,10 @@ void Helm::addSettings() {
                        .note = now ? tr("Now {}", scale.limit(*now)) : tr("Not set"),
                        .high = scale.show(high), .zero = zero, .without = now ? tr("Clear") : "",
                        .done = [this, part, key, scale](std::optional<double> next) {
-                           saveProfile([&](nlohmann::json& data) {
+                           saveProfile([=](nlohmann::json& data) {
                                if (next) data[part][key] = scale.store(*next);
                                else data[part].erase(key);
                            });
-                           applyBoat();
                        }});
             });
         };

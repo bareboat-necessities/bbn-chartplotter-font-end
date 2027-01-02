@@ -327,6 +327,7 @@ bool Helm::runSetup(const Launch& launch) {
     bool showAlarms = false, completed = false, quitRequested = false;
     try {
         auto profile = setup::Profile::read(launch.profile->file);
+        for (const auto& edit : unsaved) edit(profile.data);
         chart::JobRequest job;
         job.configuration.storage = launch.storage;
         auto poll = [this]() -> std::string {
@@ -359,6 +360,7 @@ bool Helm::runSetup(const Launch& launch) {
     SDL_ShowWindow(window);
     SDL_RaiseWindow(window);
     hidden = false;
+    if (completed) unsaved.clear();
     reloadProfile();
     if (showAlarms) open(Panel::alarms);
     else {

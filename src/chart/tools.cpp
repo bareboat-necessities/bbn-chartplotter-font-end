@@ -385,7 +385,7 @@ void Helm::updateTools() {
     if (packsTrail && !t.packs.open()) {
         auto back = *std::exchange(packsTrail, {});
         t.readLibrary(*engine);
-        t.updates = {}; // Some may be installed by now.
+        if (t.updates.state == Tools::Updates::State::known) t.updates = {}; // Some may be installed by now.
         if (model.panel == Panel::none) {
             trail = std::move(back);
             leave();

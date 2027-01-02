@@ -303,7 +303,8 @@ Step 2:
 
 - Units, boat and downloads stay in the setup profile. The wizard, the viewer and
   Settings then show the same values. Every change reads the file again first, so it
-  never writes over a change of another program.
+  never writes over a change of another program. If the file cannot be written, the
+  change stays in use and is saved with the next one.
 - `mode.settings.json` beside the display mode holds only what the profile has no
   place for: the size of symbols, and the units when there is no profile.
 - Downloads on means "packs only". The chart itself never fetches anything while

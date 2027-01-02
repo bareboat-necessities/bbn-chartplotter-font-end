@@ -333,14 +333,15 @@ class Helm {
     std::string settingsNote; // What the last change still needs.
     void addSettings();
     void addAbout();
-    void changeUnits(const Units&);
+    void changeUnits(std::function<void(Units&)>);
     void applyUnits(const Units&);
     void resizeSymbols(double);
     void showSoundings(bool);
     void setMode(Mode);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     std::optional<chart::setup::Profile> profile;
-    bool saveProfile(const std::function<void(nlohmann::json&)>& change);
+    std::vector<std::function<void(nlohmann::json&)>> unsaved; // Edits of the profile
+    void saveProfile(std::function<void(nlohmann::json&)> change);
     void applyBoat();
     void allowDownloads(bool);
     void reloadProfile();

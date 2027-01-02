@@ -17,6 +17,7 @@ void writeChartCell(const std::filesystem::path&, double longitude, double latit
 namespace helm {
 struct ObjectFixture {
     static const auto& lines(Helm& app) { return app.tools->objects.lines; }
+    static auto& updates(Helm& app) { return app.tools->updates; }
 };
 }
 #endif
@@ -280,17 +281,39 @@ void display(SDL_Window* window) {
     CHECK(engine.options().snapshot().network.offline && read(profile.file)["network"]["mode"] == "offline");
     CHECK(has(f.text("Chart updates:"), "Downloads are off"));
 
-    // The chart manager opens over the chart, works there and comes back.
-    for (auto name : {"Manage charts", "Storage used", "Import from USB"}) {
-        const auto y = f.scrollTo(std::string(name) + ":").bounds().y;
-        f.setting(name);
-        CHECK(f.app.state().page == Page::chart && f.app.state().panel == Panel::none);
+    // With known updates, too, the button does what it says.
+    using Updates = std::remove_reference_t<decltype(ObjectFixture::updates(f.app))>;
+    const auto two = [] { return Updates{.state = Updates::State::known, .count = 2, .at = gpsd::Clock::now()}; };
+    ObjectFixture::updates(f.app) = two();
+    tapEnd(f, "Chart updates");
+    CHECK(f.app.state().panel == Panel::settings && !engine.options().snapshot().network.offline);
+    // The check goes on in the chart manager.
+    f.setting("Manage charts");
+    const auto back = [&] {
         for (int i = 0; i < 4 && f.app.state().panel == Panel::none; ++i) {
             f.app.render();
             f.key(SDLK_ESCAPE);
             f.app.render();
         }
         CHECK(f.app.state().panel == Panel::settings);
+    };
+    back();
+    until([&] { return has(f.text("Chart updates:"), "Check failed"); });
+    // What it found may be installed by now.
+    ObjectFixture::updates(f.app) = two();
+    f.app.render();
+    CHECK(has(f.text("Chart updates:"), "2 updates"));
+    f.setting("Manage charts");
+    back();
+    CHECK(has(f.text("Chart updates:"), "Not checked"));
+    tapEnd(f, "Chart downloads");
+
+    // The chart manager opens over the chart, works there and comes back.
+    for (auto name : {"Manage charts", "Storage used", "Import from USB"}) {
+        const auto y = f.scrollTo(std::string(name) + ":").bounds().y;
+        f.setting(name);
+        CHECK(f.app.state().page == Page::chart && f.app.state().panel == Panel::none);
+        back();
         CHECK(f.starting(std::string(name) + ":")->bounds().y == y);
     }
 
@@ -310,6 +333,32 @@ void display(SDL_Window* window) {
     f.setting("Overhead clearance");
     f.tap("Clear");
     CHECK(!read(profile.file)["routing"].contains("overheadClearanceMeters"));
+
+    // An edit that cannot be saved stays in use and goes with the next one.
+    const auto away = folder.path / "away.json";
+    fs::rename(profile.file, away);
+    fs::create_directory(profile.file);
+    f.setting("Draft");
+    for (auto key : {"9", "Done"}) f.tap(key);
+    CHECK(has(f.text("Draft:"), "9 ft"));
+    fs::remove(profile.file);
+    // Meanwhile another program changes the speed.
+    auto other = read(away);
+    other["units"]["speed"] = "mph";
+    std::ofstream(profile.file) << other;
+    f.setting("Beam");
+    for (auto key : {"1", "0", "Done"}) f.tap(key);
+    const auto near = [&](const char* key, double feet) {
+        return std::abs(read(profile.file)["vessel"][key].get<double>() - feet * .3048) < 1e-6;
+    };
+    CHECK(near("draftMeters", 9) && near("beamMeters", 10));
+    CHECK(std::abs(f.app.vesselGeometry().draftMeters.value() - 9 * .3048) < 1e-6);
+    CHECK(read(profile.file)["units"]["speed"] == "mph" && helm::units().speed == Units::Speed::milesPerHour);
+    other = read(profile.file);
+    other["units"]["speed"] = "km/h";
+    std::ofstream(profile.file) << other;
+    choose(f, "Distance", "kilometres"); // Writes only the distance.
+    CHECK(read(profile.file)["units"]["speed"] == "km/h" && helm::units().speed == Units::Speed::kilometresPerHour);
 
     // Depth units: chart, strip, gauge, limits and object details, all at once.
     choose(f, "Depths", "feet");
