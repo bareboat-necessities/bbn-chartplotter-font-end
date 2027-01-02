@@ -396,7 +396,14 @@ void Helm::addPanel() {
           case Panel::confirmSetup:
               title = "Open setup?";
               note = "Monitoring continues during setup.";
-              value = topAlarm() ? std::format("{} · {}", events().size(), topAlarm()->event.message) : "Anchor watch armed";
+              if (const auto alarm = topAlarm())
+                  value = std::format("{} · {}", events().size(), alarm->event.message);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+              else if (watch.guard())
+                  value = "Anchor watch armed";
+#endif
+              else
+                  value = "No active alarms";
               break;
           case Panel::settings:
               title = "Settings";

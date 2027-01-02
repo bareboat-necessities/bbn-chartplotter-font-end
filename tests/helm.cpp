@@ -334,7 +334,7 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         auto leaveWizard = [&](SDL_Keycode key, bool saved = false) {
             CHECK(f.app.settingsRequested());
             SDL_Event event{};
-            event.type = SDL_KEYDOWN;
+            event.type = key == SDLK_UNKNOWN ? SDL_QUIT : SDL_KEYDOWN;
             event.key.keysym.sym = key;
             CHECK(SDL_PushEvent(&event) == 1);
             CHECK(f.app.runSetup(launch) == saved);
@@ -345,6 +345,14 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         leaveWizard(SDLK_F8);
         CHECK(f.app.state().panel == Panel::alarms && f.app.topAlarm()->started == gnss);
         f.tap("Close");
+
+        CHECK(!SDL_HasEvent(SDL_QUIT));
+        f.key(SDLK_F6);
+        f.tap("Enter setup");
+        leaveWizard(SDLK_UNKNOWN);
+        SDL_Event quit{};
+        CHECK(SDL_PeepEvents(&quit, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) == 1);
+        CHECK(!f.app.handle(quit) && !SDL_HasEvent(SDL_QUIT));
 
         // Inject at the alarm service boundary, so this Vulkan test also
         // exercises Windows without requiring a physical scanner or sound card.

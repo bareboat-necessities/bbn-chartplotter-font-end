@@ -321,7 +321,7 @@ bool Helm::runSetup(const Launch& launch) {
     SDL_HideWindow(window);
     hidden = true;
     if (scope) scope->visibility(*engine, false);
-    bool showAlarms = false, completed = false;
+    bool showAlarms = false, completed = false, quitRequested = false;
     try {
         auto profile = setup::Profile::read(launch.profile->file);
         chart::JobRequest job;
@@ -334,6 +334,10 @@ bool Helm::runSetup(const Launch& launch) {
                                events().size(), entry->event.message);
         };
         auto interrupt = [&](const SDL_Event& e) {
+            if (e.type == SDL_QUIT) {
+                quitRequested = true;
+                return true;
+            }
             if (e.type != SDL_KEYDOWN || e.key.repeat) return false;
             if (emergencyShortcut(e)) {
                 handle(e);
@@ -355,6 +359,12 @@ bool Helm::runSetup(const Launch& launch) {
     if (showAlarms) open(Panel::alarms);
     rebuild();
     monitor();
+    if (quitRequested) {
+        // Give the main loop its usual prepareToClose interlock.
+        SDL_Event quit{};
+        quit.type = SDL_QUIT;
+        SDL_PushEvent(&quit);
+    }
     return completed;
 }
 }

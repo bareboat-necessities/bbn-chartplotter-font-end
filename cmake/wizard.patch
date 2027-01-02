@@ -76,14 +76,16 @@
      SDL_Rect usable{0, 0, 1000, 660};
      SDL_GetDisplayUsableBounds(0, &usable);
      int w = std::min(1000, usable.w), h = std::min(660, usable.h);
-@@ -2268,10 +2295,25 @@
+@@ -2268,10 +2295,32 @@
      const bool trace = std::getenv("CHART_API_STATUS_TRACE") != nullptr;
      int lastStep = -1;
      bool dirty = true;
+-    while (!ui.quit) {
+-        dirty |= ui.tick();
 +    ui.showStatus = std::move(host.showStatus);
 +    std::string status;
 +    Uint64 nextPoll = 0;
-     while (!ui.quit) {
++    while (!ui.quit || (host.poll && ui.jobs.task)) {
 +        if (host.poll && SDL_GetTicks64() >= nextPoll) {
 +            nextPoll = SDL_GetTicks64() + 100;
 +            auto updated = host.poll();
@@ -96,22 +98,29 @@
 +                dirty = true;
 +            }
 +        }
-         dirty |= ui.tick();
++        if (ui.quit) {
++            // Never block the host in the worker destructor. Discard its
++            // completion callback so it cannot start another setup job.
++            ui.jobs.task->request_stop();
++            if (ui.jobs.poll(true)) break;
++        } else {
++            dirty |= ui.tick();
++        }
          if (dirty) {
 -            auto rejected = engine->rendering().presentation()->applyUiBatch(ui.frame(windowSize(window.get()))).rejected;
 +            auto rejected = engine->rendering().presentation()->applyUiBatch(ui.frame(windowSize(window.get()), status)).rejected;
              if (!rejected.empty())
                  throw std::runtime_error("Unable to display setup controls");
              engine->processEvents();
-@@ -2289,6 +2331,11 @@
+@@ -2289,6 +2338,11 @@
          }
          SDL_Event event{};
          if (SDL_WaitEventTimeout(&event, dirty ? 16 : 200)) {
-+            if (event.type == SDL_WINDOWEVENT) {
-+                if (event.window.windowID != SDL_GetWindowID(window.get())) continue;
-+                if (event.window.event == SDL_WINDOWEVENT_CLOSE) event.type = SDL_QUIT;
-+            }
-+            if (host.interrupt && host.interrupt(event)) event.type = SDL_QUIT;
++            if (event.type == SDL_WINDOWEVENT && event.window.windowID != SDL_GetWindowID(window.get())) continue;
++            const bool interrupt = host.interrupt && host.interrupt(event);
++            if (ui.quit) continue;
++            if (interrupt || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE))
++                event.type = SDL_QUIT;
              if (event.type == SDL_MOUSEMOTION && !ui.pressed)
                  continue;
              if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
