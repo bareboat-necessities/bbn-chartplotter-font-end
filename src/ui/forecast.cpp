@@ -43,7 +43,9 @@ void Helm::pollForecast() {
         }
     }
     if (model.panel == Panel::forecast) {
-        if (std::exchange(f.changed, false)) rebuild();
+        const auto state = weather.state();
+        if (std::exchange(f.changed, false) || state.loading != f.loading || state.playing != f.playing)
+            rebuild();
         ui.invalidate();
     }
 }
@@ -78,6 +80,8 @@ void Helm::addForecast() {
         b.on_tap = [&f, action] { action(); f.changed = true; };
     };
     auto state = weather.state();
+    f.loading = state.loading;
+    f.playing = state.playing;
     bool busy = f.download || state.loading;
     button(q.nam ? "NAM 12 km" : "GFS 0.25°", 41, 0, 3, [&q] { q.nam = !q.nam; }, !busy);
     button(std::format("{}° box", q.width), 41, 1, 3, [&q] { q.width = q.width == 20 ? 5 : 2*q.width; }, !busy);

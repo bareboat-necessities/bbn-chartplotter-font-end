@@ -42,4 +42,36 @@ int main(int argc, char** argv) {
     CHECK(last && w.state().field == api::WeatherField::wind);
     CHECK(w.open(dir / "broken.grib2.part") && !w.wait());
     CHECK(w.state().inventory == last);
+
+    auto waitFor = [](auto predicate) {
+        const auto end = steady_clock::now() + 5s;
+        while (!predicate()) {
+            CHECK(steady_clock::now() < end);
+            std::this_thread::sleep_for(5ms);
+        }
+    };
+    auto verifyFailure = [&](helm::forecast::Download& task, std::string_view reason) {
+        waitFor([&] { return task.ready(); });
+        CHECK(task.error() == reason && task.bytes() == 4);
+        auto part = task.file;
+        part += ".part";
+        CHECK(!fs::exists(part) && !fs::exists(task.file));
+        CHECK(w.state().inventory == last);
+    };
+    helm::forecast::Download interrupted(request, dir,
+        [](std::stop_token, const std::string&, const fs::path& file, std::atomic<size_t>& bytes) {
+            std::ofstream(file, std::ios::binary) << "GRIB";
+            bytes = 4;
+            throw std::runtime_error("Connection lost");
+        });
+    verifyFailure(interrupted, "Connection lost");
+    helm::forecast::Download cancelled(request, dir,
+        [](std::stop_token stop, const std::string&, const fs::path& file, std::atomic<size_t>& bytes) {
+            std::ofstream(file, std::ios::binary) << "GRIB";
+            bytes = 4;
+            while (!stop.stop_requested()) std::this_thread::sleep_for(5ms);
+        });
+    waitFor([&] { return cancelled.bytes() == 4; });
+    cancelled.cancel();
+    verifyFailure(cancelled, "Download cancelled");
 }

@@ -22,7 +22,8 @@ public:
 private:
     std::jthread worker;
 public:
-    Download(const Request&, std::filesystem::path directory);
+    using Fetch = void (*)(std::stop_token, const std::string&, const std::filesystem::path&, std::atomic<size_t>&);
+    Download(const Request&, std::filesystem::path directory, Fetch = nullptr);
     void cancel() { worker.request_stop(); }
     size_t bytes() const { return received; }
     bool ready() const { return done.load(); }
@@ -35,7 +36,7 @@ struct Panel {
     std::vector<std::filesystem::path> files;
     std::filesystem::path candidate;
     size_t fileIndex{};
-    bool changed{};
+    bool changed{}, loading{}, playing{};
     void list(const std::filesystem::path&);
 };
 }
