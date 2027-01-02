@@ -191,7 +191,20 @@ file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
 or unrecognized preferences start in Day. **Settings** also lets you hide
 chart soundings for this session.
 
-### Routes and measurement
+### Inspect and find chart objects
+
+Tap a chart object or choose **Objects** (**F3**) to inspect the chart center.
+Traffic picks take priority. **Next** cycles through overlapping objects and
+**More** pages through their attributes. The panel shows source, depth units
+and datum when available.
+
+Enter a name or tap **Any type** to cycle through categories. **Search** looks
+through installed charts near the chart center in the background. **Next**
+cycles through results. **Locate** centers the chart and stops following the
+boat. **Cancel** stops a search. Closing the panel discards the results.
+Inspection is unavailable during MOB, route editing or anchor placement.
+
+## Routes and measurement
 
 On **Chart**, tap **Routes**, then tap the chart to add waypoints. Tap the last point or press **Enter** to finish. Use **More** to save the draft or edit the boat, and **Check** to review the route. The ruler can also turn a measurement into a route with **Make route**. The engine draws the points and legs and performs the checks. See the [route editor guide](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/user-guide.md#plan-a-route) for gestures and guidance.
 

@@ -169,6 +169,12 @@ bool Helm::toolInput(SDL_Event event) {
     auto& t = *tools;
     if (event.type == SDL_KEYDOWN && !event.key.repeat) {
         const auto key = event.key.keysym;
+        if (key.sym == SDLK_F3 && model.page == Page::chart && model.panel == Panel::none) {
+            const auto r = area.chart;
+            inspectObjects({r.x + r.width / 2, r.y + r.height / 2}, true);
+            rebuild();
+            return true;
+        }
         if (key.sym == SDLK_F6) {
             requestSetup();
             if (model.panel == Panel::confirmSetup) rebuild();
