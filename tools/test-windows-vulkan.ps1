@@ -22,6 +22,7 @@ function Test-ChartRendering([string] $manifest) {
         $cache = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
         & ./bin/helm-tests.exe --chart-tools $cache
         New-Item -ItemType Directory captures -Force | Out-Null
+        Get-ChildItem $cache -Recurse -Include '*-360.png','*-800.png' | Copy-Item -Destination captures
         & ./bin/radar-layout.exe captures
         foreach ($view in 'radar-ppi','radar-overlay','radar-split') {
             if (!(Get-Item "captures/$view.png").Length) { throw "Missing $view capture" }

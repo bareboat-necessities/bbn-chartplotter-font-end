@@ -15,6 +15,17 @@ struct GuidanceFixture {
 #include "vessel_data/events/mailbox.hpp"
 #include "vessel_data/replay/journal.hpp"
 #include <chart_api/chart/console.hpp>
+namespace helm {
+struct SetupFixture {
+    static alarms::Service& service(Helm& app) { return app.alarmService; }
+    static void shallow(Helm& app, double reading) {
+        app.shallowMetres = 2.;
+        app.depthAlarm.sample(app.alarmService, 2., reading, 0);
+        if (reading > 2.3) app.shallowMetres = 0;
+    }
+};
+}
+
 #endif
 #include <chart_api/chart/camera.hpp>
 #include <array>
@@ -320,13 +331,13 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         f.tap("Settings");
         f.tap("Setup wizard");
         f.tap("Enter setup");
-        auto leaveWizard = [&](SDL_Keycode key) {
+        auto leaveWizard = [&](SDL_Keycode key, bool saved = false) {
             CHECK(f.app.settingsRequested());
             SDL_Event event{};
             event.type = SDL_KEYDOWN;
             event.key.keysym.sym = key;
             CHECK(SDL_PushEvent(&event) == 1);
-            f.app.runSetup(launch);
+            CHECK(f.app.runSetup(launch) == saved);
             CHECK(!f.app.settingsRequested() && SDL_GetWindowID(window));
             f.app.render();
         };
@@ -334,6 +345,50 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         leaveWizard(SDLK_F8);
         CHECK(f.app.state().panel == Panel::alarms && f.app.topAlarm()->started == gnss);
         f.tap("Close");
+
+        // Inject at the alarm service boundary, so this Vulkan test also
+        // exercises Windows without requiring a physical scanner or sound card.
+        using namespace alarms;
+        auto& service = SetupFixture::service(f.app);
+        const Key a{Condition::radar, "mock/A/guard"}, b{Condition::radar, "mock/B/guard"};
+        const Key ship{Condition::encounter, "AIS 234567890"};
+        service.report({a, Severity::danger, "A · Guard"});
+        service.report({b, Severity::danger, "B · Guard"});
+        service.acknowledge(a);
+        service.silence();
+        service.report({ship, Severity::warning, "Approach AIS 234567890"});
+        SetupFixture::shallow(f.app, 1.);
+        const auto before = service.list();
+        f.key(SDLK_F6);
+        CHECK(f.find("Cancel"));
+        for (auto [width,height] : {std::pair{800,480}, std::pair{360,640}, std::pair{800,480}}) {
+            SDL_SetWindowSize(window, width, height);
+            SDL_Event resize{};
+            resize.type = SDL_WINDOWEVENT;
+            resize.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+            CHECK(f.app.handle(resize));
+            f.app.render();
+            f.app.snapshot(cache / ("setup-" + std::to_string(width) + ".png"));
+        }
+        f.tap("Enter setup");
+        auto& profile = *launch.profile;
+        profile.data["setup"]["completed"] = true;
+        profile.save(profile.file);
+        leaveWizard(SDLK_RETURN, true);
+        CHECK(service.size() == before.size());
+        for (const auto& previous : before) {
+            auto current = service.list();
+            auto found = std::ranges::find_if(current, [&](const auto& e) { return e.event.key == previous.event.key; });
+            CHECK(found != current.end() && found->started == previous.started &&
+                  found->event.severity == previous.event.severity && found->acknowledged == previous.acknowledged &&
+                  found->silenced == previous.silenced);
+        }
+        CHECK(service.history().back().event.status == Status::unavailable); // Depth stream lost during setup.
+        SetupFixture::shallow(f.app, 3.);
+        service.resolve(a);
+        service.resolve(b);
+        service.resolve(ship);
+        CHECK(service.size() == 1);
         f.tap("Anchor Watch");
         f.tap("Arm at GNSS");
         CHECK(!watch.guard());

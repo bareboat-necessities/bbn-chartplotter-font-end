@@ -239,7 +239,7 @@ never disarm or move the watch.
 - **F6** and **Settings → Setup wizard** ask for confirmation if the watch is
   armed or alarms are open. **Cancel** stays at the helm. **Enter setup** keeps
   live inputs, anchor timing and audible alarms running. The footer shows the
-  alarm count and highest-priority message. **F8** returns to the alarm list.
+  alarm count and highest-priority message. Tap it or press **F8** to return to the alarm list.
   **Ctrl+Space** or **Pause** interrupts setup for MOB. Setup is blocked during MOB.
   Completing or closing the wizard returns to the same helm. Restart when safe
   to apply profile changes, including hull dimensions and chart storage.
@@ -301,7 +301,7 @@ Each release includes `SHA256SUMS`. Check your download with
 
 ## Build
 
-Use Git, CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
+Use Git, CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. The SDK build also uses the pinned wizard source for its live status footer. Use the source override above for offline builds. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
 
 The front end uses public headers under `chart_api/` and exported CMake targets. It provides the boat and route settings pages to the engine wizard. The same engine controls handle pack selection, installation, measurement and waypoint overlays in both applications. To use a local widgets checkout, pass `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot`.
 
