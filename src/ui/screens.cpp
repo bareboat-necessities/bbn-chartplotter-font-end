@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdio>
 #include <ctime>
+#include <format>
 
 namespace helm {
 using namespace uwd;
@@ -379,7 +380,7 @@ void Helm::addPanel() {
     const float extra = panel == Panel::settings ? 56.f : 0.f;
     const Rect card{x - w / 2, y - 123 - extra, w, 246 + extra};
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
-          const bool alert = panel == Panel::mob || panel == Panel::clearMob || panel == Panel::pauseWatch;
+          const bool alert = panel == Panel::mob || panel == Panel::clearMob || panel == Panel::confirmSetup;
           p.box(b, 16, t.panel, alert ? t.red : t.border, alert ? 3 : 1.5f);
           const char* title = "";
           std::string note;
@@ -395,10 +396,10 @@ void Helm::addPanel() {
               note = "Requires live GNSS and the full chart";
               value = std::to_string(model.radius) + " m";
               break;
-          case Panel::pauseWatch:
-              title = "Pause anchor watch?";
-              note = "Setup stops GNSS and all helm alarms.";
-              value = "Watch resumes after setup.";
+          case Panel::confirmSetup:
+              title = "Open setup?";
+              note = "Monitoring continues during setup.";
+              value = topAlarm() ? std::format("{} · {}", events().size(), topAlarm()->event.message) : "Anchor watch armed";
               break;
           case Panel::settings:
               title = "Settings";
@@ -462,10 +463,10 @@ void Helm::addPanel() {
         }
         button(full, panel == Panel::pilot ? "Close" : "Close  ·  Watch unavailable", close);
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    } else if (panel == Panel::pauseWatch) {
+    } else if (panel == Panel::confirmSetup) {
         button(left, "Cancel", close, Button::Style::primary);
-        button(right, "Pause & enter", [this] {
-            if (canSetup && watch.guard() && !chartBusy()) settings = true;
+        button(right, "Enter setup", [this] {
+            if (canSetup && !chartBusy()) settings = true;
         }, Button::Style::danger);
 #endif
     } else if (panel == Panel::settings) {

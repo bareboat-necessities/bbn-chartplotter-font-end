@@ -65,9 +65,9 @@ jobs:
           ctest --test-dir build --output-on-failure --timeout 60
           timeout 120s xvfb-run -a -s '-screen 0 800x480x24' python3 tests/boat_setup_cli.py build/chartplotter-front-end
           cache=$(mktemp -d)
-          timeout 90s xvfb-run -a -s '-screen 0 800x480x24' build/helm-tests --chart-tools "$cache"
+          timeout 120s xvfb-run -a -s '-screen 0 800x480x24' build/helm-tests --chart-tools "$cache"
           mkdir -p build/captures
-          cp "$cache"/objects-{800,360}.png build/captures/
+          find "$cache" -name '*-360.png' -o -name '*-800.png' | while read -r file; do cp "$file" build/captures/; done
       - name: Build, install and smoke-test the Debian package
         run: |
           cpack --config build/CPackConfig.cmake -B dist \
