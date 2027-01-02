@@ -193,6 +193,7 @@ void Helm::show(Page page) {
     trail.clear();
     packsTrail.reset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (page != model.page) closeQuery();
     if (std::exchange(choosingAnchor, false)) anchorChanged = true;
     if (tools && page != Page::chart && model.page == Page::chart) {
         tools->planner.cancel();
@@ -216,6 +217,7 @@ void Helm::open(Panel panel) {
     trail.clear();
     scrolled.erase(panel);
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (query.menu && panel == Panel::none) closeQuery();
     if (panel == Panel::guidance && tools) tools->guidanceError.clear();
     if (panel == Panel::anchor) {
         if (watch.guard()) model.radius = watch.guard()->radius;
@@ -286,6 +288,7 @@ void Helm::pan(Point delta) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) tools->framing = false;
 #endif
+    dropLine();
     engine->actions().panByPixels({delta.x, delta.y});
     engine->processEvents();
     ui.invalidate();
@@ -293,6 +296,7 @@ void Helm::pan(Point delta) {
 
 void Helm::zoom(double factor, Point anchor) {
     awaitingFirstFix = false;
+    dropLine();
     engine->actions().zoomAt({anchor.x, anchor.y}, factor);
     engine->processEvents();
     ui.invalidate();
@@ -416,6 +420,7 @@ bool Helm::handle(const SDL_Event& event) {
     }
     const auto before = model;
     reachMob(event);
+    if (event.type == SDL_FINGERDOWN) gesture.held.reset(); // Two fingers ask for something else.
     if (field && (key == SDLK_ESCAPE || key == SDLK_AC_BACK))
         ui.focus(nullptr);
     else if (!input.handle(event) && !typing) {
@@ -428,8 +433,7 @@ bool Helm::handle(const SDL_Event& event) {
 
     // Replace the controls only after Depot has finished dispatching the gesture.
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    const bool refreshObjects = std::exchange(objectsChanged, false);
-    const bool refreshAnchor = std::exchange(anchorChanged, false) || refreshObjects;
+    const bool refreshAnchor = std::exchange(anchorChanged, false);
 #else
     const bool refreshAnchor = false;
 #endif
@@ -529,7 +533,9 @@ bool Helm::render() {
     }
     refreshRadar();
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools) { pollObjects(); pollForecast(); updateTools(); }
+    pollHold();
+    pollQuery();
+    if (tools) { pollSearch(); pollForecast(); updateTools(); }
 #endif
     // Status changes repaint the widgets in place. They must never rebuild them.
     if (const auto now = gpsd::Clock::now(); aging(now) && now >= nextAge) {
@@ -592,6 +598,9 @@ int Helm::timeout() const {
     if (aging(gpsd::Clock::now())) limit(nextAge);
     else if (liveSession && !model.replay && lastFix) limit(*lastFix + fixQuiet);
     if (!model.replay && model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (const auto deadline = queryDeadline()) limit(*deadline);
+#endif
     if (vulkan) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
         if (auto delay = tools->wait()) limit(radar::Clock::now() + *delay);
@@ -612,11 +621,11 @@ void Helm::rebuild() {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) {
         tools->updateGuidance = {};
-        if (model.panel != Panel::objects) {
-            tools->objects.cancel();
-            tools->objects = {};
-        }
+        if (model.panel != Panel::search) tools->search.cancel();
     }
+    queryView = {};
+    hereList = foundList = nullptr;
+    foundButton = nullptr;
 #endif
     gesture = {};
     ui.pointer_cancel();
@@ -653,7 +662,8 @@ void Helm::rebuild() {
     editor.list = nullptr;
     ui.set_insets({});
     const bool translated = model.panel == Panel::connections || model.panel == Panel::status ||
-                            model.panel == Panel::settings || model.panel == Panel::about || model.panel == Panel::keypad;
+                            model.panel == Panel::settings || model.panel == Panel::about || model.panel == Panel::keypad ||
+                            model.panel == Panel::search || model.panel == Panel::details || model.panel == Panel::here;
     ui.set_language(translated ? boat::language() : Language::en);
     if (fullPage(model.panel)) {
         area.body.height = ui.bounds().height - area.body.y;
@@ -662,6 +672,10 @@ void Helm::rebuild() {
         case Panel::connections: addConnections(); break;
         case Panel::settings: addSettings(); break;
         case Panel::about: addAbout(); break;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+        case Panel::search: addSearch(); break;
+        case Panel::details: addDetails(); break;
+#endif
         default: addStatusPage();
         }
         addHeader();

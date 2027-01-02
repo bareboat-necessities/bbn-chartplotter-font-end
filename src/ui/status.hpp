@@ -31,6 +31,9 @@ std::string tr(std::string_view english, std::string_view value);
 uwd::Color ink(Level, const uwd::Theme&);
 void mark(uwd::Painter&, Level, uwd::Point center, float radius, const uwd::Theme&);
 std::string elide(const uwd::Painter&, std::string text, float size, bool bold, float width);
+// Lines no wider than this, broken between words or folders if possible. The last one may end with "…".
+std::vector<std::string> wrapped(const uwd::Painter&, std::string_view text, float size, bool bold, float width,
+                                 std::size_t lines = 99);
 // "12 s", "3 min", "5 h" or "4 d".
 std::string ageText(std::chrono::duration<double> age);
 std::string sizeText(double bytes);
@@ -65,6 +68,37 @@ class ChartNotice final : public uwd::Widget {
     std::function<std::vector<Notice>()> read;
     float scale;
     bool fromTop;
+    void draw(uwd::Frame&) override;
+};
+
+// A name above a text that wraps.
+class FactRow final : public uwd::Widget {
+  public:
+    FactRow(std::string name, std::string text, Level level)
+        : name(std::move(name)), text(std::move(text)), level(level) {
+        set_touch_enabled(false);
+    }
+    // Room for the whole text in a row of this width.
+    static float height(std::string_view text, float width);
+
+  private:
+    std::string name, text;
+    Level level;
+    void draw(uwd::Frame&) override;
+};
+
+// An object in a list. Without an action it is only a remark.
+class FoundRow final : public uwd::Control {
+  public:
+    FoundRow(std::string title, std::string note, std::function<void()> open)
+        : title(std::move(title)), note(std::move(note)) {
+        on_tap = std::move(open);
+    }
+    bool focusable() const override { return on_tap && Control::focusable(); }
+
+  private:
+    std::string title, note;
+    bool on_gesture(const uwd::Gesture& gesture) override { return on_tap && Control::on_gesture(gesture); }
     void draw(uwd::Frame&) override;
 };
 

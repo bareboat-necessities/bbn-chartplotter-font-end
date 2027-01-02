@@ -36,7 +36,7 @@ std::string joined(std::string a, const std::string& b) {
 
 bool Helm::fullPage(Panel panel) {
     return panel == Panel::instruments || panel == Panel::connections || panel == Panel::status ||
-           panel == Panel::settings || panel == Panel::about;
+           panel == Panel::settings || panel == Panel::about || panel == Panel::search || panel == Panel::details;
 }
 
 // An engine tool that is already open would hide or block the next one.

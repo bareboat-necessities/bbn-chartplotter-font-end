@@ -58,8 +58,8 @@ if(HELM_INSTALLED_SDK)
 endif()
 FetchContent_Declare(chart_api
     ${chart_source_only}
-    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/f60d790c41d753bea6ec72fa7352e6d7c023c5d8
-    URL_HASH SHA256=6ff56f5b308879b7dbda2b58606433cef30829b516e39be4cf53940c7beffd82)
+    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/9638bf9b59d79be6031a9cf0f2dbaefd0df0e0ef
+    URL_HASH SHA256=5ee65781b933e47f4e1d6c3ea9439cdbb46cf9f48f50bcc6ef9576673008eab5)
 
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
@@ -121,7 +121,7 @@ if(HELM_FULL_CHART)
     include(cmake/wizard.cmake)
     target_sources(helm PRIVATE src/anchor/watch.cpp src/ui/anchor.cpp src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/mark_store.cpp src/ui/boat_setup.cpp
         src/ui/route/actions.cpp src/ui/route/planner.cpp src/ui/route/console.cpp src/ui/route/touch.cpp src/ui/guidance.cpp
-        src/chart/tools.cpp src/ui/objects.cpp src/ui/forecast.cpp src/weather/forecast.cpp)
+        src/chart/tools.cpp src/chart/objects.cpp src/ui/query.cpp src/ui/search.cpp src/ui/forecast.cpp src/weather/forecast.cpp)
     target_link_libraries(helm PUBLIC CHART_API::ChartTools PRIVATE CURL::libcurl)
     if(BUILD_TESTING AND NOT HELM_INSTALLED_SDK)
         add_executable(forecast-tests tests/forecast.cpp)
@@ -174,7 +174,7 @@ if(BUILD_TESTING)
         endif()
         target_compile_definitions(helm-tests PRIVATE HELM_GUIDANCE_FIXTURES)
     endif()
-    foreach(suite status settings)
+    foreach(suite status settings query)
         add_executable(${suite}-tests tests/${suite}.cpp)
         target_include_directories(${suite}-tests PRIVATE src)
         target_link_libraries(${suite}-tests PRIVATE helm)
@@ -203,7 +203,7 @@ if(BUILD_TESTING)
         find_program(XVFB_RUN xvfb-run)
         if(XVFB_RUN)
             if(TARGET ChartTestFixtures)
-                foreach(suite status settings)
+                foreach(suite status settings query)
                     add_test(NAME ${suite}-display COMMAND "${XVFB_RUN}" -a -s "-screen 0 800x480x24" $<TARGET_FILE:${suite}-tests> --display)
                     set_tests_properties(${suite}-display PROPERTIES TIMEOUT 60 ENVIRONMENT "LC_ALL=C")
                 endforeach()

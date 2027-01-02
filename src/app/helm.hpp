@@ -21,6 +21,7 @@
 #include <functional>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "anchor/watch.hpp"
+#include "chart/objects.hpp"
 #include <uwd/vulkan_renderer.hpp>
 #endif
 #include <uwd/sdl2_input.hpp>
@@ -30,16 +31,20 @@
 #include <vector>
 #include <unordered_map>
 
-namespace uwd { class ScrollView; }
+namespace uwd {
+class Button;
+class ScrollView;
+}
 namespace helm {
 namespace chart = chart_api::chart;
 struct Check;
 struct Notice;
+enum class Level;
 
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, status, forecast, objects, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, keypad, about };
+enum class Panel { none, status, forecast, search, here, details, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, keypad, about };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -180,7 +185,8 @@ class Helm {
     void openTraffic();
     void refreshRadar();
     void showTraffic(const vessel::TrafficUpdate&);
-    void inspectTraffic(uwd::Point);
+    void tapChart(uwd::Point);
+    void dropLine();
     void centerOnFix();
     bool hidden{}, settings{}, canSetup{};
     std::optional<radar::Display> scope;
@@ -213,13 +219,64 @@ class Helm {
     void updateTools();
     void refreshMarkStorage();
     bool toolInput(SDL_Event);
-    void inspectObjects(uwd::Point, bool always);
-    void addObjects();
-    bool objectsChanged{};
-    void pollObjects();
-    void objectDetails();
     friend struct ObjectFixture;
     bool chartBusy() const;
+
+    // What a touch on the chart found. See ui/query.cpp.
+    struct Query {
+        enum class Shown { nothing, line, card };
+        bool active{}, raster{}, charted{}, failed{};
+        bool menu{}; // What's here, which ends with its sheet.
+        Shown shown{};
+        uwd::Point at{};
+        chart::GeoPosition position;
+        std::vector<traffic::Identity> contacts; // They come before the objects.
+        std::optional<chart::QueryTask<std::vector<charts::Seen>>> reading;
+        std::vector<charts::Seen> seen;
+        charts::Place place;
+        size_t index{};
+        gpsd::Clock::time_point asked{}, until{};
+        size_t size() const { return contacts.size() + place.objects.size(); }
+    } query;
+    struct QueryView {
+        uwd::Widget *line{}, *card{}, *close{}, *notice{};
+        uwd::Button *details{}, *next{};
+        uwd::Rect noticeHome;
+    } queryView;
+    std::optional<chart::GroupId> queryGroup;
+    uwd::ScrollView* hereList{};
+    static constexpr auto holdTime = std::chrono::milliseconds(600);
+    bool canQuery() const;
+    void queryChart(uwd::Point);
+    void readObjects(std::vector<chart::FeatureId>, std::vector<chart::PickedPoint>);
+    void answerQuery();
+    void pollQuery();
+    void pollHold();
+    std::optional<gpsd::Clock::time_point> queryDeadline() const;
+    void closeQuery();
+    const charts::Sighting* shownObject() const;
+    void markQuery();
+    std::string fromBoat(chart::GeoPosition) const;
+    std::pair<charts::Sighting, Level> trafficSighting(const traffic::Identity&) const;
+    void addQuery();
+    uwd::Rect queryBounds() const;
+    void placeQuery();
+    void openDetails();
+    void addDetails();
+    void openHere(uwd::Point);
+    void leaveHere(std::function<void(chart::GeoPosition)>);
+    void addHere();
+    void listObjects();
+    void showObject(size_t index);
+
+    // Search by name or type. See ui/search.cpp.
+    uwd::ScrollView* foundList{};
+    uwd::Button* foundButton{};
+    void search();
+    void pollSearch();
+    void listFound();
+    void locate(chart::FeatureId, chart::GeoPosition);
+    void addSearch();
     void addForecast();
     void openForecast();
     void pollForecast();
@@ -365,8 +422,12 @@ class Helm {
         std::vector<Finger> fingers;
         Uint8 button{};
         uwd::Point mouse{};
-        std::optional<uwd::Point> start;
+        std::optional<uwd::Point> start; // Until it moves, so a tap or a long press is still possible.
+        std::optional<gpsd::Clock::time_point> held; // Since then, while a long press is possible.
+        Uint32 pressed{}; // The time of the event
     } gesture;
+    void press(uwd::Point, Uint32 time);
+    void release(uwd::Point, Uint32 time);
     void chartInput(const SDL_Event& event);
     void chartTouch(const SDL_TouchFingerEvent& event);
     void orientDrag(uwd::Point motion);

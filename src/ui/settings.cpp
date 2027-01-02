@@ -27,50 +27,6 @@ using enum Level;
 namespace {
 constexpr std::array symbolScales{1., 1.5, 2.};
 
-// A name above a text that wraps.
-class FactRow final : public Widget {
-  public:
-    FactRow(std::string name, std::string text, Level level)
-        : name(std::move(name)), text(std::move(text)), level(level) {
-        set_touch_enabled(false);
-    }
-
-  private:
-    std::string name, text;
-    Level level;
-    void draw(Frame& frame) override {
-        auto& p = frame.paint;
-        const auto& t = frame.theme;
-        const auto b = bounds();
-        frame.readout(name + ": " + text);
-        p.box(b, 7, t.panel, level >= warning ? ink(level, t) : Color{}, 1);
-        float x = b.x + 14, y = b.y + 18;
-        p.text(elide(p, name, 17, true, b.width - 22), {x, y}, 17, t.text, Align::left, true);
-        y += 24;
-        const auto color = level >= warning ? ink(level, t) : t.blue;
-        if (level >= warning) {
-            mark(p, level, {x + 7, y}, 7, t);
-            x += 21;
-        }
-        std::string_view rest = text;
-        while (!rest.empty()) {
-            // Between words or folders if possible.
-            std::size_t end = 0, space = 0;
-            while (end < rest.size()) {
-                auto next = end + 1;
-                while (next < rest.size() && (static_cast<unsigned char>(rest[next]) & 0xc0) == 0x80) ++next;
-                if (end && p.measure(std::string(rest.substr(0, next)), 15, true) > b.right() - 8 - x) break;
-                if (std::string_view(" /\\").find(rest[end]) != std::string_view::npos) space = end;
-                end = next;
-            }
-            if (end < rest.size() && space) end = space + 1;
-            p.text(std::string(rest.substr(0, end)), {x, y}, 15, color, Align::left, true);
-            rest.remove_prefix(end);
-            y += 20;
-        }
-    }
-};
-
 // The name of a setting above its value. With an action the whole row opens it.
 class SettingRow final : public Control {
   public:
@@ -567,11 +523,8 @@ void Helm::addAbout() {
     pageList = &list;
     listPanel = Panel::about;
     const auto add = [&](std::string_view name, std::string text, Level level = ok) {
-        // Nobody can complete a cut path or warning from memory. Give it the lines it needs.
-        const auto letters = std::ranges::count_if(text, [](unsigned char c) { return (c & 0xc0) != 0x80; });
-        const int lines = 1 + int(float(letters) * 10 / (frame.width - 60));
-        auto& row = list.add<FactRow>(tr(name), std::move(text), level);
-        list.set_size(row, 38 + 20.f * float(lines));
+        const float height = FactRow::height(text, frame.width - 16);
+        list.set_size(list.add<FactRow>(tr(name), std::move(text), level), height);
     };
     add("Safety", tr("Experimental. Not for navigation or emergencies"), warning);
     add("Version", "BBN Chartplotter Front End " HELM_VERSION);

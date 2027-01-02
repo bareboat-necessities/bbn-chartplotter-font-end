@@ -16,7 +16,6 @@
 void writeChartCell(const std::filesystem::path&, double longitude, double latitude);
 namespace helm {
 struct ObjectFixture {
-    static const auto& lines(Helm& app) { return app.tools->objects.lines; }
     static auto& updates(Helm& app) { return app.tools->updates; }
 };
 }
@@ -371,18 +370,11 @@ void display(SDL_Window* window) {
     leaveSettings(f, SDLK_1);
     until([&] { return has(f.text(strip), "Depths in feet"); });
     f.drag({380, 180}, {438, 259}); // From the buoy to open water
-    const auto& lines = ObjectFixture::lines(f.app);
-    const auto said = [&](std::string_view unit) {
-        return std::ranges::any_of(lines, [&](const auto& line) { return has(line, unit); });
-    };
     until([&] { // The chart draws first.
-        f.key(SDLK_F3); // The objects at the center of the chart
-        CHECK(f.app.state().panel == Panel::objects);
-        if (said(" 32.81 ft")) return true; // From 10 m
-        f.key(SDLK_ESCAPE);
-        return false;
+        f.tap(middle(f.app.layout().chart));
+        for (int i = 0; i < 30 && f.text("Depth 3").empty(); ++i) SDL_Delay(10);
+        return has(f.text("Depth 3"), "Depth 32.8–65.6 ft below MLLW"); // 10 to 20 m
     });
-    CHECK(said(" 65.62 ft") && !said(" 10"));
     CHECK(read(folder.path / "mode.settings.json")["symbolScale"] == 1.5);
     setUnits({});
 }
