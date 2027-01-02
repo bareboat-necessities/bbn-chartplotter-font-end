@@ -129,7 +129,7 @@ void Helm::addAntennas() {
                     },
                     [this, &e, &draft, rx, key, a, hull] {
                         draft = {key, rx, hull.lengthMeters.value_or(0), hull.beamMeters.value_or(0),
-                                 dimensionsInFeet ? .3048 : 1.};
+                                 1 / lengthScale().factor};
                         draft.set(0, a.forward);
                         draft.set(1, a.starboard);
                         draft.set(2, a.elevation);
@@ -175,7 +175,7 @@ void Helm::addAntennas() {
     std::array<Button*, 3> switches;
     for (size_t i = 0; i < draft.fields.size(); ++i) {
         auto& f = draft.fields[i];
-        const auto title = label(titles[i], ui.language()) + (dimensionsInFeet ? " (ft)" : " (m)");
+        const auto title = label(titles[i], ui.language()) + " (" + lengthScale().symbol + ")";
         auto& row = form.add_field<Row>(title);
         row.set_padding(0);
         auto& input = row.add<TextInput>(f.digits, InputKind::number);

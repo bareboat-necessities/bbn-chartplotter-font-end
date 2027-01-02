@@ -5,8 +5,8 @@ each of them. When a step proves a part of it wrong, that step changes this page
 
 | Step | Scope | State |
 | --- | --- | --- |
-| 1 | Status strip, Status page, overzoom, depth units, coverage | This change |
-| 2 | Settings and chart maintenance | Planned |
+| 1 | Status strip, Status page, overzoom, depth units, coverage | Done |
+| 2 | Settings and chart maintenance | This change |
 | 3 | One touch to query the chart | Planned |
 | 4 | Header, Home and chart toolbar | Planned |
 | 5 | Gauge editing in place | Planned |
@@ -64,18 +64,18 @@ Gauges (5)
 └─ Long press or Edit: drag, tap to replace, X to remove, + to add, Done, Cancel
 
 Settings (2)
-├─ Charts: Manage · Updates · Storage used · Sources · Import from USB
-│          Layers (6) · Safety depth and contours (6)
-├─ Display and units: Day/Dusk/Night · Depth · Distance · Speed
-│          Text and symbol size (6)
-├─ Boat: Dimensions · Draft · Air draft · Clearances · Antenna position
+├─ Charts: Manage · Updates · Downloads · Storage used · Soundings · Import from USB
+│          Layers (6) · Sources (6) · Safety depth and contours (6)
+├─ Display and units: Day/Dusk/Night · Depth · Distance · Speed · Boat dimensions
+│          Symbols and text · Instruments
+├─ Boat: Length · Beam · Draft · Air draft · Clearances · Antenna position
 ├─ Devices: Connections · Preferred sources · Radar · Autopilot
 ├─ Alarms: Limits · Sound test
 └─ System: Setup wizard · Voyage recording · Version · About
 ```
 
-From the chart, updating charts takes three taps at most: **More → Settings →
-Updates**, or the strip, then **Charts → Update**.
+From the chart, updating charts takes three taps: the strip, **Settings**, and the
+button of **Chart updates**. Step 4 adds **More → Settings** for the same count.
 
 ## Wireframes
 
@@ -137,7 +137,7 @@ One character is about 10 pixels wide and 24 high.
 │ ▲ Charts          NO CHARTS INSTALLED                       ├─────────────┤ │
 │                   Basemap only, no depths                   │ Manage      │ │
 │ – Recording       Off                                       ├─────────────┤ │
-│                   Nothing is being recorded                 │ Start       │ │
+│                   Nothing is saved                          │ Start       │ │
 │                              scrolls                                        │
 └─────────────────────────────────────────────────────────────────────────────┘ 480
 ```
@@ -149,15 +149,18 @@ At 360 × 640 the state moves under the name and the buttons keep their size.
 ```text
 ├─────────────────────────────────────────────────────────────────────────────┤  48
 │ ‹ Settings                                                                  │
-├─────────────────────────────────────────────────────────────────────────────┤ 104
-│ CHARTS                                                                      │
-│ Manage charts                                        3 installed          › │
-│ Updates                                              1 pack can be updated› │
-│ Storage used                                         1.4 GB, 12 GB free   › │
-│ DISPLAY AND UNITS                                                           │
-│ Display mode                                         [ Day | Dusk | Night ] │
-│ Depth unit                                           [ m | ft | fathoms ]   │
-└─────────────────────────────────────────────────────────────────────────────┘ 480
+├───────────────┬─────────────────────────────────────────────────────────────┤ 104
+│ Charts        │ Charts                                                      │
+│               │ Manage charts                                             › │
+│ Display and … │ 3 chart packs                                               │
+│               │ Chart updates                                 ┌───────────┐ │
+│ Boat          │ 2 updates  140 MB                             │  Update   │ │
+│               │ Chart downloads                               ├───────────┤ │
+│ Devices       │ Only when you ask                             │ (●) On    │ │
+│               │ Storage used                                  └───────────┘ │
+│ Alarms        │ 1.4 GB charts · 210 MB cache   12 GB free                 › │
+│ System        │ Soundings                                     [ (●) On    ] │
+└───────────────┴─────────────────────────────────────────────────────────────┘ 480
 ```
 
 ### Object card, 800 × 480 and 360 × 640 (step 3)
@@ -206,6 +209,14 @@ Day, Dusk and Night: the chart before, the chart after, and the Status page.
 [The same at 360 × 640](images/1-status-360x640.png). Without charts and GPS, before and
 after: [800 × 480](images/1-no-charts-800x480.png), [360 × 640](images/1-no-charts-360x640.png).
 
+Step 2, in Day, Dusk and Night: the old Settings card, the top of the Settings page, its
+units further down, and the chart manager that opens from it. The manager keeps its own
+look. The chart library draws it.
+
+![Settings at 800 by 480](images/2-settings-800x480.png)
+
+[The same at 360 × 640](images/2-settings-360x640.png).
+
 ### Where each fact comes from
 
 | Fact | Source |
@@ -239,7 +250,7 @@ The list follows `engine->options().descriptors()` and the public headers.
 | Coverage and failures | `LayerStatus`, `ChartFailed` | No | Strip, chart, Status (1) | P1 |
 | Chart packs and updates | `Storage`, `PackManager` | Ctrl+K only | Settings → Charts (2) | P1 |
 | Cache size | `Storage::cacheStatus()` | No | Settings → Charts (2) | P2 |
-| Network mode | `NetworkOptions::offline` | Forced off | Settings → Charts (2) | P1 |
+| Network mode | `NetworkOptions::offline`, `packsOnly` | Forced off | Settings → Charts (2) | P1 |
 | Sounding unit | `DisplayOptions::soundingUnits` | Wizard only | Settings → Display (2) | P1 |
 | Object at a point | `Inspector`, `Queries::pick` | 8 px, modal | Chart (3) | P1 |
 | Find objects | `Queries::findObjectsAsync` | Inside Objects | Toolbar → Search (3) | P2 |
@@ -253,8 +264,8 @@ The list follows `engine->options().descriptors()` and the public headers.
 | Range rings, predictor | `setRangeRings`, `setPredictor` | No | More → Layers (6) | P2 |
 | Edition and update date | `ChartEntry::edition/update/issueDate` | No | Charts here (6) | P1 |
 | 3D relief | `TerrainOptions`, `Layer::underwaterRelief` | Tilt only | More → Layers (6) | P2 |
-| Symbol and text size, density | `DisplayOptions::symbolScale/declutter`, `PortrayalOptions::labelScale` | No | Settings → Display (6) | P2 |
-| Chart providers | `Layers::providers/enableProvider` | Wizard only | Settings → Charts → Sources (2) | P2 |
+| Symbol and text size, density | `DisplayOptions::symbolScale` (2), `declutter`, `PortrayalOptions::labelScale` (6) | No | Settings → Display | P2 |
+| Chart providers | `Layers::providers/enableProvider` | Wizard only | Settings → Charts → Sources (6) | P2 |
 | Night shadow, graticule | `Layer::nightShadow`, `Layer::graticule` | Shadow on | More → Layers (6) | P2 |
 | Data quality zones | `PortrayalOptions::dataQuality` | No | Settings → Charts (6) | P2 |
 | Saved views | `previousView`, `rememberHome` | No | – | P3, more buttons than it saves |
@@ -287,3 +298,34 @@ Step 1:
   rest of the helm follows step by step.
 - Recording can start and stop from the Status page without reconnecting the
   sensors. Before, `--record` was the only way.
+
+Step 2:
+
+- Units, boat and downloads stay in the setup profile. The wizard, the viewer and
+  Settings then show the same values. Every change reads the file again first, so it
+  never writes over a change of another program. If the file cannot be written, the
+  change stays in use and is saved with the next one.
+- `mode.settings.json` beside the display mode holds only what the profile has no
+  place for: the size of symbols, and the units when there is no profile.
+- Downloads on means "packs only". The chart itself never fetches anything while
+  sailing. Only the chart manager does, and only when asked. Before, the helm forced
+  the network off, so updates could not work at all.
+- "Allow and check" changes the download setting and starts the check in one tap. It
+  says both things it does.
+- A change of unit never changes a stored limit. A limit typed in feet is stored in
+  metres with all its digits and shows the same feet again.
+- Radar ranges stay in nautical miles, as on the scanners. Cross-track error, position
+  accuracy and the offset of a depth sounder stay in metres, and say so.
+- One keypad serves the alarm limits and the boat. It takes no negative numbers,
+  and it names the range.
+- The chart manager works only on the bare Chart page. Settings opens it there and
+  comes back to the same row when it closes. While MOB, a route or the ruler is
+  open, the rows are off and say which to close.
+- Size changes symbols and text together, as the engine ties them. Density and text
+  alone come in step 6.
+- Chart sources moved to step 6, next to the layers they belong to.
+- An open list of units covers the page. A tap on MOB still marks at once. It does not
+  only close the list.
+- The wind dial is the helm's own. The one in the widget library always says knots.
+- "Clear" is offered only for a value that is set. An unknown clearance stays
+  unknown. It never turns into zero.

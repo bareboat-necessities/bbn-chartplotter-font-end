@@ -52,7 +52,8 @@ Changing a layout leaves those settings alone.
   value, including true heading computed from magnetic heading, position and
   the magnetic model. Course over ground stays separate from heading.
 - Wind angles are relative to the bow, negative to port and positive to
-  starboard. Wind direction is a bearing. Speed is in knots. Turn rate
+  starboard. Wind direction is a bearing. Speed, distance and depth use the units
+  from **Settings → Display and units**. Turn rate
   is shown in degrees per minute.
 - A dash indicates a missing reading. A live source that stops refreshing
   can show **STALE** before the selector clears it. Replay follows the recorded timeline.

@@ -101,7 +101,7 @@ void drawBay(Painter& p, Rect r, const State& state, chart::Rendering& map, doub
     island(p, at(124, -151), scale * 1.18f, c);
     if (scale >= .75f) {
         // Keep whole labels clear of the viewport edges, badge, scale and controls.
-        auto label = [&](const char* text, Point center, float size, Color ink, bool bold = false) {
+        auto label = [&](const std::string& text, Point center, float size, Color ink, bool bold = false) {
             const float half = p.measure(text, size, bold) / 2 + 4;
             const float left = center.x - half, right = center.x + half;
             const float top = center.y - size * .65f, bottom = center.y + size * .65f;
@@ -117,15 +117,14 @@ void drawBay(Painter& p, Rect r, const State& state, chart::Rendering& map, doub
         label("South Head", at(282, 147), 14, c.coast, true);
         if (state.soundings) {
             struct Sounding {
-                float x, y;
-                const char* depth;
+                float x, y, metres;
             };
-            constexpr Sounding depths[]{{-246, -30, "4.5"},  {-175, 4, "6.4"},   {-108, -176, "8.2"},
-                                        {-77, -54, "11.8"},  {-150, 51, "9.2"},  {-60, 91, "14.1"},
-                                        {42, -72, "18.2"},   {35, -181, "16.4"}, {215, -88, "8.4"},
-                                        {258, -127, "12.7"}, {152, -8, "7.8"},   {66, 100, "9.6"},
-                                        {139, 132, "3.2"},   {-24, 171, "15.6"}, {321, -49, "5.6"}};
-            for (auto d : depths) label(d.depth, at(d.x, d.y), 13, c.label);
+            constexpr Sounding depths[]{{-246, -30, 4.5f},  {-175, 4, 6.4f},   {-108, -176, 8.2f},
+                                        {-77, -54, 11.8f},  {-150, 51, 9.2f},  {-60, 91, 14.1f},
+                                        {42, -72, 18.2f},   {35, -181, 16.4f}, {215, -88, 8.4f},
+                                        {258, -127, 12.7f}, {152, -8, 7.8f},   {66, 100, 9.6f},
+                                        {139, 132, 3.2f},   {-24, 171, 15.6f}, {321, -49, 5.6f}};
+            for (auto d : depths) label(std::format("{:.1f}", depthScale().show(d.metres)), at(d.x, d.y), 13, c.label);
         }
     }
     const auto a = at(-189, 83), b = at(139, -68);
@@ -150,14 +149,15 @@ void drawBay(Painter& p, Rect r, const State& state, chart::Rendering& map, doub
         p.line(wing, nose, 2, state.mode == Mode::night ? rgb(0xedd0bc) : rgb(0xffffff));
         p.line(wing, tail, 2, state.mode == Mode::night ? rgb(0xedd0bc) : rgb(0xffffff));
     }
-    const float nmPerPixel = float(map.metersPerPixel() / 1852);
-    const float target = 62 * nmPerPixel;
+    const auto unit = distanceScale();
+    const float perPixel = float(unit.show(map.metersPerPixel() / 1852));
+    const float target = 62 * perPixel;
     const float step = std::pow(10.f, std::floor(std::log10(target)));
     const float distance = step * (target / step < 1.5f   ? 1
                                    : target / step < 3.5f ? 2
                                    : target / step < 7    ? 5
                                                           : 10);
-    const float bar = distance / nmPerPixel;
+    const float bar = distance / perPixel;
     const auto ink = state.mode == Mode::night ? rgb(0xdbc0b1) : rgb(0xf2f7fb);
     const auto surface = rgb(0x102a3c);
     p.box({r.x + 12, r.y + 12, 158, 28}, 6, surface);
@@ -167,7 +167,8 @@ void drawBay(Painter& p, Rect r, const State& state, chart::Rendering& map, doub
     p.text(number(distance, distance < .1f ? 2
                             : distance < 1 ? 1
                                            : 0)
-               .add(" NM"),
+               .add(" ")
+               .add(unit.symbol),
            {x + bar / 2, y - 17}, 12, ink);
     p.line({x, y}, {x + bar, y}, 2, ink);
     for (float end : {x, x + bar}) p.line({end, y}, {end, y - 5}, 2, ink);

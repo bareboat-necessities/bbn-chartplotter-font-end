@@ -89,7 +89,7 @@ Build with libevent development headers. The optional remote client requires
 libcurl 8.14+ with AsynchDNS and WebSocket support. The offline inputs
 remain usable if the loaded libcurl cannot stream Signal K.
 
-Choose **Settings → Boat data → Add device** to enable a serial,
+Choose **Settings → Connections → Add device** to enable a serial,
 TCP or UDP receiver. For Signal K choose **Signal K server**, enter a
 discovery URL such as `http://192.168.1.20:3000/signalk`, enable it and
 save. A remote source can run alongside local receivers. To stay offline
@@ -135,7 +135,7 @@ connection, reconnect and the absence of echoed messages.
 
 ## Touch setup
 
-Open **Settings → Boat data**. Choose an instrument to see its measurements,
+Open **Settings → Preferred sources**. Choose an instrument to see its measurements,
 the receivers supplying them and their ages. When several receivers supply
 the same instrument, the overview shows **Multiple sources**. **Connections**
 lists the physical and network inputs. Demo and replay data stay separate
@@ -314,7 +314,7 @@ display as unavailable.
 
 ## AIS traffic
 
-In **Settings → Boat data → Add device**, select **AIS only**, choose
+In **Settings → Connections → Add device**, select **AIS only**, choose
 Serial (typically 38400 baud), TCP client or UDP, set the endpoint,
 enable and save. This input passes only !AIVDM and !AIVDO to Mini.
 It cannot select a GPS or supply depth on a multiplexed stream. No sentences are sent.
@@ -345,7 +345,7 @@ and use **Recording**. The sensors stay connected. These files are named
 
 Use `--replay voyage.jsonl` to review a voyage with all vessel inputs,
 radar, autopilot and persistent emergency marks isolated. The REPLAY
-indicator stays visible. Settings → Voyage replay provides Pause / Resume,
+indicator stays visible. Settings → Voyage recording → Replay provides Pause / Resume,
 Speed (¼× through 16×) and 30-second skips. To go back after the end,
 skip backwards. Replaying a simulation recorded with `--demo --record`
 shows its single static frame. Replay cannot be combined with recording or

@@ -2,6 +2,7 @@
   Copyright (c) 2026 Mikhail Grushinskiy
 */
 #include "service.hpp"
+#include "app/units.hpp"
 #include <algorithm>
 #include <format>
 #include <tuple>
@@ -116,13 +117,18 @@ std::vector<Entry> Service::list() const {
     return result;
 }
 
+std::string depthReference(double limit, int offsetCm) {
+    const auto scale = depthScale();
+    return std::format("{} · transducer {:+.2f} {}", scale.limit(limit), scale.show(offsetCm / 100.), scale.symbol);
+}
+
 void Depth::sample(Service& alarms, double limit, std::optional<double> metres, int offsetCm) {
     const Key key{Condition::depth, "depth"};
     if (limit <= 0) {
         shallow = false;
         return alarms.resolve(key);
     }
-    auto reference = std::format("{:.1f} m · transducer {:+.2f} m", limit, offsetCm / 100.);
+    const auto reference = depthReference(limit, offsetCm);
     if (!metres) {
         alarms.report({key, shallow ? Severity::danger : Severity::warning,
                        shallow ? "Shallow · depth lost" : "Depth unavailable", Status::unavailable});

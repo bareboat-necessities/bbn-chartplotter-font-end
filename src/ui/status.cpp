@@ -323,7 +323,12 @@ Notice Helm::scaleNotice() const {
 
 Notice Helm::depthNotice() const {
     const auto& s = chartWatch.status();
-    if (s.coverage == charts::Coverage::unknown) return {info, tr("Depths in metres"), {}, tr("Demonstration drawing")};
+    if (s.coverage == charts::Coverage::unknown) {
+        using enum Units::Depth;
+        const auto unit = units().depth;
+        return {info, tr(unit == feet ? "Depths in feet" : unit == fathoms ? "Depths in fathoms" : "Depths in metres"),
+                {}, tr("Demonstration drawing")};
+    }
     if (s.units == "METERS") return {ok, tr("Depths in metres"), {}, tr("All charts in view")};
     if (s.units == "FEET") return {ok, tr("Depths in feet"), {}, tr("All charts in view")};
     if (s.units == "FATHOMS") return {ok, tr("Depths in fathoms"), {}, tr("All charts in view")};
@@ -360,10 +365,7 @@ void Helm::addStatusStrip() {
         if (model.mobActive || model.mark) cells[2] = {failure, tr("MOB ACTIVE")};
         return cells;
     };
-    ui.add<StatusStrip>(read, area.compact, area.scale, [this] {
-          statusOffset = 0;
-          open(Panel::status);
-      }).set_bounds({0, area.body.bottom(), ui.bounds().width, 48 * area.scale});
+    ui.add<StatusStrip>(read, area.compact, area.scale, [this] { open(Panel::status); }).set_bounds({0, area.body.bottom(), ui.bounds().width, 48 * area.scale});
 }
 
 void Helm::addChartNotice() {

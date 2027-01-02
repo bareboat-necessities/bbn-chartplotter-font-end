@@ -3,10 +3,10 @@
 */
 
 #include "ui/drawing.hpp"
+#include "ui/instruments/wind.hpp"
 
 #include <uwd/ins_gauges.hpp>
 #include <uwd/numeric_display.hpp>
-#include <uwd/wind_instrument.hpp>
 
 #include <cmath>
 
@@ -18,6 +18,7 @@ using dashboard::Dial;
 
 // Keep the source selector's pairing and expiry decisions. The steady-clock
 // timestamp is an extra guard if a live producer stops publishing altogether.
+// The result is in the unit that the interface shows.
 Reading<double> sample(const State& state, Q q) {
     const auto* s = state.readings.get();
     auto value = s ? s->value(q) : std::nullopt;
@@ -53,6 +54,7 @@ Reading<double> sample(const State& state, Q q) {
         break;
     default: break;
     }
+    if (value) *value = dashboard::scale(q).show(*value);
     auto reading = finite_reading(Reading<double>::measured(value));
     if (reading.value && derived) reading.quality = DataQuality::estimated;
     if (reading.value && s && s->mode == vessel::Mode::live) {
@@ -95,6 +97,7 @@ void Helm::addInstruments(std::span<const vessel::Q> slots) {
     for (size_t i = 0; i < slots.size(); ++i) {
         const auto key = slots[i];
         const auto& item = dashboard::definition(key);
+        const auto scale = dashboard::scale(key);
         const auto box = cell(area.instruments, i, slots.size(), numeric, area.portrait);
         // Bind once per layout. Incoming samples update only the visible widgets.
         auto bind = [&](Widget& widget, auto refresh) {
@@ -106,8 +109,8 @@ void Helm::addInstruments(std::span<const vessel::Q> slots) {
         };
         if (numeric) {
             NumericDisplay& display = item.bearing
-                ? ui.add<BearingDisplay>(item.label, item.unit)
-                : ui.add<NumericDisplay>(item.label, item.unit, item.decimals);
+                ? ui.add<BearingDisplay>(item.label, scale.symbol)
+                : ui.add<NumericDisplay>(item.label, scale.symbol, item.decimals);
             if (key == Q::SpeedOverGroundKn || key == Q::SpeedThroughWaterKn) display.set_accent(&Theme::blue);
             bind(display, [this, &display, key](auto reading) {
                 if (key == Q::DepthTransducerM) display.set_title(depthTitle(model));
@@ -142,17 +145,15 @@ void Helm::addInstruments(std::span<const vessel::Q> slots) {
             break;
         }
         case Dial::wind: {
-            auto& wind = ui.add<WindAngleGauge>();
+            auto& wind = ui.add<WindDial>(scale.symbol);
             wind.set_title(item.label);
-            wind.set_unit("");
             auto style = wind.style();
             style.ring_width = .045f;
             style.accent = &Theme::amber;
             style.title_offset = -.27f;
             wind.set_style(style);
             bind(wind, [this, &wind, key](auto speed) {
-                wind.set_angle_reading(sample(model, key == Q::ApparentWindKn ? Q::ApparentWindDeg : Q::TrueWindAngleDeg));
-                wind.set_speed_reading(speed);
+                wind.set_wind(sample(model, key == Q::ApparentWindKn ? Q::ApparentWindDeg : Q::TrueWindAngleDeg), speed);
             });
             break;
         }
@@ -161,7 +162,7 @@ void Helm::addInstruments(std::span<const vessel::Q> slots) {
         case Dial::course: {
             auto& gauge = ui.add<CircularGauge>();
             gauge.set_title(item.label);
-            gauge.set_unit(item.unit);
+            gauge.set_unit(scale.symbol);
             const bool course = item.dial == Dial::course;
             auto style = gauge.style();
             style.start_bearing = course ? 0 : -130;
@@ -181,11 +182,10 @@ void Helm::addInstruments(std::span<const vessel::Q> slots) {
                 gauge.set_range(0, 360);
                 gauge.set_major_labels({"N", "NE", "E", "SE", "S", "SW", "W", "NW"});
             }
-            bind(gauge, [this, &gauge, key, course](auto reading) {
+            bind(gauge, [this, &gauge, key, course, step = scale.tick](auto reading) {
                 if (course) {
                     if (reading.value) reading.value = normalize_bearing(std::round(*reading.value));
                 } else {
-                    const double step = key == Q::DepthTransducerM ? 5. : 2.;
                     if (key == Q::DepthTransducerM) gauge.set_title(depthTitle(model));
                     const auto value = reading.value.value_or(0.);
                     const double span = std::max(step * 6, std::ceil(std::abs(value) / 6) * 6);

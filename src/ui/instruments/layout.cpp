@@ -59,6 +59,12 @@ const Instrument& definition(Q key) {
     return *item;
 }
 
+Scale scale(Q key) {
+    if (key == Q::DepthTransducerM) return depthScale();
+    const auto* unit = definition(key).unit;
+    return std::string_view(unit) == "kn" ? speedScale() : Scale{1, unit};
+}
+
 bool enabled(Q q, const Equipment& eq) {
     if (q == Q::RollDeg || q == Q::PitchDeg) return eq.attitude;
     switch (vessel::deviceFor(q)) {

@@ -58,6 +58,33 @@ The helm accepts `--no-engine-rpm` (`--no-rpm`), `--no-oil-pressure` and
 GPS is always included. There is no `--no-gps` option. GPS position, speed
 over ground and course over ground remain available with every combination.
 
+### Settings
+
+Tap **Settings** on Home, or the strip at the bottom of any page and then **Settings**.
+Each row shows its value now. Tap it to change it. **Back** returns to where you were.
+
+| Section | Rows |
+| --- | --- |
+| Charts | Manage charts, chart updates, downloads, storage used, soundings, import from USB |
+| Display and units | Day, Dusk or Night, depth, distance and speed units, boat dimensions, size of symbols and text, instruments |
+| Boat | Length, beam, draft, air draft, clearances for routes, antenna position |
+| Devices | Connections, preferred sources, radar, autopilot |
+| Alarms | Limits, sound test |
+| System | Setup wizard, voyage recording, version, About |
+
+Units apply at once everywhere: on the chart, in the gauges, in the alarm limits
+and in the details of an object. Stored values stay in metres, nautical miles and
+knots, so a change of unit never moves an alarm. Radar ranges stay in nautical miles.
+Position accuracy, cross-track error and the calibration of a depth sounder stay in metres.
+
+**Chart updates → Check** asks the publishers for newer packs. Nothing is checked or
+downloaded by itself. With **Chart downloads** off, the row explains why it cannot
+check and **Allow and check** turns them on. Updating needs the internet. Installed
+charts never do. Charts are always drawn from installed packs, also when downloads are on.
+
+Units, boat and downloads are kept in the setup profile that the wizard uses. A new
+language or chart folder is the only change that needs a restart, and Settings says so.
+
 ### Setup wizard
 
 The full application opens setup on first use. Choose **Settings → Setup wizard** or press **F6** to change a section later. Use `--setup` to walk through all five steps or `--skip-setup` to bypass setup and chart repair for this run. A completed viewer profile also works here.
@@ -68,7 +95,7 @@ The full application opens setup on first use. Choose **Settings → Setup wizar
 4. **Charts.** Select, import, install or update packs with the [engine’s chart manager](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/setup.md). The engine reads the [current v5 catalog](https://github.com/bareboat-necessities/bbn-charts-packs/releases/download/catalog-v5/catalog.json) and verifies downloaded packs.
 5. **All set.** Review the settings, choose a starting view and tap **Start Chartplotter**.
 
-Setup saves unfinished selections in the shared profile. The helm uses the same cache as the viewer and runs installed charts offline. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
+Setup saves unfinished selections in the shared profile. The helm uses the same cache as the viewer and draws only installed charts. On Linux the cache is `$XDG_CACHE_HOME/chartplotter` or
 `~/.cache/chartplotter`. On Windows it is `%LOCALAPPDATA%\bbn-chartplotter\cache`.
 
 If you run the viewer with `--cache-dir DIR`, pass the same option to the helm.
@@ -91,21 +118,22 @@ location, so you may need to zoom out and pan to the chart.
 ### Voyage recording and playback
 
 Use `--record voyage.jsonl` with a new filename. Review it offline with
-`--replay voyage.jsonl` and open **Settings → Voyage replay** for playback
+`--replay voyage.jsonl` and open **Settings → Voyage recording → Replay** for playback
 controls. Tap the status strip and choose **Recording → Start** to record from now on without
 restarting. Files go to `voyages` beside the display preferences. **Stop** closes the file.
 See [storage limits and format](docs/vessel-data.md#voyage-recording-and-replay).
 
 ### Onboard instruments
 
-Choose **Settings → Boat data → Add device**. Choose a cable or boat network
+Choose **Settings → Connections → Add device**. Choose a cable or boat network
 for NMEA 0183, AIS only, SeaTalk 1 or UBX. Choose GPS service for GPSD
 discovery and pinning, or Signal K server to enter a discovery URL.
 For USB devices on Linux, **Available ports** prefers stable
 `/dev/serial/by-id/` links. **Baud rate** defaults to **Auto** for new
 serial inputs. The suggested device name is editable.
 **Save for later** keeps the input disabled. **Save & connect** opens a review
-before applying. Choose a preferred receiver once per instrument in **Boat data**.
+before applying. Choose a preferred receiver once per instrument in
+**Settings → Preferred sources**.
 For example, changing **GNSS** moves position and ground motion together
 while **Depth sounder** keeps its own preference and calibration. Select
 **Heading / AHRS / INS** to inspect magnetic heading and the true heading
@@ -116,8 +144,7 @@ describes the new v2 profile. Existing v1 profiles must be set up again.
 
 ### GNSS antenna position
 
-Open **Settings → Boat data → GNSS → Antenna position** and choose the
-receiver. You can also open **Antenna position** from its connection details.
+Open **Settings → Antenna position** and choose the receiver. You can also open **Antenna position** from its connection details.
 Set the position for each receiver, including backups. Saving keeps the
 current source preference and the live connections running.
 
@@ -136,7 +163,7 @@ appropriate receiver after upgrading.
 
 ### GPSD
 
-[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Boat data**.
+[Touch connection settings](docs/vessel-data.md#touch-setup) are under **Settings → Connections**.
 
 The helm checks `127.0.0.1:2947` and then looks for a single IPv4
 `_gpsd._tcp` service on the local network using Avahi or Windows DNS-SD.
@@ -191,7 +218,7 @@ available readings, units, depth references and data quality indicators.
 
 The display mode applies to every workspace. The app saves it in the `mode`
 file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
-or unrecognized preferences start in Day. **Settings** also lets you hide
+or unrecognized preferences start in Day. **Settings → Soundings** hides
 chart soundings for this session.
 
 ### Status strip and Status page
@@ -571,7 +598,9 @@ Use **Test sound** before relying on the speakers. A device or queue failure sho
 **Sound failed**. The application cannot detect muted speakers.
 
 Open **Settings → Alarm limits** to edit proximity, CPA, TCPA and corrected
-depth. Tap a row, enter the number on the keypad and tap **Done**. Use **Off**
+depth. Tap a row, enter the number on the keypad and tap **Done**. The keypad
+uses the distance and depth units from Settings. The file always holds nautical
+miles and metres, like the launch options. Use **Off**
 on the depth keypad to disable shallow warnings. **Back** discards the keypad
 entry. **Defaults** stages the factory settings. **Cancel** discards the draft.
 **Save** writes `mode.alarms.json` beside the display preferences and applies

@@ -316,6 +316,9 @@ namespace helm {
 bool Helm::runSetup(const Launch& launch) {
     namespace setup = chart::setup;
     if (!std::exchange(settings, false) || !launch.profile || !canSetup || chartBusy()) return false;
+    // Go back to where the wizard was asked for.
+    auto back = trail;
+    if (model.panel != Panel::confirmSetup) back.push_back({model.page, model.panel});
     open(Panel::none);
     gesture = {};
     SDL_HideWindow(window);
@@ -324,6 +327,7 @@ bool Helm::runSetup(const Launch& launch) {
     bool showAlarms = false, completed = false, quitRequested = false;
     try {
         auto profile = setup::Profile::read(launch.profile->file);
+        for (const auto& edit : unsaved) edit(profile.data);
         chart::JobRequest job;
         job.configuration.storage = launch.storage;
         auto poll = [this]() -> std::string {
@@ -356,7 +360,13 @@ bool Helm::runSetup(const Launch& launch) {
     SDL_ShowWindow(window);
     SDL_RaiseWindow(window);
     hidden = false;
+    if (completed) unsaved.clear();
+    reloadProfile();
     if (showAlarms) open(Panel::alarms);
+    else {
+        trail = std::move(back);
+        leave();
+    }
     rebuild();
     monitor();
     if (quitRequested) {

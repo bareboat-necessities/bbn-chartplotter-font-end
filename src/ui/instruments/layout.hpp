@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/launch.hpp"
+#include "app/units.hpp"
 #include "vessel_data/api/devices.hpp"
 
 #include <filesystem>
@@ -23,7 +24,7 @@ struct Instrument {
     const char* id;
     const char* name;
     const char* label;
-    const char* unit;
+    const char* unit; // Of the stored value. scale() has the one to show.
     int decimals;
     Dial dial = Dial::none;
     bool bearing = false;
@@ -31,6 +32,7 @@ struct Instrument {
 
 std::span<const Instrument> catalog();
 const Instrument& definition(Q key);
+Scale scale(Q key);
 bool enabled(Q key, const Equipment& equipment);
 
 struct Layout {

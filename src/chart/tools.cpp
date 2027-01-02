@@ -3,6 +3,7 @@
 */
 
 #include "chart/tools.hpp"
+#include "ui/status.hpp"
 #include <chart_api/chart/sources.hpp>
 #include <algorithm>
 #include <iostream>
@@ -22,49 +23,103 @@ Helm::Tools::Tools(chart::Engine& engine, const chart::setup::Profile* profile)
           engine.storage().noaaAgreement()) {
     cache = engine.options().snapshot().storage.cacheDirectory;
     if (cache.empty()) cache = ::chart::defaultCacheDirectory();
-    if (!profile || !profile->complete()) return;
-    const std::string terms(engine.storage().noaaAgreement());
-    packs.setAgreement(profile->acceptedNoaa(terms),
-                       [file = profile->file, terms] { chart::setup::Profile::rememberNoaa(file, terms); });
-    packs.setAutoRelief(profile->data.at("setup").value("autoRelief", false));
-    const auto vessel = profile->vessel();
+    terms = engine.storage().noaaAgreement();
+    if (profile) adopt(*profile);
+}
+
+void Helm::Tools::adopt(const chart::setup::Profile& profile) {
+    packs.setAgreement(profile.acceptedNoaa(terms), [file = profile.file, terms = terms] {
+        chart::setup::Profile::rememberNoaa(file, terms);
+    });
+    packs.setAutoRelief(profile.data.at("setup").value("autoRelief", false));
+    const auto vessel = profile.vessel();
     // Missing margins must never be interpreted as confirmed zero clearances.
-    const auto& margins = profile->data.at("routing");
+    const auto& margins = profile.data.at("routing");
     const bool complete = vessel.lengthMeters && vessel.beamMeters && vessel.draftMeters && vessel.airDraftMeters &&
                           margins.contains("underKeelClearanceMeters") &&
                           margins.contains("overheadClearanceMeters");
-    const auto type = profile->data.at("vessel").value("type", "");
-    planner.useBoat(profile->routing(), complete,
+    const auto type = profile.data.at("vessel").value("type", "");
+    planner.useBoat(profile.routing(), complete,
                     type == "Catamaran"                                          ? route::Hull::catamaran
                     : type.empty() || type == "Sailing yacht" || type == "Other" ? route::Hull::sail
                                                                                  : route::Hull::motor,
-                    profile->data.at("units").value("dimensions", "m") == "ft");
+                    profile.data.at("units").value("dimensions", "m") == "ft");
 }
 
 Helm::Tools::~Tools() {
     if (library.reading) library.reading->operation.cancel();
+    if (library.measuring) library.measuring->operation.cancel();
+    if (updates.task) updates.task->operation.cancel();
     save();
 }
 
 void Helm::Tools::readLibrary(chart::Engine& engine) {
     if (library.reading) library.reading->operation.cancel();
+    if (library.measuring) library.measuring->operation.cancel();
     library.reading.reset();
+    library.measuring.reset();
     if (auto task = engine.storage().installedPacks()) library.reading = std::move(task).value();
+    if (auto task = engine.storage().cacheStatus()) library.measuring = std::move(task).value();
+}
+
+void Helm::Tools::checkUpdates(chart::Engine& engine) {
+    if (updates.task) return;
+    updates = {.state = Updates::State::failed};
+    auto task = engine.storage().checkForUpdates();
+    if (!task) updates.problem = task.error().message;
+    else {
+        updates.state = Updates::State::checking;
+        updates.task = std::move(task).value();
+    }
 }
 
 bool Helm::Tools::pollLibrary() {
-    using enum chart::OperationState;
-    if (!library.reading) return false;
-    const auto state = library.reading->operation.state();
-    if (state == queued || state == running || state == paused) return false;
-    const auto before = library.installed;
-    library.installed.reset();
-    if (const auto report = library.reading->result())
-        library.installed = std::ranges::count_if(report.value()->packs, [](const chart::PackInfo& pack) {
-            return !pack.installedRevision.empty() && (pack.type == "vector" || pack.type == "virtual");
-        });
-    library.reading.reset();
-    return before != library.installed;
+    const auto ended = [](const chart::Operation& operation) {
+        using enum chart::OperationState;
+        const auto state = operation.state();
+        return state != queued && state != running && state != paused;
+    };
+    bool changed = false;
+    if (library.reading && ended(library.reading->operation)) {
+        library.installed.reset();
+        library.outdated = library.expired = library.bytes = 0;
+        if (const auto report = library.reading->result()) {
+            library.installed = 0;
+            for (const auto& pack : report.value()->packs) {
+                if (pack.installedRevision.empty()) continue;
+                *library.installed += pack.type == "vector" || pack.type == "virtual";
+                library.outdated += pack.outdated;
+                library.expired += pack.installedExpired;
+                library.bytes += pack.installedBytes;
+            }
+        }
+        library.reading.reset();
+        changed = true;
+    }
+    if (library.measuring && ended(library.measuring->operation)) {
+        library.cache.reset();
+        if (const auto report = library.measuring->result()) library.cache = report.value()->retainedBytes;
+        library.measuring.reset();
+        changed = true;
+    }
+    if (updates.task) changed = true; // Its progress shows.
+    if (updates.task && ended(updates.task->operation)) {
+        using enum Updates::State;
+        const auto report = updates.task->result();
+        updates.state = report ? known
+                        : updates.task->operation.state() == chart::OperationState::cancelled ? cancelled : failed;
+        updates.at = gpsd::Clock::now();
+        if (report) {
+            for (const auto& pack : report.value()->packs)
+                if (chart::packUpdate(pack)) {
+                    ++updates.count;
+                    updates.bytes += chart::transferBytes(pack);
+                }
+        } else if (report.error().code == chart::ErrorCode::network) updates.problem = tr("No internet, or no answer");
+        else updates.problem = report.error().message;
+        updates.task.reset();
+    }
+    return changed;
 }
 
 // Only the live GPS session may read or replace a real emergency mark.
@@ -110,7 +165,7 @@ std::optional<std::chrono::milliseconds> Helm::Tools::wait() const {
         if (!delay || ms < *delay) delay = ms;
     };
     if (storage != ::chart::MarkStore::Status::saved) limit(100ms);
-    if (packs.waiting() || library.reading) limit(200ms);
+    if (packs.waiting() || library.reading || library.measuring || updates.task) limit(200ms);
     if (planner.pending())
         limit(50ms);
     else if (planner.reviewing())
@@ -185,8 +240,8 @@ bool Helm::Tools::planInput(chart::Engine& engine, const SDL_Event& event, chart
 }
 
 void Helm::requestSetup() {
-    if (!canSetup || chartBusy()) return;
-    if (watch.guard() || topAlarm()) open(Panel::confirmSetup);
+    if (!canSetup || chartBusy() || model.panel == Panel::confirmSetup) return;
+    if (watch.guard() || topAlarm()) visit(Panel::confirmSetup);
     else settings = true;
 }
 
@@ -327,12 +382,13 @@ void Helm::updateTools() {
         follow = false;
         (void)engine->actions().centerOn(*target);
     }
-    if (packsCaller && !t.packs.open()) {
-        const auto back = *std::exchange(packsCaller, {});
+    if (packsTrail && !t.packs.open()) {
+        auto back = *std::exchange(packsTrail, {});
         t.readLibrary(*engine);
+        if (t.updates.state == Tools::Updates::State::known) t.updates = {}; // Some may be installed by now.
         if (model.panel == Panel::none) {
-            show(back.page);
-            open(back.panel);
+            trail = std::move(back);
+            leave();
             rebuild();
         }
     }

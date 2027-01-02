@@ -6,6 +6,7 @@
 #include "ui/emergency.hpp"
 #include "ui/connections/labels.hpp"
 
+#include <uwd/controls/menu.hpp>
 #include <uwd/layout/scroll_view.hpp>
 #include <uwd/software_renderer.hpp>
 
@@ -83,22 +84,38 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
         for (int i = 0; i < 3; ++i)
             if (saved == modeNames[i]) model.mode = static_cast<Mode>(i);
     }
+    if (!this->preference.empty()) {
+        ownFile = this->preference;
+        ownFile += ".settings.json";
+        own = HelmSettings::load(ownFile);
+    }
+    auto chosen = own.units.value_or(Units{});
     chart::EngineOptions options;
     options.storage = launch.storage;
     options.network.offline = true;
+    if (own.symbolScale > 1) options.display.symbolScale = own.symbolScale;
     if (auto file = std::getenv("BBN_CHART_FILE"); file && *file) options.charts.localInputs.emplace_back(file);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     // The embedding API defaults this layer off. The engine computes the
     // sun position and fades its shadow out as the chart zooms in.
     options.display.nightShadow = true;
-    const auto* profile = launch.profile ? &*launch.profile : nullptr;
+    profile = launch.profile;
     if (profile && profile->complete()) {
         chart::JobRequest job;
         job.configuration = options;
         profile->apply(job, {.network = true, .directory = true});
         options = std::move(job.configuration);
     }
+    if (profile) {
+        chosen = readUnits(profile->data.at("units"));
+        // Charts come from packs, never one by one while sailing. Their
+        // manager downloads packs when asked, unless that is off as well.
+        options.network.offline = profile->data.at("network").at("mode") == "offline";
+        options.network.packsOnly = !options.network.offline;
+    }
 #endif
+    setUnits(chosen);
+    options.display.soundingUnits = chosen.depth;
     if (model.equipment.radar) {
         auto radarPrefs = this->preference;
         radarPrefs += ".radar";
@@ -112,20 +129,11 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
 #endif
     engine->start().value();
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (profile && profile->complete()) {
-        // The shared profile supplies hull dimensions only. A GNSS offset
-        // becomes meaningful when its receiver supplies a live position.
-        const auto hull = profile->vessel();
-        engine->navigation().setVessel({.lengthMeters = hull.lengthMeters,
-                                        .beamMeters = hull.beamMeters,
-                                        .draftMeters = hull.draftMeters,
-                                        .airDraftMeters = hull.airDraftMeters}).value();
-        dimensionsInFeet = profile->data.at("units").value("dimensions", "m") == "ft";
-    }
     if (vulkan) {
-        tools = std::make_unique<Tools>(*engine, profile);
+        tools = std::make_unique<Tools>(*engine, profile ? &*profile : nullptr);
         tools->readLibrary(*engine);
     }
+    if (profile) applyBoat();
     canSetup = tools && profile;
 #endif
     recording = launch.record;
@@ -165,11 +173,15 @@ Helm::~Helm() {
 }
 
 void Helm::select(Mode mode) {
+    setMode(mode);
+    model.panel = Panel::none;
+}
+
+void Helm::setMode(Mode mode) {
     auto options = engine->options().snapshot();
     options.portrayal.palette = static_cast<chart::Palette>(mode);
     (void)engine->options().apply(options);
     model.mode = mode;
-    model.panel = Panel::none;
     std::ofstream file(preference);
     file << modeNames[static_cast<int>(mode)] << '\n';
     file.close();
@@ -178,8 +190,8 @@ void Helm::select(Mode mode) {
 
 void Helm::show(Page page) {
     if (page == Page::radar && !scope) return;
-    caller.reset();
-    packsCaller.reset();
+    trail.clear();
+    packsTrail.reset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (std::exchange(choosingAnchor, false)) anchorChanged = true;
     if (tools && page != Page::chart && model.page == Page::chart) {
@@ -201,8 +213,8 @@ void Helm::show(Page page) {
 }
 
 void Helm::open(Panel panel) {
-    // The keypad belongs to the limits. Any other panel starts afresh.
-    if (panel != Panel::limitKeypad && model.panel != Panel::limitKeypad) caller.reset();
+    trail.clear();
+    scrolled.erase(panel);
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (panel == Panel::guidance && tools) tools->guidanceError.clear();
     if (panel == Panel::anchor) {
@@ -229,7 +241,7 @@ void Helm::open(Panel panel) {
         editor.draft = sensors;
         if (configError) editor.message = "Invalid file. Save replaces it.";
     }
-    if (panel == Panel::limits && model.panel != Panel::limitKeypad) {
+    if (panel == Panel::limits && model.panel != Panel::keypad) {
         limitEditor.draft = limitEditor.saved;
         limitEditor.error.clear();
     }
@@ -288,10 +300,7 @@ void Helm::zoom(double factor, Point anchor) {
 
 bool Helm::shortcut(SDL_Keycode key) {
     if (key == SDLK_ESCAPE || key == SDLK_AC_BACK || key == SDLK_BACKSPACE) {
-        if (model.panel == Panel::limitKeypad) {
-            limitEditor.error.clear();
-            open(Panel::limits);
-        } else if (model.panel == Panel::connections)
+        if (model.panel == Panel::connections)
             connectionBack();
         else if (model.panel == Panel::instruments && instrumentEditor.picking) {
             instrumentEditor.picking.reset();
@@ -406,6 +415,7 @@ bool Helm::handle(const SDL_Event& event) {
         if (activate && (!ui.focused() || !ui.focus_visible())) return true;
     }
     const auto before = model;
+    reachMob(event);
     if (field && (key == SDLK_ESCAPE || key == SDLK_AC_BACK))
         ui.focus(nullptr);
     else if (!input.handle(event) && !typing) {
@@ -431,6 +441,24 @@ bool Helm::handle(const SDL_Event& event) {
         before.mode != model.mode || before.mark != model.mark)
         rebuild();
     return true;
+}
+
+// An open list covers everything, and a first tap beside it only closes it. MOB cannot wait for a second.
+void Helm::reachMob(const SDL_Event& event) {
+    Point at;
+    if (event.type == SDL_FINGERDOWN)
+        at = {event.tfinger.x * ui.bounds().width, event.tfinger.y * ui.bounds().height};
+    else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.which != SDL_TOUCH_MOUSEID)
+        at = {float(event.button.x), float(event.button.y)};
+    else
+        return;
+    if (!area.mobButton.contains(at)) return;
+    const auto menu = [&]() -> Menu* {
+        for (const auto& child : ui.children())
+            if (auto* found = dynamic_cast<Menu*>(child.get()); found && found->is_open()) return found;
+        return nullptr;
+    };
+    while (auto* open = menu()) open->close();
 }
 
 bool Helm::prepareToClose() {
@@ -580,7 +608,7 @@ void Helm::rebuild() {
     }
     instrumentUpdates.clear();
     checkUpdates.clear();
-    if (auto* list = std::exchange(statusList, nullptr)) statusOffset = list->offset();
+    if (auto* list = std::exchange(pageList, nullptr)) scrolled[listPanel] = list->offset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) {
         tools->updateGuidance = {};
@@ -624,23 +652,18 @@ void Helm::rebuild() {
         (editor.page==ConnectionEditor::Page::sources || editor.preferring));
     editor.list = nullptr;
     ui.set_insets({});
-    const bool translated = model.panel == Panel::connections || model.panel == Panel::status;
+    const bool translated = model.panel == Panel::connections || model.panel == Panel::status ||
+                            model.panel == Panel::settings || model.panel == Panel::about || model.panel == Panel::keypad;
     ui.set_language(translated ? boat::language() : Language::en);
-    if (model.panel == Panel::instruments) {
+    if (fullPage(model.panel)) {
         area.body.height = ui.bounds().height - area.body.y;
-        addInstrumentEditor();
-        addHeader();
-        return;
-    }
-    if (model.panel == Panel::status) {
-        area.body.height = ui.bounds().height - area.body.y;
-        addStatusPage();
-        addHeader();
-        return;
-    }
-    if (model.panel == Panel::connections) {
-        area.body.height = ui.bounds().height - area.body.y;
-        addConnections();
+        switch (model.panel) {
+        case Panel::instruments: addInstrumentEditor(); break;
+        case Panel::connections: addConnections(); break;
+        case Panel::settings: addSettings(); break;
+        case Panel::about: addAbout(); break;
+        default: addStatusPage();
+        }
         addHeader();
         return;
     }

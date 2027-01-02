@@ -6,6 +6,7 @@
 
 #include <chart_api/chart/engine.hpp>
 #include "app/launch.hpp"
+#include "app/preferences.hpp"
 #include "pilot/control.hpp"
 #include "alarms/audio.hpp"
 #include "alarms/service.hpp"
@@ -18,7 +19,6 @@
 #include "ui/instruments/layout.hpp"
 #include "chart/status.hpp"
 #include <functional>
-#include <uwd/wind_instrument.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "anchor/watch.hpp"
 #include <uwd/vulkan_renderer.hpp>
@@ -39,7 +39,7 @@ struct Notice;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, status, forecast, objects, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, limitKeypad };
+enum class Panel { none, status, forecast, objects, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, keypad, about };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -144,7 +144,6 @@ class Helm {
     void addAntennas();
     void applyAntenna(const vessel::GnssReceiver&);
     vessel::Antenna activeAntenna;
-    bool dimensionsInFeet{};
 
     void saveConnections();
     void reviewConnections();
@@ -276,8 +275,9 @@ class Helm {
     std::optional<uwd::Rect> anchorBounds() const, guidanceBounds() const; // Of their buttons, if shown.
 
     // The Status page. See ui/checks.cpp.
-    uwd::ScrollView* statusList{};
-    float statusOffset{};
+    uwd::ScrollView* pageList{};
+    Panel listPanel{};
+    std::map<Panel, float> scrolled; // Where a page was left.
     std::vector<std::function<void()>> checkUpdates;
     struct Tone {
         alarms::Clock::time_point at;
@@ -297,7 +297,8 @@ class Helm {
     Check storageCheck() const;
     Check soundCheck() const;
     void toggleRecording();
-    void manageCharts();
+    enum class ChartTask { installed, updates, import };
+    void manageCharts(ChartTask = ChartTask::installed);
     void addStatusPage();
 
     // A panel opened with visit() goes back to where it came from.
@@ -305,10 +306,46 @@ class Helm {
         Page page;
         Panel panel;
     };
-    std::optional<Place> caller, packsCaller;
+    std::vector<Place> trail;
+    std::optional<std::vector<Place>> packsTrail; // Of the chart manager.
+    std::vector<Place> trailFromHere() const;
     void visit(Panel);
     void leave(Panel otherwise = Panel::none);
     void openDevice(vessel::Device);
+
+    // One number, typed on large keys, in the unit that the interface shows.
+    struct NumberEntry {
+        std::string title, unit, note;
+        double high{};
+        bool zero{};         // Whether zero counts.
+        std::string without; // The button that leaves it empty, if it may be.
+        std::function<void(std::optional<double>)> done;
+        std::string input, error;
+        std::optional<double> parse() const;
+        std::string range() const;
+    } entry;
+    void enter(NumberEntry);
+    void addKeypad();
+
+    // The Settings page. See ui/settings.cpp.
+    HelmSettings own;
+    std::filesystem::path ownFile;
+    std::string settingsNote; // What the last change still needs.
+    void addSettings();
+    void addAbout();
+    void changeUnits(std::function<void(Units&)>);
+    void applyUnits(const Units&);
+    void resizeSymbols(double);
+    void showSoundings(bool);
+    void setMode(Mode);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    std::optional<chart::setup::Profile> profile;
+    std::vector<std::function<void(nlohmann::json&)>> unsaved; // Edits of the profile
+    void saveProfile(std::function<void(nlohmann::json&)> change);
+    void applyBoat();
+    void allowDownloads(bool);
+    void reloadProfile();
+#endif
 
     void addHeader();
     void addHome();
@@ -337,6 +374,7 @@ class Helm {
     void zoom(double factor, uwd::Point anchor);
     void pan(uwd::Point delta);
     bool shortcut(SDL_Keycode key);
+    void reachMob(const SDL_Event& event);
 };
 
 inline uwd::Point middle(uwd::Rect r) {

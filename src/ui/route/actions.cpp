@@ -2,6 +2,7 @@
   Copyright (c) 2026 Mikhail Grushinskiy
 */
 
+#include "app/units.hpp"
 #include "planner.hpp"
 #include <charconv>
 #include <fstream>
@@ -794,8 +795,8 @@ std::vector<RoutePlanner::Item> RoutePlanner::items() {
     }
     case Page::proposal: {
         auto &r = result->candidates.at(selected);
-        heading = std::format("{}/{}  ·  {:.2f} NM  ·  {} {}", selected + 1, result->candidates.size(),
-                              r.distanceNauticalMiles, r.legs.size() - 1, tr(r.legs.size() == 2 ? "Turn" : "Turns"));
+        heading = std::format("{}/{}  ·  {}  ·  {} {}", selected + 1, result->candidates.size(),
+                              helm::distanceScale().text(r.distanceNauticalMiles, 2), r.legs.size() - 1, tr(r.legs.size() == 2 ? "Turn" : "Turns"));
         if (r.duration)
             heading += std::format(" · {} min", std::chrono::ceil<std::chrono::minutes>(*r.duration).count());
         detail = profileName + " · " + tr(modes[size_t(r.intent.mode)]);

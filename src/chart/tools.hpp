@@ -43,18 +43,34 @@ struct Helm::Tools {
     std::function<void()> updateGuidance;
     bool guidanceButton{};
     std::filesystem::path cache;
+    std::string terms; // Of NOAA charts
     std::optional<::chart::MarkStore> store;
     ::chart::MarkStore::Status storage = ::chart::MarkStore::Status::saved;
     ::chart::navigation::Snapshot vessel;
-    // Read in the background. Without an answer the count is unknown, not zero.
+    // Read in the background. Without an answer a number is unknown, not zero.
     struct Library {
         std::optional<chart::PackTask> reading;
-        std::optional<size_t> installed;
+        std::optional<chart::CacheTask> measuring;
+        std::optional<size_t> installed; // Chart packs
+        size_t outdated{}, expired{};    // Of all packs
+        std::uint64_t bytes{};
+        std::optional<std::uint64_t> cache;
     } library;
     void readLibrary(chart::Engine&);
-    bool pollLibrary(); // Returns whether the answer changed.
+    // What the publishers offer. Only asked for, never by itself.
+    struct Updates {
+        enum class State { unknown, checking, known, cancelled, failed } state{};
+        std::optional<chart::PackTask> task;
+        size_t count{};
+        std::uint64_t bytes{};
+        std::string problem;
+        gpsd::Clock::time_point at{};
+    } updates;
+    void checkUpdates(chart::Engine&);
+    bool pollLibrary(); // Returns whether an answer changed.
 
     Tools(chart::Engine&, const chart::setup::Profile*);
+    void adopt(const chart::setup::Profile&); // Boat, routes and agreements
     ~Tools();
     void restore();
     void save();

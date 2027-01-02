@@ -83,7 +83,9 @@ Reading boat::reading(Field item, const Preferences& p, const Snapshot* s, Clock
             if (q == Q::Position)
                 r.value = "Valid fix";
             else if (q == Q::DepthTransducerM)
-                r.value = number(*s->depth(), item.format);
+                r.value = depthScale().text(*s->depth());
+            else if (std::string_view(item.format) == "kn")
+                r.value = speedScale().text(m.value);
             else
                 r.value = number(heading.trueDegrees.value_or(m.value), item.format);
             if (s->mode == vessel::Mode::live)
@@ -264,8 +266,8 @@ void Helm::addOverview() {
                         p.line({b.right() - 20, y + 6}, {b.right() - 14, y}, 2, t.muted);
                     },
                     [this, d] {
-                        if (model.replay) return open(Panel::playback);
-                        if (d == Device::autopilot) return open(Panel::pilot);
+                        if (model.replay) return visit(Panel::playback);
+                        if (d == Device::autopilot) return visit(Panel::pilot);
                         openDevice(d);
                     });
                 list.set_size(row, height);

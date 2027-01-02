@@ -35,7 +35,8 @@ std::string joined(std::string a, const std::string& b) {
 } // namespace
 
 bool Helm::fullPage(Panel panel) {
-    return panel == Panel::instruments || panel == Panel::connections || panel == Panel::status;
+    return panel == Panel::instruments || panel == Panel::connections || panel == Panel::status ||
+           panel == Panel::settings || panel == Panel::about;
 }
 
 // An engine tool that is already open would hide or block the next one.
@@ -77,7 +78,7 @@ Check Helm::radarCheck() const {
     auto& s = check.state;
     const auto& chosen = scope->selection;
     if (chosen.root.empty()) {
-        s = {Level::unknown, tr("Not connected"), {}, tr("Simulated picture only")};
+        s = {Level::unknown, tr("Not connected"), {}, tr("Simulated only")};
         return check;
     }
     const auto it = scanners.find(chosen.root + "/" + chosen.id);
@@ -171,7 +172,7 @@ Check Helm::forecastCheck() const {
 Check Helm::recordingCheck() const {
     const auto status = vesselData.playback();
     if (model.replay) return {{off, tr("Off"), {}, tr("This is a voyage replay")}, tr("Replay")};
-    Check check{{off, tr("Off"), {}, tr("Nothing is being recorded")}};
+    Check check{{off, tr("Off"), {}, tr("Nothing is saved")}};
     if (status.error) {
         check.state = {failure, tr("Failed"), {}, recording.filename().string()};
     } else if (status.recording) {
@@ -228,7 +229,7 @@ Check Helm::storageCheck() const {
 }
 
 Check Helm::soundCheck() const {
-    Check check{{Level::unknown, tr("Not tested"), {}, tr("Play the tone and listen")}, tr("Test")};
+    Check check{{Level::unknown, tr("Not tested"), {}, tr("Tap Test")}, tr("Test")};
     if (!played) return check;
     const auto age = ageText(alarms::Clock::now() - played->at);
     check.state = played->worked ? Notice{ok, tr("Tone played"), {}, tr("{} ago. Volume is not measured", age)}
@@ -265,13 +266,15 @@ void Helm::toggleRecording() {
 }
 
 // Show the chart manager and come back here when it closes.
-void Helm::manageCharts() {
+void Helm::manageCharts([[maybe_unused]] ChartTask task) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (!tools || !chartTaskOpen().empty()) return;
-    const Place from{model.page, model.panel};
-    show(Page::chart);
-    tools->packs.show();
-    packsCaller = from;
+    auto back = trailFromHere();
+    show(Page::chart); // The manager works nowhere else.
+    if (task == ChartTask::updates) tools->packs.showUpdates();
+    else if (task == ChartTask::import) tools->packs.showImport();
+    else tools->packs.show();
+    packsTrail = std::move(back);
     ui.invalidate();
 #endif
 }
@@ -281,12 +284,16 @@ void Helm::addStatusPage() {
     const bool wide = frame.width >= 640;
     ui.add<Illustration>([](Painter& p, Rect b, const Theme& t) { p.box(b, 0, t.background); }).set_bounds(frame);
     ui.add<HelmButton>("Back", backTitle(tr("Status")), [this] { leave(); })
-        .set_bounds({0, frame.y + 4, frame.width, 50});
+        .set_bounds({0, frame.y + 4, frame.width - 140, 50});
+    auto& settings = ui.add<Button>(tr("Settings"));
+    settings.set_bounds({frame.width - 136, frame.y + 5, 128, 48});
+    settings.on_tap = [this] { visit(Panel::settings); };
     auto& list = ui.add<ScrollView>();
     list.set_gap(4);
     list.set_padding(0);
     list.set_bounds({8, frame.y + 58, frame.width - 16, frame.height - 62});
-    statusList = &list;
+    pageList = &list;
+    listPanel = Panel::status;
 
     const auto add = [&](std::string name, std::function<Check()> read, std::function<void()> fix) {
         auto& row = list.add<Row>();
@@ -328,10 +335,10 @@ void Helm::addStatusPage() {
     add(tr("Charts"), [this] { return chartCheck(); }, [this] { manageCharts(); });
     add(tr("Forecast"), [this] { return forecastCheck(); }, [this] {
 #ifndef CHART_API_CHART_CAMERA_ONLY
-        const Place from{model.page, model.panel};
+        auto back = trailFromHere();
         show(Page::chart);
         openForecast();
-        if (model.panel == Panel::forecast) caller = from;
+        if (model.panel == Panel::forecast) trail = std::move(back);
 #endif
     });
     add(tr("Recording"), [this] { return recordingCheck(); }, [this] {
@@ -340,20 +347,32 @@ void Helm::addStatusPage() {
     });
     add(tr("Storage"), [this] { return storageCheck(); }, [this] { manageCharts(); });
     add(tr("Alarm sound"), [this] { return soundCheck(); }, [this] { alarmService.test(); });
-    list.scroll_to(statusOffset);
+    list.scroll_to(scrolled[Panel::status]);
 }
 
 // Panels that open from another page return to it --------------------------
 
+std::vector<Helm::Place> Helm::trailFromHere() const {
+    auto path = trail;
+    path.push_back({model.page, model.panel});
+    return path;
+}
+
 void Helm::visit(Panel panel) {
-    const Place from{model.page, model.panel};
+    auto path = trailFromHere();
     open(panel);
-    if (model.panel == panel) caller = from;
+    if (model.panel == panel) trail = std::move(path);
 }
 
 void Helm::leave(Panel otherwise) {
-    const auto back = std::exchange(caller, {});
-    if (back && back->page != model.page) show(back->page);
-    open(back ? back->panel : otherwise);
+    auto path = std::exchange(trail, {});
+    if (path.empty()) return open(otherwise);
+    const auto back = path.back();
+    path.pop_back();
+    const auto offset = scrolled[back.panel];
+    if (back.page != model.page) show(back.page);
+    open(back.panel);
+    scrolled[back.panel] = offset; // The page shows the same rows again.
+    trail = std::move(path);
 }
 } // namespace helm
