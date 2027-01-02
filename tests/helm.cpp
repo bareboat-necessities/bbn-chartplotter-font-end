@@ -12,6 +12,16 @@ struct GuidanceFixture {
 #include "ui/connections/instruments.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "ui/marks.hpp"
+#ifdef HELM_OBJECT_FIXTURE
+#include "chart/tools.hpp"
+#include <chart_api/chart/coordinates.hpp>
+void writeObjectFixture(const std::filesystem::path&);
+namespace helm {
+struct ObjectFixture {
+    static auto& objects(Helm& app) { return app.tools->objects; }
+};
+}
+#endif
 #include "vessel_data/events/mailbox.hpp"
 #include "vessel_data/replay/journal.hpp"
 #include <chart_api/chart/console.hpp>
@@ -802,6 +812,10 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
     storage.navigationDatabase = cache / "routes.sqlite";
     std::filesystem::create_directories(cache);
     CHECK(!::chart::readManOverboard(cache));
+#ifdef HELM_OBJECT_FIXTURE
+    storage.featureDatabase = cache / "test-harbours.sqlite";
+    writeObjectFixture(storage.featureDatabase);
+#endif
     {
         Launch launch{.storage = storage, .equipment = {.radar = false}};
         launch.profile.emplace();
@@ -819,12 +833,32 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.tap("Search"); // No name or type
         f.tap("Any type");
         CHECK(f.find("Marinas"));
-        f.app.snapshot(cache / "objects-800.png");
         f.tap("Search");
+#ifdef HELM_OBJECT_FIXTURE
+        auto& query = ObjectFixture::objects(f.app);
+        CHECK(query.pending);
+#endif
         f.key(SDLK_ESCAPE);
         CHECK(f.app.state().panel == Panel::none);
         f.key(SDLK_F3);
         CHECK(f.find("Any type")); // Closed request cannot populate a new panel
+#ifdef HELM_OBJECT_FIXTURE
+        CHECK(!query.pending && !query.results);
+        f.tap("Any type");
+        f.tap("Marinas");
+        f.tap("Search");
+        eventually(f, [&] { return !query.pending; });
+        CHECK(query.results && !query.size() && query.message == "No matches");
+        f.tap("Close");
+        f.key(SDLK_F3);
+        f.tap("Any type");
+        f.tap("Search");
+        eventually(f, [&] { return !query.pending; });
+        CHECK(query.size() == 2 && query.location);
+        f.tap("Next");
+        CHECK(query.index == 1 && query.lines.front().find("Marina") != std::string::npos);
+#endif
+        f.app.snapshot(cache / "objects-800.png");
         SDL_SetWindowSize(window, 360, 640);
         SDL_Event resize{};
         resize.type = SDL_WINDOWEVENT;
@@ -832,7 +866,15 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         CHECK(f.app.handle(resize));
         f.app.render();
         f.app.snapshot(cache / "objects-360.png");
+#ifdef HELM_OBJECT_FIXTURE
+        const auto target = *query.location;
+        f.tap("Locate");
+        CHECK(f.app.state().panel == Panel::none);
+        const auto center = ::chart::toGeographic(f.app.view().center);
+        CHECK(std::abs(center.longitude - target.longitude) < .00001);
+#else
         f.tap("Close");
+#endif
         SDL_SetWindowSize(window, 800, 480);
         CHECK(f.app.handle(resize));
         f.app.render();

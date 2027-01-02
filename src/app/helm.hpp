@@ -204,6 +204,12 @@ class Helm {
     void updateTools();
     void refreshMarkStorage();
     bool toolInput(SDL_Event);
+    void inspectObjects(uwd::Point, bool always);
+    void addObjects();
+    bool objectsChanged{};
+    void pollObjects();
+    void objectDetails();
+    friend struct ObjectFixture;
     bool chartBusy() const;
 #endif
     void addRadar();
