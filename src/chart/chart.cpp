@@ -202,6 +202,12 @@ void Helm::addChart() {
     if (tools && model.page == Page::chart) {
         if (choosingAnchor || (watch.guard() && !chartBusy())) addAnchorChart();
         if (chartBusy() && !choosingAnchor) return;
+        if (!choosingAnchor) ui.add<HelmButton>(
+              "Weather", [](Painter& p, Rect b, const Theme& t) {
+                  p.box(b.inset(2), 9, t.panel, t.border, 1);
+                  p.text("Weather", middle(b), 15, t.text, Align::center, true);
+              }, [this] { openForecast(); })
+            .set_bounds({r.right() - 99 * area.scale, r.y + 64 * area.scale, 90 * area.scale, 48 * area.scale});
         if (!choosingAnchor && r.width >= 340 * area.scale) ui.add<HelmButton>(
               "Objects", [](Painter& p, Rect b, const Theme& t) {
                   p.box(b.inset(2), 9, t.panel, t.border, 1);
