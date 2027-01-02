@@ -162,6 +162,7 @@ void depths(SDL_Window*) {
     equal(ground(basin), "Depth 32.8–65.6 ft below MLLW");
     setUnits({.depth = Units::Depth::fathoms, .feet = true});
     equal(ground(basin), "Depth 5.4–10.9 fm below MLLW");
+    setUnits({.depth = Units::Depth::feet, .feet = true});
     equal(note(wreck), "Least depth 17.9 ft below MLLW");
     equal(note(bridge), "Fixed bridge · Clearance 134.8 ft above MHW");
     setUnits({});
