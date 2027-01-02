@@ -161,7 +161,7 @@ bool Helm::Tools::planInput(chart::Engine& engine, const SDL_Event& event, chart
 
 void Helm::requestSetup() {
     if (!canSetup || chartBusy()) return;
-    if (watch.guard()) open(Panel::pauseWatch);
+    if (watch.guard() || topAlarm()) open(Panel::confirmSetup);
     else settings = true;
 }
 
@@ -174,9 +174,15 @@ bool Helm::toolInput(SDL_Event event) {
             rebuild();
             return true;
         }
+        if (key.sym == SDLK_F3 && model.page == Page::chart && model.panel == Panel::none) {
+            const auto r = area.chart;
+            inspectObjects({r.x + r.width / 2, r.y + r.height / 2}, true);
+            rebuild();
+            return true;
+        }
         if (key.sym == SDLK_F6) {
             requestSetup();
-            if (model.panel == Panel::pauseWatch) rebuild();
+            if (model.panel == Panel::confirmSetup) rebuild();
             return true;
         }
     }

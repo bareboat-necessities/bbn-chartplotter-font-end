@@ -34,7 +34,7 @@ namespace chart = chart_api::chart;
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, forecast, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, pauseWatch, limits, limitKeypad };
+enum class Panel { none, forecast, objects, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, limitKeypad };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -103,6 +103,7 @@ class Helm {
     chart::Vessel vesselGeometry() const { return engine->navigation().snapshot().vessel; }
     chart::View view() const { return engine->actions().view(); }
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    bool runSetup(const Launch&);
     const anchor::Watch& anchorWatch() const { return watch; }
     bool nightShadowVisible() const {
         return vulkan && !area.chart.empty() && engine->layers().status(chart::Layer::nightShadow).effective;
@@ -199,9 +200,16 @@ class Helm {
     void addGuidance();
     void refreshGuidance();
     friend struct GuidanceFixture;
+    friend struct SetupFixture;
     void updateTools();
     void refreshMarkStorage();
     bool toolInput(SDL_Event);
+    void inspectObjects(uwd::Point, bool always);
+    void addObjects();
+    bool objectsChanged{};
+    void pollObjects();
+    void objectDetails();
+    friend struct ObjectFixture;
     bool chartBusy() const;
     void addForecast();
     void openForecast();

@@ -400,7 +400,8 @@ bool Helm::handle(const SDL_Event& event) {
 
     // Replace the controls only after Depot has finished dispatching the gesture.
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    const bool refreshAnchor = std::exchange(anchorChanged, false);
+    const bool refreshObjects = std::exchange(objectsChanged, false);
+    const bool refreshAnchor = std::exchange(anchorChanged, false) || refreshObjects;
 #else
     const bool refreshAnchor = false;
 #endif
@@ -470,7 +471,7 @@ bool Helm::render() {
     }
     refreshRadar();
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools) { pollForecast(); updateTools(); }
+    if (tools) { pollObjects(); pollForecast(); updateTools(); }
 #endif
     const bool changed = ui.update(ReadingClock::now());
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -533,7 +534,13 @@ int Helm::timeout() const {
 void Helm::rebuild() {
     instrumentUpdates.clear();
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools) tools->updateGuidance = {};
+    if (tools) {
+        tools->updateGuidance = {};
+        if (model.panel != Panel::objects) {
+            tools->objects.cancel();
+            tools->objects = {};
+        }
+    }
 #endif
     gesture = {};
     ui.pointer_cancel();

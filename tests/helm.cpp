@@ -12,9 +12,30 @@ struct GuidanceFixture {
 #include "ui/connections/instruments.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "ui/marks.hpp"
+#ifdef HELM_OBJECT_FIXTURE
+#include "chart/tools.hpp"
+#include <chart_api/chart/coordinates.hpp>
+void writeObjectFixture(const std::filesystem::path&);
+namespace helm {
+struct ObjectFixture {
+    static auto& objects(Helm& app) { return app.tools->objects; }
+};
+}
+#endif
 #include "vessel_data/events/mailbox.hpp"
 #include "vessel_data/replay/journal.hpp"
 #include <chart_api/chart/console.hpp>
+namespace helm {
+struct SetupFixture {
+    static alarms::Service& service(Helm& app) { return app.alarmService; }
+    static void shallow(Helm& app, double reading) {
+        app.shallowMetres = 2.;
+        app.depthAlarm.sample(app.alarmService, 2., reading, 0);
+        if (reading > 2.3) app.shallowMetres = 0;
+    }
+};
+}
+
 #endif
 #include <chart_api/chart/camera.hpp>
 #include <array>
@@ -307,10 +328,77 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         f.app.monitor(now);
     };
     {
-        Fixture f{window, {window, pref, Launch{.storage = storage, .profile = chart_api::chart::setup::Profile{}}}};
+        Launch launch{.storage = storage, .profile = chart_api::chart::setup::Profile::read(cache / "profile.json")};
+        Fixture f{window, {window, pref, launch}};
         f.app.startGps("off");
         f.app.monitor();
         const auto& watch = f.app.anchorWatch();
+        // With the watch off, GNSS unavailable still requires confirmation.
+        CHECK(!watch.guard() && f.app.topAlarm());
+        f.key(SDLK_F6);
+        f.tap("Cancel");
+        CHECK(!f.app.settingsRequested());
+        f.tap("Settings");
+        f.tap("Setup wizard");
+        f.tap("Enter setup");
+        auto leaveWizard = [&](SDL_Keycode key, bool saved = false) {
+            CHECK(f.app.settingsRequested());
+            SDL_Event event{};
+            event.type = SDL_KEYDOWN;
+            event.key.keysym.sym = key;
+            CHECK(SDL_PushEvent(&event) == 1);
+            CHECK(f.app.runSetup(launch) == saved);
+            CHECK(!f.app.settingsRequested() && SDL_GetWindowID(window));
+            f.app.render();
+        };
+        const auto gnss = f.app.topAlarm()->started;
+        leaveWizard(SDLK_F8);
+        CHECK(f.app.state().panel == Panel::alarms && f.app.topAlarm()->started == gnss);
+        f.tap("Close");
+
+        // Inject at the alarm service boundary, so this Vulkan test also
+        // exercises Windows without requiring a physical scanner or sound card.
+        using namespace alarms;
+        auto& service = SetupFixture::service(f.app);
+        const Key a{Condition::radar, "mock/A/guard"}, b{Condition::radar, "mock/B/guard"};
+        const Key ship{Condition::encounter, "AIS 234567890"};
+        service.report({a, Severity::danger, "A · Guard"});
+        service.report({b, Severity::danger, "B · Guard"});
+        service.acknowledge(a);
+        service.silence();
+        service.report({ship, Severity::warning, "Approach AIS 234567890"});
+        SetupFixture::shallow(f.app, 1.);
+        const auto before = service.list();
+        f.key(SDLK_F6);
+        CHECK(f.find("Cancel"));
+        for (auto [width,height] : {std::pair{800,480}, std::pair{360,640}, std::pair{800,480}}) {
+            SDL_SetWindowSize(window, width, height);
+            SDL_Event resize{};
+            resize.type = SDL_WINDOWEVENT;
+            resize.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+            CHECK(f.app.handle(resize));
+            f.app.render();
+            f.app.snapshot(cache / ("setup-" + std::to_string(width) + ".png"));
+        }
+        f.tap("Enter setup");
+        auto& profile = *launch.profile;
+        profile.data["setup"]["completed"] = true;
+        profile.save(profile.file);
+        leaveWizard(SDLK_RETURN, true);
+        CHECK(service.size() == before.size());
+        for (const auto& previous : before) {
+            auto current = service.list();
+            auto found = std::ranges::find_if(current, [&](const auto& e) { return e.event.key == previous.event.key; });
+            CHECK(found != current.end() && found->started == previous.started &&
+                  found->event.severity == previous.event.severity && found->acknowledged == previous.acknowledged &&
+                  found->silenced == previous.silenced);
+        }
+        CHECK(service.history().back().event.status == Status::unavailable); // Depth stream lost during setup.
+        SetupFixture::shallow(f.app, 3.);
+        service.resolve(a);
+        service.resolve(b);
+        service.resolve(ship);
+        CHECK(service.size() == 1);
         f.tap("Anchor Watch");
         f.tap("Arm at GNSS");
         CHECK(!watch.guard());
@@ -401,8 +489,11 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         }
         f.tap("Settings");
         f.tap("Setup wizard");
-        f.tap("Pause & enter");
+        f.tap("Enter setup");
         CHECK(f.app.settingsRequested() && f.app.prepareToClose());
+        const auto alarm = f.app.topAlarm()->started;
+        leaveWizard(SDLK_ESCAPE);
+        CHECK(watch.breached() && f.app.topAlarm()->started == alarm);
         CHECK(watch.guard()->center == center && watch.guard()->radius == 55 && !watch.gap());
     }
     {
@@ -721,6 +812,10 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
     storage.navigationDatabase = cache / "routes.sqlite";
     std::filesystem::create_directories(cache);
     CHECK(!::chart::readManOverboard(cache));
+#ifdef HELM_OBJECT_FIXTURE
+    storage.featureDatabase = cache / "test-harbours.sqlite";
+    writeObjectFixture(storage.featureDatabase);
+#endif
     {
         Launch launch{.storage = storage, .equipment = {.radar = false}};
         launch.profile.emplace();
@@ -752,6 +847,56 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         SDL_SetWindowSize(window, 800, 480);
         CHECK(f.app.handle(resized));
         f.app.render();
+        f.tap("Objects");
+        CHECK(f.app.state().panel == Panel::objects);
+        f.tap("Search"); // No name or type
+        f.tap("Any type");
+        CHECK(f.find("Marinas"));
+        f.tap("Search");
+#ifdef HELM_OBJECT_FIXTURE
+        auto& query = ObjectFixture::objects(f.app);
+        CHECK(query.pending);
+#endif
+        f.key(SDLK_ESCAPE);
+        CHECK(f.app.state().panel == Panel::none);
+        f.key(SDLK_F3);
+        CHECK(f.find("Any type")); // Closed request cannot populate a new panel
+#ifdef HELM_OBJECT_FIXTURE
+        CHECK(!query.pending && !query.results);
+        f.tap("Any type");
+        f.tap("Marinas");
+        f.tap("Search");
+        eventually(f, [&] { return !query.pending; });
+        CHECK(query.results && !query.size() && query.message == "No matches");
+        f.tap("Close");
+        f.key(SDLK_F3);
+        f.tap("Any type");
+        f.tap("Search");
+        eventually(f, [&] { return !query.pending; });
+        CHECK(query.size() == 2 && query.location);
+        f.tap("Next");
+        CHECK(query.index == 1 && query.lines.front().find("Marina") != std::string::npos);
+#endif
+        f.app.snapshot(cache / "objects-800.png");
+        SDL_SetWindowSize(window, 360, 640);
+        SDL_Event resize{};
+        resize.type = SDL_WINDOWEVENT;
+        resize.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+        CHECK(f.app.handle(resize));
+        f.app.render();
+        f.app.snapshot(cache / "objects-360.png");
+#ifdef HELM_OBJECT_FIXTURE
+        const auto target = *query.location;
+        f.tap("Locate");
+        CHECK(f.app.state().panel == Panel::none);
+        const auto center = ::chart::toGeographic(f.app.view().center);
+        CHECK(std::abs(center.longitude - target.longitude) < .00001);
+#else
+        f.tap("Close");
+#endif
+        SDL_SetWindowSize(window, 800, 480);
+        CHECK(f.app.handle(resize));
+        f.app.render();
         CHECK(routes());
         const auto chart = f.app.layout().chart;
         const ::chart::Point viewport{chart.width, chart.height};
@@ -776,6 +921,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.click(50, 80); // Routes
         f.app.render();
         CHECK(!routes());
+        f.key(SDLK_F3);
+        CHECK(f.app.state().panel != Panel::objects);
         f.click(200, 130);
         f.click(380, 130);
         f.key(SDLK_RETURN);

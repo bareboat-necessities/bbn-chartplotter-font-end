@@ -51,7 +51,13 @@ if(HELM_FULL_CHART)
 else()
     set(CHART_API_BUILD_TESTS ${BUILD_TESTING})
 endif()
+# The installed library predates the wizard host callbacks. In SDK builds
+# fetch only the pinned source tree, without adding its CMake project.
+if(HELM_INSTALLED_SDK)
+    set(chart_source_only SOURCE_SUBDIR no-subproject)
+endif()
 FetchContent_Declare(chart_api
+    ${chart_source_only}
     URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/602ba24e2eb23e29880c4ddfe948808f6e2fc046
     URL_HASH SHA256=1070b9ab8eb66123176571157b9419b2e547d76871693b9f952919c688f7026e)
 
@@ -65,10 +71,8 @@ if(HELM_INSTALLED_SDK)
         message(FATAL_ERROR "HELM_INSTALLED_SDK requires HELM_FULL_CHART")
     endif()
     find_package(chart_api CONFIG REQUIRED)
-else()
-    FetchContent_MakeAvailable(chart_api)
 endif()
-FetchContent_MakeAvailable(uwd)
+FetchContent_MakeAvailable(chart_api uwd)
 
 add_library(helm STATIC src/alarms/limits.cpp src/ui/limits.cpp src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
      src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
@@ -99,9 +103,10 @@ if(HELM_FULL_CHART)
     if(NOT TARGET CHART_API::ChartTools)
         message(FATAL_ERROR "Use a matching bbn-chartplotter checkout or SDK with ChartTools")
     endif()
+    include(cmake/wizard.cmake)
     target_sources(helm PRIVATE src/anchor/watch.cpp src/ui/anchor.cpp src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/mark_store.cpp src/ui/boat_setup.cpp
         src/ui/route/actions.cpp src/ui/route/planner.cpp src/ui/route/console.cpp src/ui/route/touch.cpp src/ui/guidance.cpp
-        src/chart/tools.cpp src/ui/forecast.cpp src/weather/forecast.cpp)
+        src/chart/tools.cpp src/ui/objects.cpp src/ui/forecast.cpp src/weather/forecast.cpp)
     target_link_libraries(helm PUBLIC CHART_API::ChartTools PRIVATE CURL::libcurl)
     if(BUILD_TESTING AND NOT HELM_INSTALLED_SDK)
         add_executable(forecast-tests tests/forecast.cpp)
@@ -146,6 +151,12 @@ if(BUILD_TESTING)
     target_link_libraries(helm-tests PRIVATE helm)
     if(HELM_FULL_CHART AND TARGET CHART_API::ChartTestFixtures)
         target_link_libraries(helm-tests PRIVATE CHART_API::ChartTestFixtures)
+        if(TARGET chart-feature-store AND TARGET deps::chart-data)
+            add_library(object-fixture STATIC tests/chart_objects.cpp)
+            target_link_libraries(object-fixture PRIVATE chart-feature-store deps::chart-data)
+            target_link_libraries(helm-tests PRIVATE object-fixture)
+            target_compile_definitions(helm-tests PRIVATE HELM_OBJECT_FIXTURE)
+        endif()
         target_compile_definitions(helm-tests PRIVATE HELM_GUIDANCE_FIXTURES)
     endif()
     if(MSVC)

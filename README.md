@@ -207,6 +207,19 @@ files and choose **Open offline**. **Fit** frames the forecast. **Overlay**
 toggles its visibility. Use **Previous**, **Play** and **Next** on multi-time
 files. A failed load keeps the previous forecast available.
 
+### Inspect and find chart objects
+
+Tap a chart object or choose **Objects** (**F3**) to inspect the chart center.
+Traffic picks take priority. **Next** cycles through overlapping objects and
+**More** pages through their attributes. The panel shows source, depth units
+and datum when available.
+
+Enter a name or tap **Any type** to cycle through categories. **Search** looks
+through installed charts near the chart center in the background. **Next**
+cycles through results. **Locate** centers the chart and stops following the
+boat. **Cancel** stops a search. Closing the panel discards the results.
+Inspection is unavailable during MOB, route editing or anchor placement.
+
 ## Routes and measurement
 
 On **Chart**, tap **Routes**, then tap the chart to add waypoints. Tap the last point or press **Enter** to finish. Use **More** to save the draft or edit the boat, and **Check** to review the route. The ruler can also turn a measurement into a route with **Make route**. The engine draws the points and legs and performs the checks. See the [route editor guide](https://github.com/bareboat-necessities/bbn-chartplotter/blob/main/docs/user-guide.md#plan-a-route) for gestures and guidance.
@@ -252,13 +265,14 @@ never disarm or move the watch.
   Nonzero offsets require true heading. Otherwise it binds to the original
   GNSS receiver. Incompatible receiver changes interrupt monitoring until
   the original reference is available. They never move the center.
-- **F6** and **Settings → Setup wizard** ask before interrupting an armed watch.
-  **Cancel** or Back keeps monitoring continuously. **Pause & enter** closes the
-  helm for the standalone wizard. GNSS sampling, breach timing and all helm alarms
-  stop during that interval. Arrange another watch first. Finishing or cancelling
-  setup restarts the helm with the saved center, radius and reference, a monitoring
-  gap warning and a requirement for a fresh fix. No drift during the gap can be
-  inferred. Startup setup also runs before live monitoring begins.
+- **F6** and **Settings → Setup wizard** ask for confirmation if the watch is
+  armed or alarms are open. **Cancel** stays at the helm. **Enter setup** keeps
+  live inputs, anchor timing and audible alarms running. The footer shows the
+  alarm count and highest-priority message. Tap it or press **F8** to return to the alarm list.
+  **Ctrl+Space** or **Pause** interrupts setup for MOB. Setup is blocked during MOB.
+  Completing or closing the wizard returns to the same helm. Restart when safe
+  to apply profile changes, including hull dimensions and chart storage.
+  First-run and command-line startup setup precede live monitoring.
 - The live watch is stored in `mode.anchor.json` beside display preferences.
   After restart, check the **Monitoring gap** warning and verify fresh GNSS
   data. The same warning appears after a monitoring pause over five seconds.
@@ -316,7 +330,7 @@ Each release includes `SHA256SUMS`. Check your download with
 
 ## Build
 
-Use Git, CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
+Use Git, CMake 3.25 or newer and a C++20 compiler. A full build needs an engine with the public `CHART_API::ChartTools` target. CMake downloads the pinned engine revision and verifies its SHA-256 checksum. To use a matching local checkout pass `-DFETCHCONTENT_SOURCE_DIR_CHART_API=/path/to/bbn-chartplotter`. To use an installed SDK pass `-DHELM_INSTALLED_SDK=ON -Dchart_api_DIR=/path/to/lib/cmake/chart_api`. The SDK build also uses the pinned wizard source for its live status footer. Use the source override above for offline builds. Build the SDK with `-DCHART_API_TEST_FIXTURES=ON` to run the synthetic route tests against it.
 
 The front end uses public headers under `chart_api/` and exported CMake targets. It provides the boat and route settings pages to the engine wizard. The same engine controls handle pack selection, installation, measurement and waypoint overlays in both applications. To use a local widgets checkout, pass `-DFETCHCONTENT_SOURCE_DIR_UWD=/path/to/ui-widgets-depot`.
 

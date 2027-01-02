@@ -208,6 +208,12 @@ void Helm::addChart() {
                   p.text("Weather", middle(b), 15, t.text, Align::center, true);
               }, [this] { openForecast(); })
             .set_bounds({r.right() - 99 * area.scale, r.y + 64 * area.scale, 90 * area.scale, 48 * area.scale});
+        if (!choosingAnchor && r.width >= 340 * area.scale) ui.add<HelmButton>(
+              "Objects", [](Painter& p, Rect b, const Theme& t) {
+                  p.box(b.inset(2), 9, t.panel, t.border, 1);
+                  p.text("Objects", middle(b), 15, t.text, Align::center, true);
+              }, [this] { inspectObjects(middle(area.chart), true); })
+            .set_bounds({r.x + 9 + 192 * area.scale, r.y + 9, 86 * area.scale, 48 * area.scale});
         if (!choosingAnchor && !tools->guidanceButton) ui.add<HelmButton>(
               "Routes", [](Painter& p, Rect b, const Theme& t) {
                   p.box(b.inset(2), 9, t.panel, t.border, 1);

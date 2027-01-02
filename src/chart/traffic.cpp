@@ -203,13 +203,18 @@ void Helm::inspectTraffic(uwd::Point point) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (choosingAnchor) return;
 #endif
-    if (trafficLayer.contacts.tracks.empty()) return;
-    auto hits = engine->overlays().pick({point.x, point.y}, 14);
-    if (!hits) return;
     overlap.clear();
-    for (const auto& hit : hits.value())
-        if (auto id = trafficLayer.identity(hit.id)) overlap.push_back(*id);
-    if (overlap.empty()) return;
+    if (!trafficLayer.contacts.tracks.empty()) {
+        auto hits = engine->overlays().pick({point.x, point.y}, 14);
+        if (hits) for (const auto& hit : hits.value())
+            if (auto id = trafficLayer.identity(hit.id)) overlap.push_back(*id);
+    }
+    if (overlap.empty()) {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+        inspectObjects(point, false);
+#endif
+        return;
+    }
     trafficLayer.contacts.selected = overlap.front();
     trafficDetails = true;
     trafficMore = false;
