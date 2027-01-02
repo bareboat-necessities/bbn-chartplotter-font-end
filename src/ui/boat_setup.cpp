@@ -3,6 +3,9 @@
 */
 
 #include "boat_setup.hpp"
+#include "wizard_host.hpp"
+#include "app/helm.hpp"
+#include "emergency.hpp"
 #include <chart_api/chart/language.hpp>
 #include <ranges>
 
@@ -308,3 +311,48 @@ bool boatWizard(Profile &profile, const api::JobRequest &job, Overrides flags, i
                   [](WizardForm &host) { return std::make_unique<BoatPages>(host); });
 }
 } // namespace chart::app::setup
+
+namespace helm {
+void Helm::runSetup(const Launch& launch) {
+    namespace setup = chart::setup;
+    if (!std::exchange(settings, false) || !launch.profile || !canSetup || chartBusy()) return;
+    open(Panel::none);
+    gesture = {};
+    SDL_HideWindow(window);
+    hidden = true;
+    if (scope) scope->visibility(*engine, false);
+    bool alarms = false;
+    try {
+        auto profile = setup::Profile::read(launch.profile->file);
+        chart::JobRequest job;
+        job.configuration.storage = launch.storage;
+        auto poll = [this]() -> std::string {
+            monitor();
+            auto entry = topAlarm();
+            if (!entry) return {};
+            return std::format("{} · {} · F8", events().size(), entry->event.message);
+        };
+        auto interrupt = [&](const SDL_Event& e) {
+            if (e.type != SDL_KEYDOWN || e.key.repeat) return false;
+            if (emergencyShortcut(e)) {
+                handle(e);
+                return true;
+            }
+            alarms = e.key.keysym.sym == SDLK_F8;
+            return alarms || e.key.keysym.sym == SDLK_F6;
+        };
+        setup::hostedWizard(profile, profile.file, job, {.directory = launch.packsOverride},
+                            profile.complete() ? setup::settingsPage : setup::startPage,
+                            [](setup::WizardForm& form) { return std::make_unique<setup::BoatPages>(form); },
+                            {poll, interrupt});
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Setup failed: %s\n", error.what());
+    }
+    SDL_ShowWindow(window);
+    SDL_RaiseWindow(window);
+    hidden = false;
+    if (alarms) open(Panel::alarms);
+    rebuild();
+    monitor();
+}
+}

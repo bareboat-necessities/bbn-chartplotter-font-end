@@ -307,10 +307,33 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         f.app.monitor(now);
     };
     {
-        Fixture f{window, {window, pref, Launch{.storage = storage, .profile = chart_api::chart::setup::Profile{}}}};
+        Launch launch{.storage = storage, .profile = chart_api::chart::setup::Profile::read(cache / "profile.json")};
+        Fixture f{window, {window, pref, launch}};
         f.app.startGps("off");
         f.app.monitor();
         const auto& watch = f.app.anchorWatch();
+        // With the watch off, GNSS unavailable still requires confirmation.
+        CHECK(!watch.guard() && f.app.topAlarm());
+        f.key(SDLK_F6);
+        f.tap("Cancel");
+        CHECK(!f.app.settingsRequested());
+        f.tap("Settings");
+        f.tap("Setup wizard");
+        f.tap("Enter setup");
+        auto leaveWizard = [&](SDL_Keycode key) {
+            CHECK(f.app.settingsRequested());
+            SDL_Event event{};
+            event.type = SDL_KEYDOWN;
+            event.key.keysym.sym = key;
+            CHECK(SDL_PushEvent(&event) == 1);
+            f.app.runSetup(launch);
+            CHECK(!f.app.settingsRequested() && SDL_GetWindowID(window));
+            f.app.render();
+        };
+        const auto gnss = f.app.topAlarm()->started;
+        leaveWizard(SDLK_F8);
+        CHECK(f.app.state().panel == Panel::alarms && f.app.topAlarm()->started == gnss);
+        f.tap("Close");
         f.tap("Anchor Watch");
         f.tap("Arm at GNSS");
         CHECK(!watch.guard());
@@ -401,8 +424,11 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         }
         f.tap("Settings");
         f.tap("Setup wizard");
-        f.tap("Pause & enter");
+        f.tap("Enter setup");
         CHECK(f.app.settingsRequested() && f.app.prepareToClose());
+        const auto alarm = f.app.topAlarm()->started;
+        leaveWizard(SDLK_ESCAPE);
+        CHECK(watch.breached() && f.app.topAlarm()->started == alarm);
         CHECK(watch.guard()->center == center && watch.guard()->radius == 55 && !watch.gap());
     }
     {
