@@ -58,8 +58,8 @@ if(HELM_INSTALLED_SDK)
 endif()
 FetchContent_Declare(chart_api
     ${chart_source_only}
-    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/602ba24e2eb23e29880c4ddfe948808f6e2fc046
-    URL_HASH SHA256=1070b9ab8eb66123176571157b9419b2e547d76871693b9f952919c688f7026e)
+    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/b32b0f84e1a4bfcdd0df729e2c9b6d337109c38b
+    URL_HASH SHA256=0cf383507394c75f856e11005c0ba5d0566641a0e198b24dadfb7c7452573b2a)
 
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
