@@ -49,7 +49,13 @@ class CardFace final : public Widget {
         p.box(b, 12 * s, t.panel, t.blue, 2);
         const float left = b.x + 14 * s, width = b.width - 28 * s;
         // The title goes around the button that closes the card.
-        const auto title = wrapped(p, text.title, 19 * s, true, width - 44 * s, 2);
+        auto title = wrapped(p, text.title, 19 * s, true, width - 44 * s, 2);
+        if (const auto comma = text.title.rfind(", "); title.size() > 1 && comma != std::string::npos) {
+            // Keep the light in one piece: "Fl R 6s"
+            const std::vector parts{text.title.substr(0, comma + 1), text.title.substr(comma + 2)};
+            if (std::ranges::all_of(parts, [&](const auto& part) { return p.measure(part, 19 * s, true) <= width - 44 * s; }))
+                title = parts;
+        }
         float y = b.y + 22 * s;
         for (const auto& line : title) {
             p.text(line, {left, y}, 19 * s, t.text, Align::left, true);
@@ -65,11 +71,11 @@ class CardFace final : public Widget {
     }
 };
 
-// Open water: one line over the chart that takes no touches.
+// Open water: one line over the chart that takes no touches. A narrow chart needs a second one for the position.
 class WaterLine final : public Widget {
   public:
     struct Text {
-        std::string line, around;
+        std::string ground, place, around;
     };
     WaterLine(std::function<Text()> read, std::function<Point()> at, float scale)
         : read(std::move(read)), at(std::move(at)), s(scale) {
@@ -85,16 +91,24 @@ class WaterLine final : public Widget {
         const auto& t = frame.theme;
         const auto b = bounds();
         const auto text = read();
-        frame.readout(text.line + (text.around.empty() ? "" : ". " + text.around));
-        const float pad = 12 * s, size = 16 * s;
-        const float wanted = std::max(p.measure(text.line, size, true), p.measure(text.around, 14 * s)) + 2 * pad;
-        const float width = std::min(wanted, b.width);
+        const auto line = text.ground + (text.place.empty() ? "" : "  ·  " + text.place);
+        frame.readout(line + (text.around.empty() ? "" : ". " + text.around));
+        const float pad = 12 * s, room = b.width - 2 * pad;
+        std::vector<std::string> strong{line};
+        if (!text.place.empty() && p.measure(line, 16 * s, true) > room) strong = {text.ground, text.place};
+        float width = p.measure(text.around, 14 * s);
+        for (const auto& words : strong) width = std::max(width, p.measure(words, 16 * s, true));
+        width = std::min(width, room) + 2 * pad;
+        const float height = (12 + 20 * float(strong.size() + !text.around.empty())) * s;
         const float x = std::clamp(at().x - width / 2, b.x, b.right() - width);
-        const float height = (text.around.empty() ? 32 : 52) * s;
-        p.box({x, b.y, width, height}, 8 * s, t.panel, t.blue, 1.5f);
-        p.text(text.line, {x + width / 2, b.y + 16 * s}, size, t.text, Align::center, true, width - 2 * pad);
-        if (!text.around.empty())
-            p.text(text.around, {x + width / 2, b.y + 38 * s}, 14 * s, t.muted, Align::center, false, width - 2 * pad);
+        float y = at().y > middle(b).y ? b.bottom() - height : b.y; // On the side of the point
+        p.box({x, y, width, height}, 8 * s, t.panel, t.blue, 1.5f);
+        y += 16 * s;
+        for (const auto& words : strong) {
+            p.text(words, {x + width / 2, y}, 16 * s, t.text, Align::center, true, room);
+            y += 20 * s;
+        }
+        if (!text.around.empty()) p.text(text.around, {x + width / 2, y}, 14 * s, t.muted, Align::center, false, room);
     }
 };
 
@@ -336,10 +350,10 @@ void Helm::addQuery() {
     auto& v = queryView;
     v.line = &ui.add<WaterLine>([this] {
         const auto& q = query;
-        if (q.reading) return WaterLine::Text{tr("Reading the chart…"), {}};
+        if (q.reading) return WaterLine::Text{tr("Reading the chart…"), {}, {}};
         std::string around;
         for (const auto& object : q.place.objects | std::views::take(2)) around += (around.empty() ? "" : " · ") + object.title;
-        return WaterLine::Text{q.place.ground + "  ·  " + positionText(q.position), around};
+        return WaterLine::Text{q.place.ground, positionText(q.position), around};
     }, [this] { return query.at; }, s);
     v.card = &ui.add<CardFace>([this] {
         const auto& q = query;
@@ -388,6 +402,10 @@ Rect Helm::queryBounds() const {
             taken.push_back(control->bounds());
     }
     if (tools && model.page == Page::chart) taken.push_back({r.x + 9, r.y + 16 + 48 * s, 48, 48}); // The ruler button
+    if (const auto boat = model.position()) {
+        const auto p = engine->rendering().geoToScreen(*boat);
+        taken.push_back({float(p.x) - 20, float(p.y) - 20, 40, 40});
+    }
     const bool sheet = area.portrait || r.width < 560 * s;
     const float width = sheet ? r.width - 48 * s - 9 - 3 * margin : 320 * s;
     const Rect point{query.at.x - 30, query.at.y - 30, 60, 60};
@@ -421,9 +439,9 @@ void Helm::placeQuery() {
     const auto r = area.chart;
     const float s = area.scale;
     {
-        const float height = 54 * s, margin = 6;
-        float y = q.at.y - 30 * s - 36 * s;
-        if (y < r.y + 62 * s) y = q.at.y + 30 * s; // The buttons are up there.
+        const float height = 72 * s, margin = 6, gap = 30 * s;
+        float y = q.at.y - gap - height;
+        if (q.at.y - gap - 32 * s < r.y + 116 * s) y = q.at.y + gap; // The buttons are up there.
         show(v.line, line, {r.x + margin, std::clamp(y, r.y + margin, r.bottom() - height - margin), r.width - 2 * margin, height});
     }
     const bool opened = card && !v.card->visible();

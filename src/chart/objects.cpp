@@ -384,7 +384,7 @@ Sighting describe(const Seen& seen) {
         // Depths in the units of the chart would contradict the lines above.
         const bool depthLine = line.starts_with("value of sounding") || line.starts_with("depth range") ||
                                line.starts_with("value of depth contour") || line.find("learance value") != line.npos;
-        if (const auto colon = line.find(": "); colon != line.npos && !depthLine)
+        if (const auto colon = line.find(": "); colon != line.npos && !depthLine && line.substr(colon + 2) != f.name)
             fact(capital(std::string(line.substr(0, colon))), std::string(line.substr(colon + 2)));
         rest.remove_prefix(std::min(end + 1, rest.size()));
     }

@@ -884,7 +884,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         CHECK(f.app.handle(typed) && search.name == "2");
         f.tap("Search");
         eventually(f, [&] { return !search.pending; });
-        CHECK(search.found->objects.size() == 1 && f.starting("Marina 2. ") && keyboard().empty());
+        CHECK(search.found->objects.size() == 1 && f.starting("Marina 2. "));
+        CHECK(!f.app.controls().text_request()); // The keyboard is gone and leaves its room to the results.
 #endif
         f.app.snapshot(cache / "objects-800.png");
         SDL_SetWindowSize(window, 360, 640);

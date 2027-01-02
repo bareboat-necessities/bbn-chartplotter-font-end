@@ -87,6 +87,11 @@ void names(SDL_Window*) {
     const auto unnumbered = seen("LateralBuoy", "Harbour Channel Buoy", {{"buoyShape", "1"}, {"colour", "3,1,3"}});
     equal(title(unnumbered), "Red and white conical buoy");
     equal(note(unnumbered), "Harbour Channel Buoy");
+    auto told = unnumbered; // The chart gives the name once more.
+    told.feature.description = "buoy shape: Conical\nfeature name: Harbour Channel Buoy";
+    const auto facts = charts::describe(told).facts;
+    CHECK(std::ranges::count(facts, "Harbour Channel Buoy", &std::pair<std::string, std::string>::second) == 1);
+    CHECK(std::ranges::count(facts, "Conical", &std::pair<std::string, std::string>::second) == 1);
     equal(title(seen("LateralBuoy", "", {{"buoyShape", "1"}, {"colour", "[3,1,3]"}})), "Red and white conical buoy");
     equal(title(seen("LateralBuoy", "RW", {})), "Buoy RW");
     equal(title(seen("CardinalBuoy", "Old Rock", {{"categoryOfCardinalMark", "3"}})), "South cardinal buoy Old Rock");

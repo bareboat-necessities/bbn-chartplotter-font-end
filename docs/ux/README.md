@@ -375,15 +375,17 @@ Step 3:
 - A symbol that the finger is right on, within 6 pixels, comes first. Then the order is
   traffic, hazards, aids to navigation, other points, lines and areas, each by distance.
 - A light, a fog signal or a daymark belongs to the buoy or beacon that carries it. The
-  chart has separate records for them. The skipper sees one object.
+  chart has separate records for them. The skipper sees one object. If the chart does not
+  draw the light, the app looks for one on the same spot, so the card never names a lit
+  buoy without its light.
 - Areas alone never open a card. Their names stand under the depth in the same line.
 - Depths round to the shallow side and clearances to the low side. "Datum unknown" and
   "Depth unknown" are said, never left out.
 - A depth that a model made says so, in the same place where the datum would be.
 - The card marks its object on the chart. It stays while the chart moves. The line for
-  open water goes with the first drag, the next tap, or after 10 seconds.
-- The card keeps clear of the finger and of the buttons. The notice about the depth unit
-  makes room for it.
+  open water goes with the first drag or zoom, the next tap, or after 10 seconds.
+- The card keeps clear of the finger, the boat and the buttons. The notice about the depth
+  unit makes room for it.
 - A long press counts after 0.6 seconds without moving. The time comes from the touch
   events, so a slow screen does not turn a tap into a long press or the other way.
 - **Add waypoint** starts a new route. The planner saves an unfinished one first. While a

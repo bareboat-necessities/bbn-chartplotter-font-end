@@ -124,8 +124,11 @@ std::vector<std::string> wrapped(const Painter& p, std::string_view text, float 
 
 float FactRow::height(std::string_view text, float width) {
     // Nobody can complete a cut path or warning from memory. Give it the lines it needs.
-    const auto letters = std::ranges::count_if(text, [](unsigned char c) { return (c & 0xc0) != 0x80; });
-    return 38 + 20.f * float(1 + int(float(letters) * 10 / (width - 44)));
+    // There is no font to measure with yet, so letters count as wide ones and gaps as narrow ones.
+    float length = 0;
+    for (const unsigned char c : text)
+        if ((c & 0xc0) != 0x80) length += std::string_view(" .,:;'|()").find(char(c)) != std::string_view::npos ? 5.f : 10.f;
+    return 38 + 20.f * float(1 + int(length / (width - 44)));
 }
 
 void FactRow::draw(Frame& frame) {
