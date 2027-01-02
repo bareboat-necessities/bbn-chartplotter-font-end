@@ -17,12 +17,16 @@ class Pilot(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
     def do_GET(self):
-        assert self.path in (prefix + "A", prefix + "B")
+        if self.path == prefix + "D":
+            self.reply(dict(state="off-line", engaged=False))
+            return
+        assert self.path in (prefix + "A", prefix + "B", prefix + "C")
+        modes = ["wind"] if self.path == prefix + "C" else ["compass"]
         active = 3 <= len(writes) < 5
         states = [dict(name="auto", engaged=True), dict(name="standby", engaged=False)]
         self.reply(dict(state="auto" if active else "standby", engaged=active, mode="compass",
                         target=math.radians(91 if len(writes) == 4 else 90),
-                        options=dict(modes=["compass"], states=states, actions=[])))
+                        options=dict(modes=modes, states=states, actions=[])))
 
     def do_POST(self):
         writes.append((self.command, self.path))

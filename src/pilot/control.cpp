@@ -1,6 +1,7 @@
 #include "control.hpp"
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
@@ -102,8 +103,24 @@ Controller::Controller() : Controller(setting("BBN_PILOT_SERVER"), setting("BBN_
 Controller::Controller(std::string root, std::string devices) : server(std::move(root)) {
     if (server.empty()) return;
     std::istringstream input(devices);
-    for (std::string id; ids.size() < 16 && std::getline(input, id, ',');)
-        if (identifier(id)) ids.push_back(id);
+    for (std::string entry; ids.size() < 16 && std::getline(input, entry, ',');) {
+        const auto colon = entry.find(':');
+        auto id = entry.substr(0, colon);
+        auto protocol = colon == entry.npos ? "Signal K" : entry.substr(colon + 1);
+        if (protocol != "Signal K" && protocol != "SeaTalk1" && protocol != "NMEA0183" &&
+            protocol != "NMEA2000" && protocol != "Pypilot") continue;
+        if (identifier(id) && std::ranges::find(ids, id, &Device::id) == ids.end())
+            ids.push_back({id, protocol});
+    }
+}
+bool Controller::canGuide() const {
+    return protocol() == "Pypilot" && !confirming && !locked && state &&
+           state->fresh(Clock::now()) && !state->engaged && !pending();
+}
+bool Controller::advanceGuide() {
+    if (!canGuide()) return false;
+    step = step == steps ? 0 : step + 1;
+    return true;
 }
 bool Controller::selectNext() {
     if (!selectable()) return false;
@@ -121,13 +138,14 @@ void Controller::start(Action cmd) {
     } catch (const std::system_error&) {
         state.reset();
         confirming = false;
+        cancelGuide();
         next = Clock::now() + 1s;
         message = "Pilot unavailable";
     }
 }
 bool Controller::beginEngage(bool heading) {
     auto now = Clock::now();
-    if (pending() || !state || !state->allows(Action::engage, heading, now)) return false;
+    if (guiding() || pending() || !state || !state->allows(Action::engage, heading, now)) return false;
     confirming = true;
     confirmUntil = now + 8s;
     return true;
@@ -136,7 +154,7 @@ bool Controller::request(Action cmd, bool heading) {
     auto now = Clock::now();
     bool authorized = cmd != Action::engage || (confirming && now < confirmUntil);
     confirming = false;
-    if (!authorized || pending() || !state || !state->allows(cmd, heading, now)) return false;
+    if (guiding() || !authorized || pending() || !state || !state->allows(cmd, heading, now)) return false;
     message = "Awaiting device";
     locked = true;
     start(cmd);
@@ -152,7 +170,6 @@ bool Controller::update() {
     if (pending() && operation.wait_for(0s) == std::future_status::ready) {
         auto response = operation.get();
         auto previous = state;
-        auto priorMessage = message;
         state = response.state;
         if (!state || !previous || previous->engaged != state->engaged || previous->mode != state->mode ||
             previous->state != state->state || previous->degrees != state->degrees || !previous->fresh(now) ||
@@ -162,19 +179,28 @@ bool Controller::update() {
             response.message = "Pilot data stale";
         }
         if (state) locked = state->engaged;
+        if (!state || state->engaged || !previous || !previous->fresh(now)) cancelGuide();
         if (action != Action::read || !response.message.empty() || message == "Pilot unavailable" ||
             message == "Pilot data stale" || message == "Pilot offline")
             message = response.message;
         if (state && ((action == Action::engage && !state->engaged) ||
                       (action == Action::standby && state->engaged))) message = "Change unconfirmed";
+        if (state && previous && (action == Action::port || action == Action::starboard)) {
+            const double expected = *previous->degrees + (action == Action::port ? -1. : 1.);
+            if (!state->engaged || !state->degrees || std::abs(std::remainder(*state->degrees - expected, 360.)) > .1)
+                message = "Target unconfirmed";
+        }
         next = now + 750ms;
-        return priorMessage != message || !state || !previous || previous->state != state->state ||
-               previous->engaged != state->engaged || previous->mode != state->mode ||
-               previous->degrees != state->degrees || previous->supported != state->supported;
+        // Even an unchanged status finishes a request that disabled the controls.
+        return true;
     }
-    if (!pending() && now >= next) start(Action::read);
+    if (!pending() && now >= next) {
+        start(Action::read);
+        return true;
+    }
     if (state && !state->fresh(now)) {
         confirming = false;
+        cancelGuide();
         state.reset();
         message = "Pilot data stale";
         return true;

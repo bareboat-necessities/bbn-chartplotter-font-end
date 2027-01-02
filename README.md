@@ -264,8 +264,15 @@ Set `BBN_PILOT_SERVER` to an HTTPS origin (or a local emulator at
 explicit provider device IDs. A provider must bridge the installed device,
 whether SeaTalk1, NMEA 0183, NMEA 2000 or Pypilot. Check that the provider
 reports offline devices promptly and authorizes each request. The helm has
-no direct bus driver or commissioning commands. Commission on the device
-using its manual. Never expose unauthenticated pilot control on a network.
+no direct bus driver. Never expose unauthenticated pilot control on a network.
+
+Optionally append the protocol to each ID, for example
+`BBN_PILOT_IDS=wheel:SeaTalk1,backup:NMEA0183,drive:NMEA2000,tiller:Pypilot`.
+While Pypilot reports disengaged, **Calibrate…** guides you through the
+[Pypilot calibration sequence](https://github.com/pypilot/pypilot_doc/blob/master/pypilot/docs/index.en.md#calibration-instructions).
+Follow the device manual and confirm each step locally. The guide sends no
+commands and cancels on lost status or engagement. SeaTalk and NMEA device
+commissioning depends on the specific hardware and must be done on the pilot.
 
 Tap **Select pilot** and cycle the ID while disengaged. Verify the displayed
 ID, compass mode, target and steering state at the physical pilot. **Engage…**

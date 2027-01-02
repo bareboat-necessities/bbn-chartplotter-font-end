@@ -26,11 +26,29 @@ void Helm::addPilot() {
         auto line = [&](float dy, std::string text, Color ink, float size = 16) {
             p.text(text, {middle(b).x, b.y + dy}, size, ink, Align::center, true, b.width - 12);
         };
-        line(25, "Autopilot · Signal K", t.text, 20);
+        line(25, "Autopilot · " + (steering.selected().empty() ? "Signal K" : steering.protocol()), t.text, 20);
         const auto& state = steering.state;
         if (!state || !state->fresh(pilot::Clock::now())) {
             line(122, "State unknown", t.amber, 20);
             line(158, steering.configured() ? steering.message : "No pilot gateway configured", t.text);
+            return;
+        }
+        if (steering.guiding()) {
+            // Pypilot manual, Calibration Instructions. The operator performs
+            // each step on the device. This guide never moves the rudder.
+            constexpr const char* steps[][3] = {
+                {"Accelerometers", "Check calibration on Pypilot.", "If needed, use its six-face procedure."},
+                {"Level the sensors", "With the boat level and still,", "press Level on Pypilot and verify."},
+                {"Compass", "Follow the manual in safe water.", "Verify the calibration plot and age."},
+                {"Heading offset", "Check against a known heading.", "Set offset on Pypilot if needed."},
+                {"Rudder feedback (if fitted)", "Check port, center and starboard.", "Verify range on the device."}
+            };
+            static_assert(std::size(steps) == pilot::Controller::steps);
+            const auto i = steering.guideStep();
+            const auto& step = steps[i-1];
+            line(123, std::format("{}/{} · {}", i, std::size(steps), step[0]), t.amber);
+            line(154, step[1], t.text);
+            line(179, step[2], t.text);
             return;
         }
         line(119, (state->engaged ? "STEERING · " : "Disengaged · ") + state->state, t.amber, 19);
@@ -54,6 +72,13 @@ void Helm::addPilot() {
     auto command = [this](Action cmd) { steering.request(cmd, pilotHeading()); };
     button(steering.selected().empty() ? "Select pilot" : steering.selected(), 48, 0, 1,
            [this] { steering.selectNext(); }, steering.selectable() && !steering.confirming);
+    if (steering.guiding()) {
+        button("Cancel guide", 210, 0, 2, [this] { steering.cancelGuide(); });
+        button(steering.guideStep() == pilot::Controller::steps ? "Finish" : "Verified · Next", 210, 1, 2,
+               [this] { steering.advanceGuide(); }, steering.canGuide());
+        button("Close", 282, 0, 1, [this] { open(Panel::none); });
+        return;
+    }
     if (steering.confirming) {
         button("Cancel", 210, 0, 2, [this] { steering.confirming = false; });
         button("Confirm engage", 210, 1, 2, [command] { command(Action::engage); }, available(Action::engage));
@@ -62,7 +87,10 @@ void Helm::addPilot() {
         button("−1°", 210, 1, 3, [command] { command(Action::port); }, available(Action::port));
         button("+1°", 210, 2, 3, [command] { command(Action::starboard); }, available(Action::starboard));
     }
-    button("Standby", 282, 0, 2, [command] { command(Action::standby); }, available(Action::standby));
-    button("Close", 282, 1, 2, [this] { open(Panel::none); });
+    const int columns = steering.protocol() == "Pypilot" ? 3 : 2;
+    if (columns == 3)
+        button("Calibrate…", 282, 1, 3, [this] { steering.advanceGuide(); }, steering.canGuide());
+    button("Standby", 282, 0, columns, [command] { command(Action::standby); }, available(Action::standby));
+    button("Close", 282, columns - 1, columns, [this] { open(Panel::none); });
 }
 }

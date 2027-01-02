@@ -22,7 +22,9 @@ struct Response {
 };
 class Controller {
     std::string server;
-    std::vector<std::string> ids;
+    struct Device { std::string id, protocol; };
+    std::vector<Device> ids;
+    size_t step{};
     size_t index{};
     std::future<Response> operation;
     Clock::time_point next{}, confirmUntil{};
@@ -35,10 +37,17 @@ public:
     bool confirming{};
     Controller();
     Controller(std::string root, std::string devices);
-    std::string selected() const { return index ? ids[index - 1] : ""; }
+    std::string selected() const { return index ? ids[index - 1].id : ""; }
+    std::string protocol() const { return index ? ids[index - 1].protocol : ""; }
+    bool guiding() const { return step != 0; }
+    size_t guideStep() const { return step; }
+    bool canGuide() const;
+    bool advanceGuide();
+    void cancelGuide() { step = 0; }
+    static constexpr size_t steps = 5;
     bool configured() const { return !ids.empty(); }
     bool pending() const { return operation.valid(); }
-    bool selectable() const { return configured() && !locked && !pending(); }
+    bool selectable() const { return configured() && !locked && !pending() && !guiding(); }
     bool selectNext();
     bool update();
     bool beginEngage(bool heading);

@@ -347,7 +347,8 @@ bool Helm::handle(const SDL_Event& event) {
         resized = event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
         if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
             gesture = {};
-            if (steering.confirming) {
+            if (steering.confirming || steering.guiding()) {
+                steering.cancelGuide();
                 steering.confirming = false;
                 pilotChanged = true;
             }
@@ -454,7 +455,7 @@ void Helm::refreshRadar() {
 }
 
 bool Helm::render() {
-    if (liveSession && model.panel == Panel::pilot && !hidden) {
+    if (liveSession && !model.replay && model.panel == Panel::pilot && !hidden) {
         const bool changed = steering.update();
         const bool heading = pilotHeading();
         if (!heading) steering.confirming = false;
@@ -547,7 +548,10 @@ int Helm::timeout() const {
 }
 
 void Helm::rebuild() {
-    if (model.panel != Panel::pilot) steering.confirming = false;
+    if (model.panel != Panel::pilot) {
+        steering.confirming = false;
+        steering.cancelGuide();
+    }
     instrumentUpdates.clear();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) tools->updateGuidance = {};
