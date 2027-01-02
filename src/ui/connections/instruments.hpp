@@ -30,7 +30,7 @@ inline constexpr Instrument instruments[]{
 struct Field {
     Q key;
     const char* label;
-    const char* format;
+    const char* format; // Or "kn" and "m" for a value in the chosen unit.
     Device device() const { return key == Q::Count ? Device::ais : deviceFor(key); }
     bool installed(const Equipment& eq) const { return helm::dashboard::enabled(key, eq); }
 };
@@ -38,13 +38,13 @@ struct Field {
 // together and never become individual source settings.
 inline constexpr Field fields[]{
     {Q::Position, "GPS position", ""},
-    {Q::SpeedOverGroundKn, "Speed over ground", "%.1f kn"},
+    {Q::SpeedOverGroundKn, "Speed over ground", "kn"},
     {Q::CourseTrueDeg, "Course over ground", "%03.0f° T"},
-    {Q::DepthTransducerM, "Depth", "%.1f m"},
-    {Q::SpeedThroughWaterKn, "Speed through water", "%.1f kn"},
-    {Q::ApparentWindKn, "Apparent wind", "%.1f kn"},
+    {Q::DepthTransducerM, "Depth", "m"},
+    {Q::SpeedThroughWaterKn, "Speed through water", "kn"},
+    {Q::ApparentWindKn, "Apparent wind", "kn"},
     {Q::ApparentWindDeg, "Wind angle", "%.0f°"},
-    {Q::TrueWindKn, "True wind speed", "%.1f kn"},
+    {Q::TrueWindKn, "True wind speed", "kn"},
     {Q::TrueWindAngleDeg, "True wind angle", "%.0f°"},
     {Q::TrueWindDeg, "True wind direction", "%03.0f° T"},
     {Q::TrueWindDirectionMagneticDeg, "Magnetic wind direction", "%03.0f° M"},

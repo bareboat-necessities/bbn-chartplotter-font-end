@@ -34,8 +34,7 @@ struct LimitEditor {
     Limits saved, draft;
     Limits::Overrides overrides;
     std::filesystem::path file;
-    size_t field{};
-    std::string input, error;
+    std::string error;
     bool corrupt{};
 };
 }

@@ -3,6 +3,7 @@
 */
 #include "contact.hpp"
 #include "alarms/service.hpp"
+#include "app/units.hpp"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -56,7 +57,7 @@ std::string Report::type() const {
 std::string providerSummary(const Report& r) {
     if (!r.providerCpaM && !r.providerTcpaS) return "Provider CPA unavailable";
     return std::format("Provider CPA {} · {}",
-        r.providerCpaM ? std::format("{:.2f} NM", *r.providerCpaM / 1852) : "—",
+        r.providerCpaM ? distanceScale().text(*r.providerCpaM / 1852, 2) : "—",
         r.providerTcpaS ? std::format("{:.1f} min", *r.providerTcpaS / 60) : "—");
 }
 

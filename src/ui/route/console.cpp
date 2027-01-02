@@ -3,6 +3,7 @@
 */
 
 #include <chart_api/chart/widgets/panel_colors.hpp>
+#include "app/units.hpp"
 #include "planner.hpp"
 #include "guidance.hpp"
 namespace chart::app {
@@ -68,7 +69,7 @@ void RoutePlanner::console(widgets::OverlayPainter &paint, Bounds box, bool narr
     };
     field(0, "BRG", s.bearingTrue ? isolate(MeasureTool::bearingText(*s.bearingTrue) + "T") : "—");
     field(1, "DTW", range(s.distanceMeters));
-    field(2, "VMG", s.velocityMadeGoodKnots ? isolate(std::format("{:.1f} kn", *s.velocityMadeGoodKnots)) : "—");
+    field(2, "VMG", s.velocityMadeGoodKnots ? isolate(helm::speedScale().text(*s.velocityMadeGoodKnots)) : "—");
     field(3, "TTG · " + s.target, duration(s.waypointTtg));
     field(4, "ETA · " + s.target, clock(s.waypointEta));
     field(5, "ETA · " + s.destination, clock(s.destinationEta));
@@ -95,7 +96,7 @@ void RoutePlanner::console(widgets::OverlayPainter &paint, Bounds box, bool narr
         if (s.desiredTrackTrue)
             data = "DTK " + MeasureTool::bearingText(*s.desiredTrackTrue) + "T";
         if (s.alongTrackKnots)
-            data += std::format("  {:+.1f} kn", *s.alongTrackKnots);
+            data += std::format("  {:+.1f} {}", helm::speedScale().show(*s.alongTrackKnots), helm::speedScale().symbol);
         if (s.accuracyMeters)
             data += std::format("  GPS ±{:.0f} m", *s.accuracyMeters);
         if (s.distanceMeters)

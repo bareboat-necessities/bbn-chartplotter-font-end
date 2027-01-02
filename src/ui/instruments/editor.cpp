@@ -84,7 +84,7 @@ void Helm::addInstrumentEditor() {
                 p.icon(symbol(item.key), {b.x + 11, y - 16, 32, 32}, t.blue);
                 p.text(name, {b.x + 56, y - 9}, 17, t.text, Align::left, true, b.width - 68);
                 Text detail(item.label);
-                if (*item.unit) detail.add("  ·  ").add(item.unit);
+                if (const auto* unit = dashboard::scale(item.key).symbol; *unit) detail.add("  ·  ").add(unit);
                 if (!numeric && item.dial == dashboard::Dial::horizon) detail = "ROLL  ·  PITCH";
                 if (!numeric && item.dial == dashboard::Dial::wind) detail = "ANGLE  ·  SPEED";
                 p.text(detail, {b.x + 56, y + 12}, 13, t.muted, Align::left, false, b.width - 68);
@@ -177,7 +177,7 @@ void Helm::addInstrumentEditor() {
         button({x, start + slots.size() * step, width, step - 4}, numeric ? "+ Add reading" : "+ Add gauge",
                [choose, count = slots.size()] { choose(count); });
     const float bw = (width - 12) / 3;
-    button({x, bottom, bw, 48}, "Cancel", [this] { open(Panel::none); });
+    button({x, bottom, bw, 48}, "Cancel", [this] { leave(); });
     button({x + bw + 6, bottom, bw, 48}, "Defaults", [&edit] {
         dashboard::Layout defaults;
         edit.slots() = edit.numeric ? defaults.numbers : defaults.gauges;
@@ -191,7 +191,7 @@ void Helm::addInstrumentEditor() {
         }
         instrumentLayout = edit.draft;
         layoutError = false;
-        open(Panel::none);
+        leave();
     }, primary);
 }
 } // namespace helm

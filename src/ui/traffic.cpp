@@ -13,15 +13,15 @@ namespace {
 using traffic::Track;
 std::string range(const Track& t) {
     const auto& e = t.estimate;
-    if (!e.range) return t.report->rangeM ? std::format("Radar {:.2f} NM", *t.report->rangeM / 1852) : "No range";
-    auto out = std::format("{:.2f} NM", *e.range / 1852);
+    if (!e.range) return t.report->rangeM ? "Radar " + distanceScale().text(*t.report->rangeM / 1852, 2) : "No range";
+    auto out = distanceScale().text(*e.range / 1852, 2);
     if (e.bearing) out += std::format("  {:03.0f}°T", *e.bearing);
     return out;
 }
 std::string approach(const Track& t) {
     const auto& a = t.estimate.approach;
     if (!a.seconds) return std::string(traffic::description(a.reason));
-    return std::format("CPA {:.2f} NM  ·  {:.1f} min", *a.distance / 1852, *a.seconds / 60);
+    return std::format("CPA {}  ·  {:.1f} min", distanceScale().text(*a.distance / 1852, 2), *a.seconds / 60);
 }
 std::string title(const Track& t) {
     const auto& r = *t.report;
@@ -38,7 +38,7 @@ std::string motion(const Track& t) {
     const auto course = r.id.radar() ? r.courseDeg : t.course;
     const auto heading = r.id.radar() ? r.headingDeg : t.heading;
     return std::format("SOG {}   COG {}   HDG {}",
-        r.speedKn ? std::format("{:.1f} kn", *r.speedKn) : "—",
+        r.speedKn ? speedScale().text(*r.speedKn) : "—",
         course ? std::format("{:.0f}°T", *course) : "—",
         heading ? std::format("{:.0f}°T", *heading) : "—");
 }
@@ -113,8 +113,9 @@ void Helm::addTraffic() {
                     if (r.bearingDeg) line(7, std::format("Radar bearing {:.1f}°", *r.bearingDeg), theme.text);
                 }
                 line(8, std::format("History  {} points · vector 6 min", r.trail.size()), theme.muted);
-                line(9, std::format("Close {:.2f} NM  ·  CPA {:.2f} NM / {:.0f} min",
-                    contacts.limits.close / 1852, contacts.limits.cpa / 1852, contacts.limits.horizon / 60), theme.muted);
+                const auto scale = distanceScale();
+                line(9, std::format("Close {}  ·  CPA {} / {:.0f} min", scale.text(contacts.limits.close / 1852, 2),
+                    scale.text(contacts.limits.cpa / 1852, 2), contacts.limits.horizon / 60), theme.muted);
                 return;
             }
             line(2, range(*t), theme.text, 20);

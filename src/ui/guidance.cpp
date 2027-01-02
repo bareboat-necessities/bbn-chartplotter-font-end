@@ -135,8 +135,8 @@ void Helm::addGuidance() {
     const float start = x + 8 + (narrow ? 0 : 88);
     const float w = (x + width - 8 - start) / 3;
     auto& bearing = ui.add<BearingDisplay>("BRG", "°T");
-    auto& distance = ui.add<NumericDisplay>("Leg", "NM", 2);
-    auto& vmg = ui.add<NumericDisplay>("VMG", "kn", 1);
+    auto& distance = ui.add<NumericDisplay>("Leg", distanceScale().symbol, 2);
+    auto& vmg = ui.add<NumericDisplay>("VMG", speedScale().symbol, 1);
     bearing.set_bounds({start, y + 62, w - 2, 75});
     distance.set_bounds({start + 1 + w, y + 62, w - 2, 75});
     vmg.set_bounds({start + 2 + 2 * w, y + 62, w - 2, 75});
@@ -144,8 +144,10 @@ void Helm::addGuidance() {
         const auto& current = *t.route;
         if (dial) dial->set_reading(Reading<double>::measured(current.bearingTrue));
         bearing.set_value(current.bearingTrue);
-        distance.set_value(current.distanceMeters ? std::optional{*current.distanceMeters / 1852.} : std::nullopt);
-        vmg.set_value(current.velocityMadeGoodKnots);
+        // The sheet is laid out again when its units change.
+        const auto distanceNow = current.distanceMeters, speed = current.velocityMadeGoodKnots;
+        distance.set_value(distanceNow ? std::optional{distanceScale().show(*distanceNow / 1852)} : std::nullopt);
+        vmg.set_value(speed ? std::optional{speedScale().show(*speed)} : std::nullopt);
     };
     t.updateGuidance();
 

@@ -10,6 +10,7 @@ struct GuidanceFixture {
 }
 #endif
 #include "ui/connections/instruments.hpp"
+#include "ui/instruments/wind.hpp"
 #ifndef CHART_API_CHART_CAMERA_ONLY
 #include "ui/marks.hpp"
 #ifdef HELM_OBJECT_FIXTURE
@@ -264,7 +265,7 @@ void setupScanners(SDL_Window* window, const std::string& root) {
     service.acknowledge(first);
     service.silence();
     f.tap("Settings");
-    f.tap("Setup wizard");
+    f.setting("Setup wizard");
     f.tap("Enter setup");
     CHECK(!entry(late) && f.app.settingsRequested());
     CHECK(!f.app.runSetup(launch));
@@ -302,7 +303,7 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         f.tap("Cancel");
         CHECK(!f.app.settingsRequested());
         f.tap("Settings");
-        f.tap("Setup wizard");
+        f.setting("Setup wizard");
         f.tap("Enter setup");
         auto leaveWizard = [&](SDL_Keycode key, bool saved = false) {
             CHECK(f.app.settingsRequested());
@@ -433,7 +434,7 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
         f.tap("Cancel");
         CHECK(!f.app.settingsRequested() && watch.status() == anchor::Status::pending);
         f.tap("Settings");
-        f.tap("Setup wizard");
+        f.setting("Setup wizard");
         CHECK(!f.app.settingsRequested());
         f.app.receive({gpsd::Status::noFix});
         f.app.monitor();
@@ -457,9 +458,10 @@ void anchorWatch(SDL_Window* window, const std::filesystem::path& cache, bool ca
             CHECK(f.app.topAlarm() && f.app.topAlarm()->acknowledged);
             CHECK(watch.breached() && watch.guard()->center == center);
             f.tap("Close");
-        }
+        } else
+            f.tap("Back"); // To the settings, and from there to the chart.
         f.tap("Settings");
-        f.tap("Setup wizard");
+        f.setting("Setup wizard");
         f.tap("Enter setup");
         CHECK(f.app.settingsRequested() && f.app.prepareToClose());
         const auto alarm = f.app.topAlarm()->started;
@@ -626,7 +628,7 @@ void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
         }
     };
     f.tap("Settings");
-    f.tap("Boat data");
+    f.setting("Preferred sources");
     f.tap("GNSS");
     f.tap("+ Add device");
     f.tap("GPS service");
@@ -1061,7 +1063,7 @@ void instrumentLayouts(SDL_Window* window) {
     {
         Fixture f{window, {window, "panel-mode"}};
         f.tap("Settings");
-        f.tap("Instruments");
+        f.setting("Instruments");
         CHECK(f.app.state().panel == Panel::instruments);
         f.tap("Move down 1");
         f.tap("Change 2");
@@ -1084,11 +1086,12 @@ void instrumentLayouts(SDL_Window* window) {
         CHECK(!f.find("+ Add reading"));
         capture(f, "instrument-layout.bmp");
         f.tap("Save");
-        CHECK(f.app.state().panel == Panel::none);
+        CHECK(f.app.state().panel == Panel::settings); // Back to where it was opened.
         saved.gauges = {Q::ApparentWindKn, Q::HeadingTrueDeg, Q::DepthTransducerM, Q::RateOfTurnDegS};
         saved.numbers = {Q::DepthTransducerM, Q::SpeedOverGroundKn, Q::CourseTrueDeg,
                          Q::SpeedThroughWaterKn, Q::HeadingMagneticDeg, Q::ApparentWindDeg};
         CHECK(Layout::load(path) == saved);
+        f.tap("Back");
         f.key(SDLK_2);
         CHECK(f.find("12.6 kn") && f.find("8.2"));
         CHECK(f.find("−12.0 °/min"));
@@ -1196,7 +1199,7 @@ void liveInstruments(SDL_Window* window, int port) {
     CHECK(state.depth() == 11 && state.readings->value(Q::DepthTransducerM) == 12.5);
     auto checkWind = [&] {
         for (auto& child : f.app.controls().children()) {
-            if (auto* gauge = dynamic_cast<uwd::WindAngleGauge*>(child.get())) {
+            if (auto* gauge = dynamic_cast<WindDial*>(child.get())) {
                 CHECK(gauge->speed_reading().value == state.wind(Q::ApparentWindKn));
                 return;
             }
@@ -1269,7 +1272,7 @@ void receiverSettings(SDL_Window* window) {
     f.resize(800, 480);
     CHECK(!f.app.vesselGeometry().antennaForwardMeters && !f.app.vesselGeometry().antennaElevationMeters);
     f.click(540, 360);
-    f.tap("Boat data");
+    f.setting("Preferred sources");
     f.tap("Connections");
     f.tap("Roof");
     f.tap("Antenna position");
@@ -1357,7 +1360,7 @@ void boatData(SDL_Window* window, int first, int second) {
     };
     wait([&] { return state.position() && state.position()->latitude == 48 && state.depth() == 5.; });
     f.click(540, 360);
-    f.tap("Boat data");
+    f.setting("Preferred sources");
     wait([&] { return state.readings->heading().derived && state.wind(Q::ApparentWindKn); });
     CHECK(!boat::summary(Device::speed, p, state, Clock::now(), 0).receiver);
     CHECK(!boat::summary(Device::ais, p, state, Clock::now(), 0).receiver);
@@ -1506,7 +1509,8 @@ void voyage(SDL_Window* window) {
     CHECK(state.replay && state.gps && state.position() && state.speed() == 6.4);
     f.click(470,360);
     CHECK(state.panel == Panel::settings);
-    f.tap("Voyage replay");
+    f.scrollTo("Voyage recording:");
+    f.tap("Replay");
     CHECK(state.panel == Panel::playback);
     f.click(300,250);
     f.click(500,250);
@@ -1516,7 +1520,7 @@ void voyage(SDL_Window* window) {
     f.click(280,320);
     f.click(300,250);
     f.click(520,320);
-    CHECK(state.panel == Panel::none);
+    CHECK(state.panel == Panel::settings); // Back to where it was opened.
 }
 
 void noRadar(SDL_Window* window) {
@@ -1895,17 +1899,17 @@ void alarmLimits(SDL_Window* window) {
     {
         Fixture f{window, {window, pref}};
         f.tap("Settings");
-        f.tap("Alarm limits");
+        f.setting("Alarm limits");
         f.tap("CPA");
         f.tap("0");
         f.tap("Done");
-        CHECK(f.app.state().panel == Panel::limitKeypad);
+        CHECK(f.app.state().panel == Panel::keypad);
         f.tap("Delete");
         f.tap("1");
         f.tap("Done");
         f.tap("Cancel");
         CHECK(!std::filesystem::exists(path));
-        f.tap("Alarm limits");
+        f.setting("Alarm limits");
         f.tap("TCPA");
         f.tap("5");
         f.tap("Done");
@@ -1935,7 +1939,7 @@ void alarmLimits(SDL_Window* window) {
         const auto saved = Limits::load(path).value();
         CHECK(saved.values[Limits::depth] == 9.5 && saved.values[Limits::tcpa] == 5 &&
               saved.values[Limits::cpa] == .5 && saved.values[Limits::close] == .1);
-        f.tap("Alarm limits");
+        f.setting("Alarm limits");
         f.tap("Defaults");
         f.tap("Cancel");
         f.app.monitor();
@@ -1947,7 +1951,7 @@ void alarmLimits(SDL_Window* window) {
         f.app.monitor();
         CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::depth);
         f.tap("Settings");
-        f.tap("Alarm limits");
+        f.setting("Alarm limits");
         f.tap("TCPA");
         CHECK(f.app.state().panel == Panel::limits);
         f.tap("Shallow depth");
@@ -1960,13 +1964,13 @@ void alarmLimits(SDL_Window* window) {
     {
         Fixture f{window, {window, pref}};
         f.tap("Settings");
-        f.tap("Alarm limits");
+        f.setting("Alarm limits");
         f.tap("Defaults");
         f.tap("Save");
         CHECK(Limits::load(path)->values == Limits{}.values);
         std::filesystem::remove(path);
         std::filesystem::create_directory(path);
-        f.tap("Alarm limits");
+        f.setting("Alarm limits");
         f.tap("Save");
         CHECK(f.app.state().panel == Panel::limits);
         std::filesystem::remove(path);
@@ -1975,7 +1979,7 @@ void alarmLimits(SDL_Window* window) {
     Fixture f{window, {window, pref}};
     CHECK(f.app.topAlarm() && f.app.topAlarm()->event.key.condition == alarms::Condition::storage);
     f.tap("Settings");
-    f.tap("Alarm limits");
+    f.setting("Alarm limits");
     f.tap("Save");
     CHECK(!f.app.topAlarm());
     std::filesystem::remove(path);
@@ -2003,7 +2007,8 @@ void demos(Fixture& f) {
     f.click(540, 360);
     CHECK(state.panel == Panel::settings && state.soundings);
     CHECK(f.app.render());
-    f.click(400, 254);
+    f.scrollTo("Soundings:");
+    f.tap("✓ On");
     CHECK(!state.soundings);
     f.key(SDLK_ESCAPE);
     f.click(680, 360);
@@ -2116,7 +2121,7 @@ void connectionSettings(SDL_Window* window) {
         f.resize(800,480);
         f.click(540,360);
         CHECK(state.panel == Panel::settings);
-        f.click(400,202);
+        f.setting("Preferred sources");
         CHECK(state.panel == Panel::connections);
         auto capture = [&](std::string shape) {
             f.app.render();
@@ -2137,8 +2142,7 @@ void connectionSettings(SDL_Window* window) {
         f.tap("Autopilot");
         CHECK(state.panel == Panel::pilot);
         f.tap("Close");
-        f.click(540,360);
-        f.tap("Boat data");
+        CHECK(state.panel == Panel::connections); // Back to where it was opened.
         f.touch(SDL_FINGERDOWN, .5f,.65f);
         f.touch(SDL_FINGERMOTION,.5f,.25f);
         f.touch(SDL_FINGERUP,.5f,.25f);
@@ -2332,7 +2336,7 @@ void connectionSettings(SDL_Window* window) {
         CHECK(full.save(path));
         Fixture many{window};
         many.click(540, 360);
-        many.tap("Boat data");
+        many.setting("Preferred sources");
         many.resize(360, 640);
         many.tap("Connections");
         for (int j = 0; j < 19; ++j)
@@ -2422,7 +2426,7 @@ int main(int argc, char** argv) try {
     if (argc == 2 && std::string_view(argv[1]) == "--boat-data-locale") {
         Fixture f{window.get(), {window.get(), "locale-mode"}};
         f.click(540, 360);
-        f.tap("Bootsdaten");
+        f.setting("Bevorzugte Quellen");
         f.resize(360, 640);
         CHECK(f.find("Echolot") && f.find("Windgeber") && f.find("Kurs / AHRS / INS"));
         f.tap("+ Neu");

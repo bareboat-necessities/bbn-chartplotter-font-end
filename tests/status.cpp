@@ -9,7 +9,6 @@
 #include <array>
 #include <fstream>
 #ifdef HELM_CHART_CELL
-#include <chart_api/chart/console.hpp>
 void writeChartCell(const std::filesystem::path&, double longitude, double latitude);
 #endif
 
@@ -21,18 +20,6 @@ namespace api = chart_api::chart;
 
 constexpr std::pair<int, int> sizes[]{{800, 480}, {360, 640}};
 constexpr std::string_view strip = "Status. ";
-
-struct Folder {
-    fs::path path = fs::temp_directory_path() /
-                    ("helm-status-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    Folder() { fs::create_directories(path); }
-    ~Folder() {
-        std::error_code ignored;
-        fs::remove_all(path, ignored);
-    }
-};
-
-bool has(std::string_view text, std::string_view part) { return text.find(part) != text.npos; }
 
 // Scroll the Status page with a finger until the whole row shows.
 std::string row(Fixture& f, std::string_view name) {
@@ -49,14 +36,6 @@ void fixRow(Fixture& f, std::string_view name) {
     row(f, name);
     const auto b = f.starting(name)->bounds();
     f.tap(uwd::Point{f.app.layout().body.width - 30, b.y + b.height / 2});
-}
-
-gpsd::Report fix(std::chrono::milliseconds age = 0ms) {
-    gpsd::Report report{gpsd::Status::valid};
-    report.expires = gpsd::Clock::now() + gpsd::lifetime - age;
-    report.fix.position = api::GeoPosition{42.35, -71.03};
-    report.fix.fix = api::FixQuality::standard;
-    return report;
 }
 
 void everyPage(SDL_Window* window) {
@@ -397,38 +376,12 @@ void display(SDL_Window* window) {
 #endif
 } // namespace
 
-int main(int argc, char** argv) try {
-    CHECK(SDL_setenv("SDL_AUDIODRIVER", "dummy", 1) == 0);
-    unsigned flags = SDL_WINDOW_RESIZABLE;
-    const bool rendered = argc == 2 && std::string_view(argv[1]) == "--display";
+int main(int argc, char** argv) {
+    return runTests(argc, argv, {everyPage, page, receiver, silence, recording},
 #ifdef HELM_CHART_CELL
-    if (rendered) {
-        chart_api::chart::initializeRuntime();
-        flags |= SDL_WINDOW_VULKAN;
-    }
+                    display
+#else
+                    nullptr
 #endif
-    SDL_SetMainReady();
-    SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
-    CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
-    struct Cleanup {
-        ~Cleanup() { SDL_Quit(); }
-    } cleanup;
-    std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("Status", 0, 0, 800, 480, flags), SDL_DestroyWindow);
-    CHECK(window);
-#ifdef HELM_CHART_CELL
-    if (rendered) {
-        display(window.get());
-        return 0;
-    }
-#endif
-    everyPage(window.get());
-    page(window.get());
-    receiver(window.get());
-    silence(window.get());
-    recording(window.get());
-    return 0;
-} catch (const std::exception& error) {
-    std::fprintf(stderr, "%s\n", error.what());
-    return 1;
+    );
 }

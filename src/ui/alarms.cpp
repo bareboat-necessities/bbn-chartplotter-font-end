@@ -46,8 +46,8 @@ void Helm::addAlarms() {
             text(std::format("{} · {}{} · {} s ago", priority, state,
                     e.acknowledged ? " · Ack" : e.silenced ? " · Silent" : "", age.count()), 109, t.text, 14);
         } else text(alarmHistory ? "No events" : "No active alarms", 68, t.text, 18);
-        text(shallowMetres > 0 ? std::format("Shallow ≤ {:.1f} m · transducer {:+.2f} m", shallowMetres,
-             model.readings ? model.readings->depthOffsetCm() / 100. : 0.) : "Shallow alarm off", 143, t.muted, 14);
+        text(shallowMetres > 0 ? "Shallow ≤ " + alarms::depthReference(shallowMetres,
+             model.readings ? model.readings->depthOffsetCm() : 0) : "Shallow alarm off", 143, t.muted, 14);
     }).set_bounds({x, y, width, 320});
     button("Previous", 162, 0, 3, [this] { if (alarmIndex) --alarmIndex; });
     button("Next", 162, 1, 3, [this] { ++alarmIndex; });

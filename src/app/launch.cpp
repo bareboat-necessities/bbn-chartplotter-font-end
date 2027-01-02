@@ -36,7 +36,7 @@ fs::path viewerProfile() {
 }
 
 // Read only the viewer's pack location. The engine resolves the default cache
-// and its packs/ subdirectory, and the helm always keeps charts offline.
+// and its packs/ subdirectory, and the helm draws nothing but installed packs.
 fs::path savedPacks(fs::path file) {
     if (file.empty()) return {};
     if (!fs::exists(file)) file += ".tmp";

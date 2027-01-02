@@ -4,6 +4,8 @@
 #include <uwd/controls/button.hpp>
 #include <uwd/controls/keyboard.hpp>
 #include <uwd/controls/text_input.hpp>
+#include <algorithm>
+#include <charconv>
 #include <format>
 
 namespace helm {
@@ -11,6 +13,19 @@ using namespace uwd;
 namespace {
 constexpr const char* categories[]{"Any type", "Marinas", "Anchorages", "Moorings", "Fuel", "Services",
                                   "Slipways", "Locks", "Bridges", "Lights", "Buoys", "Hazards", "Rescue"};
+
+// The chart states these in metres, without saying so.
+constexpr std::string_view depthAttributes[]{"depthRangeMinimumValue", "depthRangeMaximumValue", "valueOfDepthContour",
+                                             "valueOfSounding", "defaultClearanceDepth", "surroundingDepth"};
+
+std::string shownValue(const chart::Attribute& attribute) {
+    double metres{};
+    const auto& text = attribute.value;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), metres);
+    const bool depth = std::ranges::find(depthAttributes, attribute.name) != std::end(depthAttributes);
+    const bool number = error == std::errc{} && end == text.data() + text.size();
+    return depth && number ? depthScale().limit(metres) : text;
+}
 }
 
 void Helm::inspectObjects(Point at, bool always) {
@@ -37,9 +52,9 @@ void Helm::objectDetails() {
     auto& lines = o.lines;
     if (result) {
         lines.push_back(result->feature.name + " · " + result->feature.objectClass);
-        lines.push_back(std::format("{:.2f} NM from chart center", result->distanceMeters / 1852));
-        if (result->depthMeters) lines.push_back(std::format("Depth {:g} m", *result->depthMeters));
-        if (result->clearanceMeters) lines.push_back(std::format("Clearance {:g} m", *result->clearanceMeters));
+        lines.push_back(distanceScale().text(result->distanceMeters / 1852, 2) + " from chart center");
+        if (result->depthMeters) lines.push_back("Depth " + depthScale().limit(*result->depthMeters));
+        if (result->clearanceMeters) lines.push_back("Clearance " + lengthScale().limit(*result->clearanceMeters));
     }
     if (!feature) {
         lines.push_back("Details unavailable");
@@ -50,9 +65,11 @@ void Helm::objectDetails() {
     lines.push_back("Source · " + (f.chart.cell.empty() ? f.chart.source : f.chart.cell));
     if (f.incomplete) lines.push_back("Incomplete chart data");
     for (const auto& depth : f.depths)
-        if (depth.value) lines.push_back(std::format("{} {:g} {} {}", depth.attribute, *depth.value,
-                                                      depth.units, depth.datum));
-    for (const auto& a : f.attributes) lines.push_back(a.name + " · " + a.value);
+        if (depth.value)
+            lines.push_back(depth.attribute + " " + (depth.units == "m" ? depthScale().limit(*depth.value)
+                                                     : std::format("{:g} {}", *depth.value, depth.units)) +
+                            " " + depth.datum);
+    for (const auto& a : f.attributes) lines.push_back(a.name + " · " + shownValue(a));
 }
 
 void Helm::pollObjects() {

@@ -70,6 +70,8 @@ class Service {
     size_t changes{};
 };
 
+// The limit and the transducer offset in the unit of depths.
+std::string depthReference(double limitMetres, int offsetCm);
 class Depth {
     bool shallow{};
   public:

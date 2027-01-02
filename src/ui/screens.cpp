@@ -327,7 +327,8 @@ void Helm::addPanel() {
         return addAnchor();
 #endif
     if (panel == Panel::alarms) return addAlarms();
-    if (panel == Panel::limits || panel == Panel::limitKeypad) return addLimits();
+    if (panel == Panel::limits) return addLimits();
+    if (panel == Panel::keypad) return addKeypad();
     if (panel == Panel::modes) {
         shade.on_tap = [this] { open(Panel::none); };
         const float s = area.scale;
@@ -359,8 +360,7 @@ void Helm::addPanel() {
 
     const float w = std::min(420.f, r.width - 24);
     const float x = middle(r).x, y = middle(r).y;
-    const float extra = panel == Panel::settings ? 56.f : 0.f;
-    const Rect card{x - w / 2, y - 123 - extra, w, 246 + extra};
+    const Rect card{x - w / 2, y - 123, w, 246};
     ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
           const bool alert = panel == Panel::mob || panel == Panel::clearMob || panel == Panel::confirmSetup;
           p.box(b, 16, t.panel, alert ? t.red : t.border, alert ? 3 : 1.5f);
@@ -389,9 +389,6 @@ void Helm::addPanel() {
 #endif
               else
                   value = "No active alarms";
-              break;
-          case Panel::settings:
-              title = "Settings";
               break;
           case Panel::playback: {
               auto playback = vesselData.playback();
@@ -424,7 +421,7 @@ void Helm::addPanel() {
               break;
           default: break;
           }
-          p.text(title, {x, y - 84 - extra}, 22, alert ? t.red : t.text, Align::center, true, w - 26);
+          p.text(title, {x, y - 84}, 22, alert ? t.red : t.text, Align::center, true, w - 26);
           p.text(note, {x, y - 44}, 15, t.muted, Align::center, false, w - 26);
           p.text(value, {x, y + 10}, 21, t.text, Align::center, true, w - 30);
       }).set_bounds(card);
@@ -458,32 +455,6 @@ void Helm::addPanel() {
             if (canSetup && !chartBusy()) settings = true;
         }, Button::Style::danger);
 #endif
-    } else if (panel == Panel::settings) {
-        button({right.x, y - 125, right.width, 48}, "Alarm limits", [this] { open(Panel::limits); });
-        button({full.x, y - 125, left.width, 48}, "Instruments", [this] { open(Panel::instruments); });
-        const auto boatTitle = boat::label("Boat data",boat::language());
-        button({full.x, y - 69, model.replay ? left.width : full.width, 48}, model.replay ? "Voyage replay" : boatTitle.c_str(),
-               [this] { open(model.replay ? Panel::playback : Panel::connections); });
-        if (model.replay)
-            button({right.x, y - 69, right.width, 48}, boatTitle.c_str(), [this] { open(Panel::connections); });
-        const auto text = [this] { return model.soundings ? "Soundings on" : "Soundings off"; };
-        Rect toggleBox{full.x, y - 15, full.width, 50};
-#ifndef CHART_API_CHART_CAMERA_ONLY
-        if (canSetup && !chartBusy()) {
-            toggleBox.width = left.width;
-            button({right.x, toggleBox.y, right.width, 50}, "Setup wizard", [this] { requestSetup(); });
-        }
-#endif
-        auto& toggle = button(toggleBox, text(), {});
-        toggle.on_tap = [this, &toggle, text] {
-            auto options = engine->options().snapshot();
-            options.display.soundings = !model.soundings;
-            if (vulkan && !engine->options().apply(options)) return;
-            model.soundings = options.display.soundings;
-            toggle.set_text(text());
-        };
-        button(left, "Display Mode", [this] { open(Panel::modes); });
-        button(right, "Done", close);
     } else if (panel == Panel::playback) {
         using namespace std::chrono_literals;
         auto status = vesselData.playback();
