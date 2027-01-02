@@ -847,6 +847,10 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         SDL_SetWindowSize(window, 800, 480);
         CHECK(f.app.handle(resized));
         f.app.render();
+        f.tap("Traffic");
+        f.key(SDLK_F3);
+        CHECK(f.app.state().panel == Panel::traffic);
+        f.tap("Close");
         f.tap("Objects");
         CHECK(f.app.state().panel == Panel::objects);
         f.tap("Search"); // No name or type
@@ -939,6 +943,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.touch(SDL_FINGERUP, .94f, .05f);
         f.app.render();
         CHECK(f.app.state().page == Page::chart && f.app.state().mobActive);
+        f.key(SDLK_F3);
+        CHECK(f.app.state().panel != Panel::objects && f.app.state().mobActive);
         eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
         auto mark = ::chart::readManOverboard(cache);
         CHECK(mark && !mark->position);
