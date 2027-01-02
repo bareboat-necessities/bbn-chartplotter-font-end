@@ -97,9 +97,23 @@ int main(int argc, char** argv) {
         // Open Source before restoring the window so even an instantaneous
         // connection to the server must not request any spokes.
         key(SDLK_4);
-        tap("Source");
+        // A hidden window has no painted widget readouts. Click the
+        // first radar control in the fixed 800x480 test layout.
+        CHECK(app.state().page == Page::radar);
+        SDL_Event click{};
+        click.button.button = SDL_BUTTON_LEFT;
+        click.button.x = 570;
+        click.button.y = int(app.layout().body.y) + 24;
+        click.type = SDL_MOUSEBUTTONDOWN;
+        CHECK(app.handle(click));
+        click.type = SDL_MOUSEBUTTONUP;
+        CHECK(app.handle(click));
         e.window.event = SDL_WINDOWEVENT_SHOWN;
         CHECK(app.handle(e));
+        app.render();
+        bool choosingSource = false;
+        for (const auto& w : app.controls().children()) choosingSource |= w->readout() == "Find";
+        CHECK(choosingSource);
         transition(true);
         transition(false);
         std::cout << "drop" << std::endl;
