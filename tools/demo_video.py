@@ -30,13 +30,13 @@ def number(x, y, value):
     tap(612, 388)  # OK
 
 
-def saved_view(cache, lon, lat, scale, anchor=(400, 244)):
+def saved_view(cache, lon, lat, scale, anchor=(400, 240)):
     # The viewer's last-noaa-view uses Web Mercator metres and projected metres/pixel.
     x = 6378137 * math.radians(lon)
     y = 6378137 * math.asinh(math.tan(math.radians(lat)))
-    # The helm chart runs from y=48 to 440. Put the requested fix at anchor.
+    # The helm chart runs from y=48 to 432. Put the requested fix at anchor.
     x += (400 - anchor[0]) * scale
-    y += (anchor[1] - 244) * scale
+    y += (anchor[1] - 240) * scale
     (cache / "last-noaa-view").write_text(f"NOAA-INTERACTIVE-VIEW-2\n{x} {y} {scale} 0 0 0\n")
 
 

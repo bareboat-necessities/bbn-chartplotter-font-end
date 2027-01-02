@@ -92,7 +92,9 @@ location, so you may need to zoom out and pan to the chart.
 
 Use `--record voyage.jsonl` with a new filename. Review it offline with
 `--replay voyage.jsonl` and open **Settings → Voyage replay** for playback
-controls. See [storage limits and format](docs/vessel-data.md#voyage-recording-and-replay).
+controls. Tap the status strip and choose **Recording → Start** to record from now on without
+restarting. Files go to `voyages` beside the display preferences. **Stop** closes the file.
+See [storage limits and format](docs/vessel-data.md#voyage-recording-and-replay).
 
 ### Onboard instruments
 
@@ -172,6 +174,7 @@ available readings, units, depth references and data quality indicators.
 | Choose a layout | Tap a large launcher on Home | **1**, **2**, **3** |
 | Open radar | Tap Radar on Home | **4** |
 | Inspect [traffic](docs/traffic/README.md) | Tap Traffic on the chart or under Radar → Targets | **F7** |
+| See what works and what does not | Tap the status strip at the bottom | None |
 | Return Home | Tap the grid or title at top left | **Home** |
 | Select Day, Dusk or Night | Tap the current mode in the header or Display Mode on Home | **D**, then **Tab** and **Enter** |
 | Move focus and activate | Tap a control | **Tab** or **Shift+Tab** to highlight a control, then **Enter** or **Space** to activate it |
@@ -190,6 +193,30 @@ The display mode applies to every workspace. The app saves it in the `mode`
 file in SDL's per-user preference directory for `BBN/Chartplotter`. Missing
 or unrecognized preferences start in Day. **Settings** also lets you hide
 chart soundings for this session.
+
+### Status strip and Status page
+
+The strip at the bottom of every page except Radar shows four facts:
+
+- **Chart** under the center with its scale, and whether downloads are off. It warns
+  about charts that are loading, hidden, missing or broken. Where no chart has detail it
+  says **NO DETAILED CHART**. The coastline alone has no depths and no hazards.
+- **Scale** of the view. Above twice the scale of the chart it shows the factor.
+  **OVERZOOM** starts at 4× and **EXTREME OVERZOOM** at 10×. Enlarging a chart adds
+  no detail and no accuracy.
+- **Depth unit** of every chart in the view. Raster charts keep the unit printed on
+  them. **MIXED UNITS** or **UNITS UNKNOWN** means you must check each sheet.
+- **GPS** fix and position, and how long ago a lost fix was received.
+
+The depth unit and the worst chart warning also appear on the chart itself.
+
+Tap the strip to open **Status**. Each row shows the state, the source and the age of
+one system, with a button to fix it: GNSS, heading, depth, wind, AIS, radar,
+autopilot, charts, forecast, recording, storage and alarm sound. A check mark means
+that it works. Anything unknown, missing or off says so.
+**Charts → Manage** opens the chart manager and returns here when you close it.
+**Alarm sound → Test** plays the tone once. Listen for it. The helm cannot tell
+whether a speaker is connected.
 
 ### GRIB forecasts
 

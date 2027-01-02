@@ -196,6 +196,7 @@ void Helm::addChart() {
           });
     surface.set_bounds(r);
     surface.set_touch_enabled(false);
+    addChartNotice();
 
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools && model.page != Page::radar && !choosingAnchor) addGuidanceButton();

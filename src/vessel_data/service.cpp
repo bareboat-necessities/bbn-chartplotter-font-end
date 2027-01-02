@@ -6,6 +6,7 @@
 #include "events/mailbox.hpp"
 #include "connections/registry.hpp"
 #include <latch>
+#include <utility>
 #include "replay/journal.hpp"
 
 namespace helm::vessel {
@@ -57,14 +58,30 @@ void Service::start(Options options, std::function<void()> wake) {
                 status.error = !journal;
                 return true;
             };
-            if (!options.record.empty()) {
-                journal.emplace(options.record, options.limitBytes);
-                if (record(now) && wake) wake();
-            }
+            auto begin = [&](const std::filesystem::path& path, Time time) {
+                journal.reset();
+                {
+                    std::lock_guard lock(box->mutex);
+                    box->state.recording = box->state.error = false;
+                }
+                if (path.empty()) return true;
+                journal.emplace(path, options.limitBytes);
+                return record(time);
+            };
+            if (!options.record.empty() && begin(options.record, now) && wake) wake();
             if (model.mode == Mode::live)
                 runConnections(stop, model, options, *box, [&](Time time) {
                     auto generation = box->generation;
                     bool signal = box->publish(model, time);
+                    std::optional<std::filesystem::path> request;
+                    {
+                        std::lock_guard lock(box->mutex);
+                        request = std::exchange(box->journal, {});
+                    }
+                    if (request) {
+                        if (begin(*request, time) && wake) wake();
+                        return;
+                    }
                     if (generation != box->generation && record(time)) signal = true;
                     if (signal && wake) wake();
                 });
@@ -89,6 +106,14 @@ bool Service::test(const Input& input) {
     mailbox->request = input;
     mailbox->probe = {ProbeState::testing};
     ++mailbox->probeSequence;
+    mailbox->testRequested.notify_one();
+    return true;
+}
+bool Service::record(std::filesystem::path path) {
+    if (!mailbox) return false;
+    std::lock_guard lock(mailbox->mutex);
+    if (!mailbox->current || mailbox->current->mode != Mode::live) return false;
+    mailbox->journal = std::move(path);
     mailbox->testRequested.notify_one();
     return true;
 }

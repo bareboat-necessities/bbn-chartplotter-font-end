@@ -1,6 +1,7 @@
 #include "vessel_data/api/service.hpp"
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #ifndef _WIN32
@@ -114,6 +115,34 @@ int main(int argc, char** argv) try {
     CHECK(probe({15, Protocol::ais, Transport::udp, "127.0.0.1", std::stoi(occupied)}) == ProbeState::busy);
     CHECK(probe({15, Protocol::ais, Transport::udp, "invalid", 1234}) == ProbeState::failed);
     CHECK(service.snapshot()->value(Q::Position) == 49);
+    {
+        // A recording starts and stops in a running session, which keeps its links and values.
+        auto until = [&](auto ready) {
+            const auto end = Clock::now() + 3s;
+            while (!ready(service.playback()) && Clock::now() < end) std::this_thread::sleep_for(10ms);
+            CHECK(ready(service.playback()));
+            CHECK(service.snapshot()->value(Q::Position) == 49);
+        };
+        const auto file = std::filesystem::temp_directory_path() /
+                          ("voyage-" + std::to_string(Clock::now().time_since_epoch().count()) + ".jsonl");
+        CHECK(!service.playback().recording && service.record(file));
+        until([](const Playback& p) { return p.recording; });
+        CHECK(service.record({}));
+        until([](const Playback& p) { return !p.recording && !p.error; });
+        CHECK(service.record(file / "missing" / "folder"));
+        until([](const Playback& p) { return !p.recording && p.error; });
+        CHECK(service.record({}));
+        until([](const Playback& p) { return !p.error; });
+        Service replay;
+        replay.start({.mode = Mode::replay, .replay = file});
+        auto voyage = replay.subscribe();
+        bool found{};
+        for (auto end = Clock::now() + 3s; !found && Clock::now() < end; std::this_thread::sleep_for(10ms))
+            if (auto update = voyage.take()) found = update->snapshot->value(Q::Position) == 49;
+        CHECK(found && !replay.record(file));
+        replay.stop();
+        std::filesystem::remove(file);
+    }
     if (argc == 5) {
         // Use the now closed listener after stopping the live session.
         service.start({.endpoint="off"});

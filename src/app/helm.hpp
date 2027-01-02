@@ -16,6 +16,7 @@
 #include "chart/traffic.hpp"
 #include "ui/connections/editor.hpp"
 #include "ui/instruments/layout.hpp"
+#include "chart/status.hpp"
 #include <functional>
 #include <uwd/wind_instrument.hpp>
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -29,13 +30,16 @@
 #include <vector>
 #include <unordered_map>
 
+namespace uwd { class ScrollView; }
 namespace helm {
 namespace chart = chart_api::chart;
+struct Check;
+struct Notice;
 
 enum class MobWarning { none, unsaved, removalFailed };
 enum class Mode { day, dusk, night };
 inline constexpr const char* modeNames[]{"Day", "Dusk", "Night"};
-enum class Panel { none, forecast, objects, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, limitKeypad };
+enum class Panel { none, status, forecast, objects, guidance, nextLeg, stopRoute, modes, pilot, anchor, settings, instruments, connections, playback, traffic, power, sleeping, mob, clearMob, alarms, disarm, confirmSetup, limits, limitKeypad };
 
 struct Instruments {
     chart::GeoPosition position{};
@@ -88,6 +92,7 @@ class Helm {
     Helm(SDL_Window* window, std::filesystem::path preference, const Launch& launch);
     bool settingsRequested() const { return settings; }
     bool prepareToClose();
+    const charts::Status& chartStatus() const { return chartWatch.status(); }
     ~Helm();
     void startGps(std::string endpoint, std::string device = {});
     void receive(gpsd::Report report);
@@ -223,7 +228,11 @@ class Helm {
     void addRadar();
     void rebuild();
     alarms::Audio sound;
-    alarms::Service alarmService{std::ref(sound)};
+    alarms::Service alarmService{[this](bool play) {
+        const bool worked = sound(play);
+        if (play) played = Tone{alarms::Clock::now(), worked};
+        return worked;
+    }};
     alarms::Depth depthAlarm;
     alarms::LimitEditor limitEditor;
     void applyLimits();
@@ -236,6 +245,7 @@ class Helm {
         std::map<std::string, int64_t> stamps;
         std::set<std::string> active;
         bool overflow{};
+        radar::Monitoring status{};
     };
     std::map<std::string, Scanner> scanners;
     void monitorScanners();
@@ -243,6 +253,62 @@ class Helm {
     bool alarmHistory{};
     std::optional<alarms::Entry> alarmShown;
     void addAlarms();
+
+    // What the chart and the sensors are really doing. See ui/status.cpp.
+    charts::Watch chartWatch;
+    std::vector<chart::Subscription> chartEvents;
+    bool chartsChanged = true;
+    chart::View chartView{};
+    gpsd::Clock::time_point nextChartPoll{}, nextAge{};
+    // A receiver sends at least one fix per second. Longer silence gets a warning.
+    static constexpr auto fixQuiet = std::chrono::seconds(2);
+    std::optional<gpsd::Clock::time_point> lastFix; // When it was received.
+    friend struct TestAccess;
+    void watchCharts();
+    bool refreshCharts(); // Returns whether the strip has something new to say.
+    bool aging(gpsd::Clock::time_point now) const;
+    Notice chartNotice() const;
+    Notice scaleNotice() const;
+    Notice depthNotice() const;
+    Notice gpsNotice() const;
+    void addStatusStrip();
+    void addChartNotice();
+
+    // The Status page. See ui/checks.cpp.
+    uwd::ScrollView* statusList{};
+    float statusOffset{};
+    std::vector<std::function<void()>> checkUpdates;
+    struct Tone {
+        alarms::Clock::time_point at;
+        bool worked{};
+    };
+    std::optional<Tone> played;
+    std::string recordingProblem;
+    gpsd::Clock::time_point recordingAsked{};
+    static bool fullPage(Panel);
+    std::string chartTaskOpen() const;
+    Check sensorCheck(vessel::Device) const;
+    Check radarCheck() const;
+    Check pilotCheck() const;
+    Check chartCheck() const;
+    Check forecastCheck() const;
+    Check recordingCheck() const;
+    Check storageCheck() const;
+    Check soundCheck() const;
+    void toggleRecording();
+    void manageCharts();
+    void addStatusPage();
+
+    // A panel opened with visit() goes back to where it came from.
+    struct Place {
+        Page page;
+        Panel panel;
+    };
+    std::optional<Place> caller, packsCaller;
+    void visit(Panel);
+    void leave(Panel otherwise = Panel::none);
+    void openDevice(vessel::Device);
+
     void addHeader();
     void addHome();
     void addChart();

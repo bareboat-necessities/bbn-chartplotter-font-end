@@ -180,6 +180,9 @@ class Service {
     std::shared_ptr<const Snapshot> snapshot() const;
     Subscription subscribe() const;
     Playback playback() const;
+    // Record a live session to a new file from now on, or stop with an empty path.
+    // The connections stay open. Poll playback() for the outcome.
+    bool record(std::filesystem::path);
     void pause(bool);
     bool speed(double);
     void seek(std::chrono::microseconds);

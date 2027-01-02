@@ -140,6 +140,7 @@ void Helm::receive(gpsd::Report report) {
         if (!nav.update(fix)) report = {gpsd::Status::noFix};
     }
     if (report.status == gpsd::Status::valid) {
+        if (!model.replay) lastFix = report.expires - gpsd::lifetime;
         if (follow && model.page != Page::radar) centerOnFix();
     } else {
         applyAntenna({});

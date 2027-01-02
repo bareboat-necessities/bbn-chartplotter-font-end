@@ -47,32 +47,27 @@ Theme palette(Mode mode) {
     return t;
 }
 
-namespace {
-const char* gpsLabel(const State& model) {
-    if (model.replay) return model.position() ? "Voyage replay" : "Replay · no fix";
-    if (!model.gps) return "Simulated data";
-    switch (model.gps->status) {
-    case gpsd::Status::searching: return "Searching for GPSD";
-    case gpsd::Status::valid:
-        if (model.readings && model.readings->data[vessel::Q::Position].source != vessel::gpsSource)
-            return "GNSS";
-        return "GPSD";
-    case gpsd::Status::noFix: return "No GPS fix";
-    case gpsd::Status::stale: return "Stale GPS fix";
-    case gpsd::Status::ambiguous: return "Multiple GPSD sources";
-    case gpsd::Status::disabled: return "GPS off";
-    default: return "GPS disconnected";
-    }
-}
-
 std::string positionText(chart::GeoPosition position) {
-    const double lat = std::abs(position.latitude), lon = std::abs(position.longitude);
+    // Round before splitting, or 59.999 minutes would read 60.00.
+    const long lat = std::lround(std::abs(position.latitude) * 6000), lon = std::lround(std::abs(position.longitude) * 6000);
     char text[64];
-    std::snprintf(text, sizeof text, "%02d° %05.2f' %c  ·  %03d° %05.2f' %c", int(lat), (lat - int(lat)) * 60,
-                  position.latitude >= 0 ? 'N' : 'S', int(lon), (lon - int(lon)) * 60,
+    std::snprintf(text, sizeof text, "%02ld° %05.2f' %c  ·  %03ld° %05.2f' %c", lat / 6000, lat % 6000 / 100.,
+                  position.latitude >= 0 ? 'N' : 'S', lon / 6000, lon % 6000 / 100.,
                   position.longitude >= 0 ? 'E' : 'W');
     return text;
 }
+
+Artwork backTitle(std::string title) {
+    return [title = std::move(title)](Painter& p, Rect b, const Theme& t) {
+        const float y = middle(b).y;
+        p.line({15, y}, {35, y}, 2, t.text);
+        p.line({15, y}, {23, y - 8}, 2, t.text);
+        p.line({15, y}, {23, y + 8}, 2, t.text);
+        p.text(title, {45, y}, 21, t.text, Align::left, true, b.width - 49);
+    };
+}
+
+namespace {
 constexpr std::array titles{"BBN Chartplotter", "Chart", "Chart + Gauges", "Chart + Data", "Radar"};
 constexpr std::array launchers{"Chart",        "Chart + Gauges", "Chart + Data", "Autopilot",
                                "Anchor Watch", "Display Mode",   "Settings",     "Power Off"};
@@ -312,20 +307,7 @@ void Helm::addHeader() {
           [this] { open(Panel::mob); })
         .set_bounds(area.mobButton);
 
-    if (model.page == Page::radar || model.panel == Panel::connections || model.panel == Panel::instruments) return;
-    ui.add<Illustration>([=, this](Painter& p, Rect b, const Theme& t) {
-          p.box(b, 0, t.background);
-          const float cy = middle(b).y;
-          const auto left = compact ? title
-                            : home  ? "BBN  ·  Display selector"
-                                    : model.position() ? positionText(*model.position()) : std::string("Position unavailable");
-          p.text(left, {12 * s, cy}, 12 * s, t.muted, Align::left, false, w * .32f);
-          p.text(gpsLabel(model), {w / 2, cy}, 12 * s, model.position() ? t.muted : t.amber,
-                 Align::center, false, w * .35f);
-          const bool marked = model.mobActive || model.mark;
-          p.text(marked ? "MOB ACTIVE" : "Offline charts", {w - 14 * s, cy}, 12 * s,
-                 marked ? t.red : t.muted, Align::right, marked);
-      }).set_bounds({0, area.body.bottom(), w, 40 * s});
+    if (model.page != Page::radar && !fullPage(model.panel)) addStatusStrip();
 }
 
 void Helm::addPanel() {
@@ -447,7 +429,7 @@ void Helm::addPanel() {
           p.text(value, {x, y + 10}, 21, t.text, Align::center, true, w - 30);
       }).set_bounds(card);
 
-    const auto close = [this] { open(Panel::none); };
+    const auto close = [this] { leave(); };
     const auto button = [&](Rect b, const char* label, std::function<void()> action,
                             Button::Style style = Button::Style::plain) -> Button& {
         auto& control = ui.add<Button>(label, style);

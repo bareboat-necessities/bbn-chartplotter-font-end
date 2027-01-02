@@ -28,6 +28,7 @@ struct Mailbox {
     std::optional<Input> request;
     ProbeResult probe;
     bool pending{};
+    std::optional<std::filesystem::path> journal; // Requested recording. Empty to stop.
     std::atomic<bool> inspect{};
     bool commit(Snapshot, Time);
     void event(const Event&);
