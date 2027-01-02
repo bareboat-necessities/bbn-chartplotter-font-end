@@ -160,6 +160,8 @@ void depths(SDL_Window*) {
     equal(note(bridge), "Fixed bridge · Clearance 41.1 m above MHW");
     setUnits({.depth = Units::Depth::feet, .feet = true});
     equal(ground(basin), "Depth 32.8–65.6 ft below MLLW");
+    setUnits({.depth = Units::Depth::fathoms, .feet = true});
+    equal(ground(basin), "Depth 5.4–10.9 fm below MLLW");
     equal(note(wreck), "Least depth 17.9 ft below MLLW");
     equal(note(bridge), "Fixed bridge · Clearance 134.8 ft above MHW");
     setUnits({});
@@ -227,7 +229,6 @@ void touches(SDL_Window* window) {
         // A tap on water without a chart says so in one line, and never opens a panel.
         f.tap(open);
         CHECK(has(water(f), "No chart data here") && f.app.state().panel == Panel::none);
-        const auto line = water(f);
 
         // The line lets a drag through, and goes with the place.
         const auto before = f.app.view().center;
@@ -301,7 +302,6 @@ void touches(SDL_Window* window) {
         f.finger(SDL_FINGERUP, open);
         f.key(SDLK_ESCAPE);
         CHECK(none());
-        (void)line;
     }
     f.resize(800, 480);
 }
@@ -443,6 +443,14 @@ void display(SDL_Window* window) {
         CHECK(f.find("Enter a name or choose a type"));
         f.tap("Back");
         CHECK(f.app.state().panel == Panel::none);
+
+        if (w == 800) continue;
+        // One touch on MOB is enough over a card, and the card makes room.
+        center();
+        f.tap(at(0, 0));
+        until([&] { return !f.text(buoy).empty(); });
+        f.tap("MOB");
+        CHECK(has(f.text("Status. "), "MOB ACTIVE") && f.text(buoy).empty());
     }
 }
 #endif
