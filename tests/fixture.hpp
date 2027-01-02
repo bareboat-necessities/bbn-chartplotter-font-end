@@ -82,6 +82,7 @@ struct Fixture {
             root = &app.controls();
         }
         for (const auto& child : root->children()) {
+            if (!child->visible()) continue;
             if (child->readout() == label) return child.get();
             if (auto group = dynamic_cast<const uwd::Container*>(child.get()))
                 if (auto match = find(label, group)) return match;
@@ -95,6 +96,7 @@ struct Fixture {
             root = &app.controls();
         }
         for (const auto& child : root->children()) {
+            if (!child->visible()) continue;
             if (child->readout().starts_with(label)) return child.get();
             if (auto group = dynamic_cast<const uwd::Container*>(child.get()))
                 if (auto match = starting(label, group)) return match;

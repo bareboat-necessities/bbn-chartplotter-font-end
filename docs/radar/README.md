@@ -3,7 +3,7 @@
 [Helm plan #5](https://github.com/bareboat-necessities/bbn-chartplotter-front-end/pull/5) ·
 [Engine plan #360](https://github.com/bareboat-necessities/bbn-chartplotter/pull/360) ·
 [Engine implementation #362](https://github.com/bareboat-necessities/bbn-chartplotter/pull/362) ·
-[SDK contract and timings](https://github.com/bareboat-necessities/bbn-chartplotter/blob/f60d790c41d753bea6ec72fa7352e6d7c023c5d8/docs/facade/radar.md)
+[SDK contract and timings](https://github.com/bareboat-necessities/bbn-chartplotter/blob/9638bf9b59d79be6031a9cf0f2dbaefd0df0e0ef/docs/facade/radar.md)
 
 **Experimental.** The helm looks for GPSD independently of radar. The radar simulator has a fixed test origin. Radar can connect to real equipment when you select a server. Do not use this demo for navigation or emergencies. Transmitting can expose people to RF energy. Verify the scanner, installation and safe operating conditions on the vessel before enabling commands.
 
@@ -41,7 +41,7 @@ Mayara 3.20.0 supplied sparse emulated returns at 42.3344° N, 70.995° W. The e
 
 ## Build
 
-The [default build](../../README.md#build) and release binaries use Vulkan and support the PPI, overlay and split views. The optional test build with `-DHELM_FULL_CHART=OFF` uses the lightweight camera and PPI only. Both builds use chart_api contract v1 from engine commit `f60d790c41d753bea6ec72fa7352e6d7c023c5d8`, verified with SHA-256 in CMake. The full build requires the [engine build dependencies](https://github.com/bareboat-necessities/bbn-chartplotter/blob/f60d790c41d753bea6ec72fa7352e6d7c023c5d8/docs/facade/getting-started.md) and a Vulkan device.
+The [default build](../../README.md#build) and release binaries use Vulkan and support the PPI, overlay and split views. The optional test build with `-DHELM_FULL_CHART=OFF` uses the lightweight camera and PPI only. Both builds use chart_api contract v1 from engine commit `9638bf9b59d79be6031a9cf0f2dbaefd0df0e0ef`, verified with SHA-256 in CMake. The full build requires the [engine build dependencies](https://github.com/bareboat-necessities/bbn-chartplotter/blob/9638bf9b59d79be6031a9cf0f2dbaefd0df0e0ef/docs/facade/getting-started.md) and a Vulkan device.
 
 ```sh
 cmake -S . -B full -G Ninja -DHELM_FULL_CHART=ON -DHELM_RADAR_NETWORK=ON

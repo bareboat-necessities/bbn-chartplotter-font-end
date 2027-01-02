@@ -16,21 +16,17 @@ namespace helm {
 // All chart tools use coordinates local to the active chart viewport.
 struct Helm::Tools {
     forecast::Panel forecast;
-    struct Objects {
+    struct Search { // Kept until the next one, so that one can go through the results.
         std::string name, message;
-        size_t category{}, index{}, offset{};
+        size_t category{};
         std::optional<chart::QueryTask<chart::FoundObjects>> pending;
-        std::shared_ptr<const chart::FoundObjects> results;
-        chart::PickResult pick;
-        std::vector<std::string> lines;
-        std::optional<chart::GeoPosition> location;
-        size_t size() const { return results ? results->objects.size() : pick.features.size(); }
+        std::shared_ptr<const chart::FoundObjects> found;
         void cancel() {
             if (pending) pending->operation.cancel();
             pending.reset();
         }
-        ~Objects() { cancel(); }
-    } objects;
+        ~Search() { cancel(); }
+    } search;
     ::chart::ManOverboard mob;
     ::chart::route::Tap placement;
     std::optional<::chart::widgets::PointerOwner> helmPress;

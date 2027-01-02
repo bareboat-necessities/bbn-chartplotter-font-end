@@ -314,13 +314,21 @@ void Helm::addPanel() {
     const Panel panel = model.panel;
     const auto r = area.body;
     auto& shade = ui.add<Illustration>(
-        [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
+        [panel](Painter& p, Rect b, const Theme&) {
+            // The chart beside What's here still shows the place.
+            if (panel != Panel::here) p.box(b, 0, rgb(0x030c19).with_opacity(.66f));
+        });
     shade.set_bounds(r);
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::here) {
+        shade.on_tap = [this] { open(Panel::none); };
+        return addHere();
+    }
+#endif
     if (panel == Panel::traffic) return addTraffic();
     if (panel == Panel::pilot && liveSession && !model.replay) return addPilot();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (panel == Panel::forecast) return addForecast();
-    if (panel == Panel::objects) return addObjects();
     if (panel == Panel::guidance || panel == Panel::nextLeg || panel == Panel::stopRoute)
         return addGuidance();
     if ((panel == Panel::anchor || panel == Panel::disarm) && liveSession && tools)

@@ -100,6 +100,54 @@ std::string elide(const Painter& p, std::string text, float size, bool bold, flo
     return text + "…";
 }
 
+std::vector<std::string> wrapped(const Painter& p, std::string_view text, float size, bool bold, float width, std::size_t lines) {
+    std::vector<std::string> out;
+    while (!text.empty() && out.size() < lines) {
+        std::size_t end = 0, space = 0;
+        while (end < text.size()) {
+            auto next = end + 1;
+            while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xc0) == 0x80) ++next;
+            if (end && p.measure(std::string(text.substr(0, next)), size, bold) > width) break;
+            if (std::string_view(" /\\").find(text[end]) != std::string_view::npos) space = end;
+            end = next;
+        }
+        if (out.size() + 1 == lines) {
+            out.push_back(elide(p, std::string(text), size, bold, width));
+            break;
+        }
+        if (end < text.size() && space) end = space + 1;
+        out.emplace_back(text.substr(0, end));
+        text.remove_prefix(end);
+    }
+    return out;
+}
+
+float FactRow::height(std::string_view text, float width) {
+    // Nobody can complete a cut path or warning from memory. Give it the lines it needs.
+    const auto letters = std::ranges::count_if(text, [](unsigned char c) { return (c & 0xc0) != 0x80; });
+    return 38 + 20.f * float(1 + int(float(letters) * 10 / (width - 44)));
+}
+
+void FactRow::draw(Frame& frame) {
+    auto& p = frame.paint;
+    const auto& t = frame.theme;
+    const auto b = bounds();
+    frame.readout(name + ": " + text);
+    p.box(b, 7, t.panel, level >= warning ? ink(level, t) : Color{}, 1);
+    float x = b.x + 14, y = b.y + 18;
+    p.text(elide(p, name, 17, true, b.width - 22), {x, y}, 17, t.text, Align::left, true);
+    y += 24;
+    const auto color = level >= warning ? ink(level, t) : t.blue;
+    if (level >= warning) {
+        mark(p, level, {x + 7, y}, 7, t);
+        x += 21;
+    }
+    for (const auto& line : wrapped(p, text, 15, true, b.right() - 8 - x)) {
+        p.text(line, {x, y}, 15, color, Align::left, true);
+        y += 20;
+    }
+}
+
 std::string ageText(std::chrono::duration<double> age) {
     const double s = std::max(0., age.count());
     if (s < 60) return std::format("{:.0f} s", std::floor(s));
@@ -386,7 +434,7 @@ void Helm::addChartNotice() {
         else bottom = anchor->y - 6;
     }
 #endif
-    ui.add<ChartNotice>([this] {
+    auto& notice = ui.add<ChartNotice>([this] {
           std::vector<Notice> lines;
           auto problem = worst(chartNotice(), scaleNotice());
           if (urgent(problem)) {
@@ -398,6 +446,11 @@ void Helm::addChartNotice() {
           if (depth.level == ok) depth.level = info;
           lines.push_back(std::move(depth));
           return lines;
-      }, s, fromTop).set_bounds({r.x + 9, fromTop ? top : bottom - h, width, h});
+      }, s, fromTop);
+    notice.set_bounds({r.x + 9, fromTop ? top : bottom - h, width, h});
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    queryView.notice = &notice;
+    queryView.noticeHome = notice.bounds();
+#endif
 }
 } // namespace helm

@@ -166,6 +166,7 @@ std::optional<std::chrono::milliseconds> Helm::Tools::wait() const {
     };
     if (storage != ::chart::MarkStore::Status::saved) limit(100ms);
     if (packs.waiting() || library.reading || library.measuring || updates.task) limit(200ms);
+    if (search.pending) limit(50ms);
     if (planner.pending())
         limit(50ms);
     else if (planner.reviewing())
@@ -255,9 +256,7 @@ bool Helm::toolInput(SDL_Event event) {
             return true;
         }
         if (key.sym == SDLK_F3 && model.page == Page::chart && model.panel == Panel::none) {
-            const auto r = area.chart;
-            inspectObjects({r.x + r.width / 2, r.y + r.height / 2}, true);
-            rebuild();
+            if (canQuery()) queryChart(middle(area.chart));
             return true;
         }
         if (key.sym == SDLK_F6) {
@@ -394,6 +393,7 @@ void Helm::updateTools() {
     }
     if (t.busy != chartBusy() || model.mobActive != t.mob.active()) {
         t.busy = chartBusy();
+        if (t.busy) closeQuery(); // Their consoles need the room.
         model.mobActive = t.mob.active();
         rebuild();
     }

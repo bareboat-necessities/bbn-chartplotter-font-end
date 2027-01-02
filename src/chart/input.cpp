@@ -11,7 +11,15 @@
 namespace helm {
 using namespace uwd;
 
+// The line about open water belongs to a place that moves away.
+void Helm::dropLine() {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (query.shown == Query::Shown::line) closeQuery();
+#endif
+}
+
 void Helm::orient(double rotation, double tilt) {
+    dropLine();
     const auto center = middle(area.chart);
     engine->actions().orient(rotation, tilt, {center.x, center.y});
     engine->processEvents();
@@ -20,6 +28,22 @@ void Helm::orient(double rotation, double tilt) {
 
 void Helm::orientDrag(Point motion) {
     orient(180.0 * motion.x / area.chart.width, -90.0 * motion.y / area.chart.height);
+}
+
+void Helm::press(Point at, Uint32 time) {
+    gesture.start = at;
+    gesture.pressed = time;
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (canQuery()) gesture.held = gpsd::Clock::now();
+#endif
+}
+
+// A finger that went up without a drag. The events tell how long it was down, even if a frame took long.
+void Helm::release(Point at, [[maybe_unused]] Uint32 time) {
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (gesture.held && time - gesture.pressed >= Uint32(holdTime.count())) return openHere(at);
+#endif
+    tapChart(at);
 }
 
 void Helm::chartTouch(const SDL_TouchFingerEvent& event) {
@@ -35,15 +59,17 @@ void Helm::chartTouch(const SDL_TouchFingerEvent& event) {
         if (finger != fingers.end() || !area.chart.contains(p)) return;
         gesture.device = event.touchId;
         gesture.button = 0;
-        gesture.start = fingers.empty() ? std::optional{p} : std::nullopt;
+        if (fingers.empty()) press(p, event.timestamp);
+        else gesture.start.reset(), gesture.held.reset();
         fingers.push_back({event.fingerId, p});
         return;
     }
     if (finger == fingers.end()) return;
     if (event.type == SDL_FINGERUP) {
-        if (gesture.start && std::hypot(p.x - gesture.start->x, p.y - gesture.start->y) <= 12) inspectTraffic(p);
         fingers.erase(finger);
+        if (gesture.start && std::hypot(p.x - gesture.start->x, p.y - gesture.start->y) <= 12) release(p, event.timestamp);
         gesture.start.reset();
+        gesture.held.reset();
         return;
     }
 
@@ -52,6 +78,7 @@ void Helm::chartTouch(const SDL_TouchFingerEvent& event) {
         const Point from = gesture.start.value_or(previous);
         if (gesture.start && std::hypot(p.x - from.x, p.y - from.y) <= 12) return;
         gesture.start.reset();
+        gesture.held.reset();
         pan({p.x - from.x, p.y - from.y});
     } else if (fingers.size() == 2) {
         // Keep the chart point under the moving midpoint throughout a pinch.
@@ -61,6 +88,7 @@ void Helm::chartTouch(const SDL_TouchFingerEvent& event) {
         const double ratio = before > 8 && after > 8 ? before / after : 1;
         if (previous != p) follow = false;
         if (ratio != 1) awaitingFirstFix = false;
+        dropLine();
         engine->actions().transform(ratio, {(previous.x + other.x) / 2, (previous.y + other.y) / 2},
                                            {(p.x + other.x) / 2, (p.y + other.y) / 2});
         engine->processEvents();
@@ -85,16 +113,17 @@ void Helm::chartInput(const SDL_Event& event) {
             (e.button == SDL_BUTTON_LEFT || e.button == SDL_BUTTON_RIGHT) && area.chart.contains(p)) {
             gesture.button = e.button;
             gesture.mouse = p;
-            if (e.button == SDL_BUTTON_LEFT) gesture.start = p;
+            if (e.button == SDL_BUTTON_LEFT) press(p, e.timestamp);
         }
         break;
     }
     case SDL_MOUSEBUTTONUP:
         if (event.button.which != SDL_TOUCH_MOUSEID && event.button.button == gesture.button) {
             if (gesture.start && std::hypot(event.button.x - gesture.start->x, event.button.y - gesture.start->y) <= 5)
-                inspectTraffic(*gesture.start);
+                release(*gesture.start, event.button.timestamp);
             gesture.button = 0;
             gesture.start.reset();
+            gesture.held.reset();
         }
         break;
     case SDL_MOUSEMOTION: {
@@ -104,6 +133,7 @@ void Helm::chartInput(const SDL_Event& event) {
         const Point delta{p.x - gesture.mouse.x, p.y - gesture.mouse.y};
         if (gesture.start && std::hypot(delta.x, delta.y) <= 5) break;
         gesture.start.reset();
+        gesture.held.reset();
         gesture.mouse = p;
         if (gesture.button == SDL_BUTTON_RIGHT)
             orientDrag(delta);

@@ -263,16 +263,29 @@ files. A failed load keeps the previous forecast available.
 
 ### Inspect and find chart objects
 
-Tap a chart object or choose **Objects** (**F3**) to inspect the chart center.
-Traffic picks take priority. **Next** cycles through overlapping objects and
-**More** pages through their attributes. The panel shows source, depth units
-and datum when available.
+Tap the chart to ask what is there:
 
-Enter a name or tap **Any type** to cycle through categories. **Search** looks
-through installed charts near the chart center in the background. **Next**
-cycles through results. **Locate** centers the chart and stops following the
-boat. **Cancel** stops a search. Closing the panel discards the results.
-Inspection is unavailable during MOB, route editing or anchor placement.
+- **An object** opens a small card: *Green can buoy 7, Fl G 4s*, and its distance and
+  bearing from the boat. A circle marks it on the chart. You need not hit it exactly.
+  **Next** goes through the others within reach: traffic first, then hazards, aids to
+  navigation, other points, lines and areas. **Details** lists everything that the chart
+  knows, with the chart edition. You can move the chart while the card is open.
+- **Open water** shows one line with the charted depth, its unit and datum, and the
+  position. It goes away when you move the chart, or after 10 seconds.
+
+Depths and clearances round to the safe side. **Depth unknown** and **datum unknown**
+mean that the chart does not say.
+
+**Hold** a finger on the chart to open **What's here**. It lists every object within
+reach, and it can **Add waypoint**, **Measure from here** or **Center here**.
+**Add waypoint** starts a new route there. An unfinished route stays among the saved ones.
+
+**Search** finds objects by name, type or both in the installed charts, the nearest to
+the chart center first. Tap a result to see it on the chart. This stops following the
+boat. The results stay until the next search.
+
+Tapping the chart does not ask anything while MOB, a route or the ruler is open, or while
+you place an anchor. With a keyboard, **F3** reads the center of the chart.
 
 ## Routes and measurement
 

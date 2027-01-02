@@ -15,11 +15,12 @@ struct GuidanceFixture {
 #include "ui/marks.hpp"
 #ifdef HELM_OBJECT_FIXTURE
 #include "chart/tools.hpp"
+#include <uwd/controls/keyboard.hpp>
 #include <chart_api/chart/coordinates.hpp>
 void writeObjectFixture(const std::filesystem::path&);
 namespace helm {
 struct ObjectFixture {
-    static auto& objects(Helm& app) { return app.tools->objects; }
+    static auto& search(Helm& app) { return app.tools->search; }
 };
 }
 #endif
@@ -841,35 +842,49 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.key(SDLK_F3);
         CHECK(f.app.state().panel == Panel::traffic);
         f.tap("Close");
-        f.tap("Objects");
-        CHECK(f.app.state().panel == Panel::objects);
+        f.tap("Search");
+        CHECK(f.app.state().panel == Panel::search);
         f.tap("Search"); // No name or type
-        f.tap("Any type");
-        CHECK(f.find("Marinas"));
-        f.tap("Search");
+        CHECK(f.find("Enter a name or choose a type"));
 #ifdef HELM_OBJECT_FIXTURE
-        auto& query = ObjectFixture::objects(f.app);
-        CHECK(query.pending);
-#endif
+        // Choosing a type is enough. The type button and its list work with a finger.
+        const auto choose = [&](std::string_view now, std::string_view type) {
+            f.tap(now);
+            f.pick(type);
+        };
+        auto& search = ObjectFixture::search(f.app);
+        choose("Any type", "Anchorages");
+        eventually(f, [&] { return !search.pending; });
+        CHECK(search.found && search.found->objects.empty() && f.find("Nothing found"));
+        choose("Anchorages", "Marinas");
+        CHECK(search.pending);
         f.key(SDLK_ESCAPE);
-        CHECK(f.app.state().panel == Panel::none);
-        f.key(SDLK_F3);
-        CHECK(f.find("Any type")); // Closed request cannot populate a new panel
-#ifdef HELM_OBJECT_FIXTURE
-        CHECK(!query.pending && !query.results);
-        f.tap("Any type");
-        f.tap("Marinas");
+        CHECK(f.app.state().panel == Panel::none && !search.pending);
         f.tap("Search");
-        eventually(f, [&] { return !query.pending; });
-        CHECK(query.results && !query.size() && query.message == "No matches");
-        f.tap("Close");
-        f.key(SDLK_F3);
-        f.tap("Any type");
+        CHECK(!search.found && f.find("Marinas")); // A closed request cannot fill a new page.
         f.tap("Search");
-        eventually(f, [&] { return !query.pending; });
-        CHECK(query.size() == 2 && query.location);
-        f.tap("Next");
-        CHECK(query.index == 1 && query.lines.front().find("Marina") != std::string::npos);
+        eventually(f, [&] { return !search.pending; });
+        CHECK(search.found->objects.size() == 2 && f.starting("Marina 1. ") && f.starting("Marina 2. "));
+        // Typing on the screen keyboard narrows it down.
+        f.tap("Name, for example Harbor Light");
+        const auto keyboard = [&] {
+            f.app.render();
+            for (const auto& child : f.app.controls().children())
+                if (dynamic_cast<const uwd::Keyboard*>(child.get())) return child->bounds();
+            return uwd::Rect{};
+        };
+        const auto keys = keyboard();
+        CHECK(keys.height > 100 && keys.bottom() <= 480);
+        f.tap(uwd::Point{keys.x + keys.width * .15f, keys.y + keys.height / 8}); // "w" of the first row
+        CHECK(search.name == "w");
+        f.key(SDLK_BACKSPACE);
+        SDL_Event typed{};
+        typed.type = SDL_TEXTINPUT;
+        typed.text.text[0] = '2';
+        CHECK(f.app.handle(typed) && search.name == "2");
+        f.tap("Search");
+        eventually(f, [&] { return !search.pending; });
+        CHECK(search.found->objects.size() == 1 && f.starting("Marina 2. ") && keyboard().empty());
 #endif
         f.app.snapshot(cache / "objects-800.png");
         SDL_SetWindowSize(window, 360, 640);
@@ -880,14 +895,16 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.app.render();
         f.app.snapshot(cache / "objects-360.png");
 #ifdef HELM_OBJECT_FIXTURE
-        const auto target = *query.location;
-        f.tap("Locate");
+        // A result shows on the chart, and its name in a card.
+        f.tap(f.text("Marina 2. "));
         CHECK(f.app.state().panel == Panel::none);
         const auto center = ::chart::toGeographic(f.app.view().center);
-        CHECK(std::abs(center.longitude - target.longitude) < .00001);
-#else
-        f.tap("Close");
+        CHECK(std::abs(center.longitude - .02) < .00001);
+        eventually(f, [&] { return f.starting("Marina 2. ") != nullptr; });
+        f.tap("Search"); // The results are still there.
+        CHECK(f.starting("Marina 2. "));
 #endif
+        f.tap("Back");
         SDL_SetWindowSize(window, 800, 480);
         CHECK(f.app.handle(resize));
         f.app.render();
@@ -915,8 +932,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.click(50, 80); // Routes
         f.app.render();
         CHECK(!routes());
-        f.key(SDLK_F3);
-        CHECK(f.app.state().panel != Panel::objects);
+        f.key(SDLK_F3); // Not while planning
+        CHECK(f.app.state().panel == Panel::none && !f.find("Details"));
         f.click(200, 130);
         f.click(380, 130);
         f.key(SDLK_RETURN);
@@ -934,7 +951,7 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.app.render();
         CHECK(f.app.state().page == Page::chart && f.app.state().mobActive);
         f.key(SDLK_F3);
-        CHECK(f.app.state().panel != Panel::objects && f.app.state().mobActive);
+        CHECK(f.app.state().panel == Panel::none && f.app.state().mobActive && !f.find("Details"));
         eventually(f, [&] { return ::chart::readManOverboard(cache).has_value(); });
         auto mark = ::chart::readManOverboard(cache);
         CHECK(mark && !mark->position);
@@ -1792,8 +1809,15 @@ void navigation(Fixture& f) {
     // Age the initial press past Depot's long-press deadline without sleeping.
     f.mouse(SDL_MOUSEBUTTONDOWN, 220, 200, 600);
     app.render();
-    CHECK(app.view() == initial && app.timeout() == -1);
+    CHECK(app.view() == initial && state.panel == Panel::none);
+#ifdef CHART_API_CHART_CAMERA_ONLY
+    CHECK(app.timeout() == -1);
+#else
+    CHECK(app.timeout() > 0 && app.timeout() <= 600); // For "What's here", until the press moves
+#endif
     f.mouse(SDL_MOUSEMOTION, 260, 230);
+    app.render();
+    CHECK(app.timeout() == -1);
     f.mouse(SDL_MOUSEBUTTONUP, 260, 230);
     CHECK(app.view().center != initial.center);
     f.key(SDLK_r);

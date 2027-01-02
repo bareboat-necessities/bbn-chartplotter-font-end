@@ -1,7 +1,7 @@
 /*
   Copyright (c) 2026 Mikhail Grushinskiy
 */
-#include "ui/drawing.hpp"
+#include "ui/status.hpp"
 #include <uwd/controls/button.hpp>
 #include <algorithm>
 #include <cmath>
@@ -46,6 +46,27 @@ Color status(const Track& track, const Theme& t) {
     return track.danger() >= 3 ? t.red : track.danger() || track.state == traffic::State::lost ? t.amber : t.blue;
 }
 }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+// A vessel on the card of a tap. The card reads it again with every frame.
+std::pair<charts::Sighting, Level> Helm::trafficSighting(const traffic::Identity& id) const {
+    charts::Sighting out;
+    out.rank = charts::Rank::traffic;
+    const auto found = trafficLayer.contacts.tracks.find(id);
+    if (found == trafficLayer.contacts.tracks.end()) {
+        out.title = id.label();
+        out.note = tr("No longer received");
+        return {out, Level::warning};
+    }
+    const auto& t = found->second;
+    const auto& r = *t.report;
+    out.title = r.ais && !r.ais->name.empty() ? r.ais->name : id.label();
+    out.note = r.type().empty() ? t.summary() : r.beacon == traffic::Beacon::none ? r.type() + " · " + t.summary() : t.summary();
+    const auto& a = t.estimate.approach;
+    out.facts.emplace_back("", range(t) + (a.seconds ? "  ·  " + approach(t) : ""));
+    return {out, t.danger() >= 3 ? Level::failure : t.danger() || t.state == traffic::State::lost ? Level::warning : Level::info};
+}
+#endif
+
 void Helm::openTraffic() {
     trafficDetails = trafficMore = false;
     trafficOffset = 0;

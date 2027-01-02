@@ -205,9 +205,13 @@ void Helm::monitorTraffic() {
         std::fputs("Traffic overlay update rejected\n", stderr);
     if (model.panel == Panel::traffic || !contacts.tracks.empty()) ui.invalidate();
 }
-void Helm::inspectTraffic(uwd::Point point) {
+void Helm::tapChart(uwd::Point point) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (choosingAnchor) return;
+    if (model.page != Page::radar) {
+        if (canQuery()) queryChart(point);
+        return;
+    }
 #endif
     overlap.clear();
     if (!trafficLayer.contacts.tracks.empty()) {
@@ -215,12 +219,7 @@ void Helm::inspectTraffic(uwd::Point point) {
         if (hits) for (const auto& hit : hits.value())
             if (auto id = trafficLayer.identity(hit.id)) overlap.push_back(*id);
     }
-    if (overlap.empty()) {
-#ifndef CHART_API_CHART_CAMERA_ONLY
-        inspectObjects(point, false);
-#endif
-        return;
-    }
+    if (overlap.empty()) return;
     trafficLayer.contacts.selected = overlap.front();
     trafficDetails = true;
     trafficMore = false;

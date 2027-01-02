@@ -6,8 +6,8 @@ each of them. When a step proves a part of it wrong, that step changes this page
 | Step | Scope | State |
 | --- | --- | --- |
 | 1 | Status strip, Status page, overzoom, depth units, coverage | Done |
-| 2 | Settings and chart maintenance | This change |
-| 3 | One touch to query the chart | Planned |
+| 2 | Settings and chart maintenance | Done |
+| 3 | One touch to query the chart | This change |
 | 4 | Header, Home and chart toolbar | Planned |
 | 5 | Gauge editing in place | Planned |
 | 6 | Layers, charts here, safety depth, tides and currents, orientation, relief | Planned |
@@ -56,8 +56,11 @@ Home (4)
 Chart page
 ├─ Toolbar (4): Search · Routes · Traffic · Weather · Measure · More
 │  └─ More: Layers (6) · Charts here (6) · Tides and currents (6) · Settings
-├─ Tap an object: card with its name; tap water: one line with depth and position (3)
-├─ Long press: What's here · Add waypoint · Measure from here · Center here (3)
+├─ Tap an object: card with its name ─→ Details, Next (3)
+├─ Tap water: one line with depth and position (3)
+├─ Long press: What's here, with all objects (3)
+│  └─ Add waypoint · Measure from here · Center here
+├─ Search: by name or type ─→ the object on the chart, with its card (3)
 └─ Compass: north up, course up, heading up, reset (6)
 
 Gauges (5)
@@ -167,12 +170,37 @@ At 360 × 640 the state moves under the name and the buttons keep their size.
 
 ```text
 Landscape: beside the point              Portrait: at the bottom of the chart
-┌──────────────────────────────┐         ┌──────────────────────────────────┐
-│ Green can buoy 7, Fl G 4s  ✕ │         │ Green can buoy 7, Fl G 4s      ✕ │
-│ 0.24 NM · 118° T             │         │ 0.24 NM · 118° T                 │
-│ [Details] [Next of 3] [Go to]│         │ [Details]  [Next of 3]  [Go to]  │
-└──────────────────────────────┘         └──────────────────────────────────┘
+┌──────────────────────────────┐         ┌──────────────────────────────┐ ┌─┐
+│ Green can buoy 7, Fl G 4s  ✕ │         │ Green can buoy 7, Fl G 4s  ✕ │ │+│
+│ Harbour Channel Buoy 7       │         │ Harbour Channel Buoy 7       │ ├─┤
+│ 0.24 NM · 118° T from boat   │         │ 0.24 NM · 118° T from boat   │ │−│
+│ [  Details  ] [ Next · 1/3 ] │         │ [  Details  ] [ Next · 1/3 ] │ └─┘
+└──────────────────────────────┘         └──────────────────────────────┘
+
+Open water, above the finger
+┌──────────────────────────────────────────────────┐
+│ Depth 10–20 m below MLLW · 42°21.15'N 071°01.6'W │
+└──────────────────────────────────────────────────┘
 ```
+
+### What's here (step 3)
+
+```text
+                                        ┌──────────────────────────────────┐  48
+                                        │ What's here                    ✕ │
+                                        │ Depth 10–20 m below MLLW         │
+        chart, with the spot            │ 42°21.15'N 071°01.6'W            │
+               ✕                        │ ┌──────────────────────────────┐ │
+                                        │ │ Green can buoy 7, Fl G 4s  › │ │
+                                        │ ├──────────────────────────────┤ │
+                                        │ │ Restricted area            › │ │
+                                        │ └──────────────────────────────┘ │
+                                        │ [Add waypoint][Measure][Center]  │
+                                        └──────────────────────────────────┘ 432
+```
+
+The sheet takes the side that the finger did not touch. In portrait it is at the top or
+at the bottom.
 
 ### Editing gauges, 800 × 480 (step 5)
 
@@ -216,6 +244,13 @@ look. The chart library draws it.
 ![Settings at 800 by 480](images/2-settings-800x480.png)
 
 [The same at 360 × 640](images/2-settings-360x640.png).
+
+Step 3, in Day, Dusk and Night: what a tap on a buoy did before, and does now, a tap on
+open water, What's here, and Search.
+
+![One touch at 800 by 480](images/3-query-800x480.png)
+
+[The same at 360 × 640](images/3-query-360x640.png).
 
 ### Where each fact comes from
 
@@ -329,3 +364,33 @@ Step 2:
 - The wind dial is the helm's own. The one in the widget library always says knots.
 - "Clear" is offered only for a value that is set. An unknown clearance stays
   unknown. It never turns into zero.
+
+Step 3:
+
+- Before, a tap needed to be within 8 pixels of a symbol, and depth areas counted as
+  objects. So a tap on a buoy often missed it, and a tap on water opened a large panel
+  with a depth area. Both are gone.
+- A tap reaches 24 pixels for symbols and 12 for lines. An area counts only under the
+  finger.
+- A symbol that the finger is right on, within 6 pixels, comes first. Then the order is
+  traffic, hazards, aids to navigation, other points, lines and areas, each by distance.
+- A light, a fog signal or a daymark belongs to the buoy or beacon that carries it. The
+  chart has separate records for them. The skipper sees one object.
+- Areas alone never open a card. Their names stand under the depth in the same line.
+- Depths round to the shallow side and clearances to the low side. "Datum unknown" and
+  "Depth unknown" are said, never left out.
+- A depth that a model made says so, in the same place where the datum would be.
+- The card marks its object on the chart. It stays while the chart moves. The line for
+  open water goes with the first drag, the next tap, or after 10 seconds.
+- The card keeps clear of the finger and of the buttons. The notice about the depth unit
+  makes room for it.
+- A long press counts after 0.6 seconds without moving. The time comes from the touch
+  events, so a slow screen does not turn a tap into a long press or the other way.
+- **Add waypoint** starts a new route. The planner saves an unfinished one first. While a
+  route is being followed the button is off, so nothing replaces that route by accident.
+  While a route is being planned a tap adds a point anyway, as before.
+- "Go to" left the card. It would start guidance without the route checks. **Add
+  waypoint** leads to them.
+- Search keeps its results, so that one can look at one after the other.
+- **F3** still reads the center of the chart, for keyboards. No button does.
+- On Radar a tap still picks targets only. The chart is not drawn there.

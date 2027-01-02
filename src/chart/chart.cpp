@@ -211,10 +211,10 @@ void Helm::addChart() {
               }, [this] { openForecast(); })
             .set_bounds({r.right() - 99 * area.scale, r.y + 64 * area.scale, 90 * area.scale, 48 * area.scale});
         if (!choosingAnchor && r.width >= 340 * area.scale) ui.add<HelmButton>(
-              "Objects", [](Painter& p, Rect b, const Theme& t) {
+              "Search", [](Painter& p, Rect b, const Theme& t) {
                   p.box(b.inset(2), 9, t.panel, t.border, 1);
-                  p.text("Objects", middle(b), 15, t.text, Align::center, true);
-              }, [this] { inspectObjects(middle(area.chart), true); })
+                  p.text("Search", middle(b), 15, t.text, Align::center, true);
+              }, [this] { open(Panel::search); })
             .set_bounds({r.x + 9 + 192 * area.scale, r.y + 9, 86 * area.scale, 48 * area.scale});
         if (!choosingAnchor && !tools->guidanceButton) ui.add<HelmButton>(
               "Routes", [](Painter& p, Rect b, const Theme& t) {
@@ -260,6 +260,9 @@ void Helm::addChart() {
               })
             .set_bounds({r.right() - size - 9, y, size, size});
     }
+#ifndef CHART_API_CHART_CAMERA_ONLY
+    if (!choosingAnchor) addQuery(); // Above the buttons
+#endif
 }
 
 } // namespace helm
