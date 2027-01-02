@@ -97,7 +97,7 @@ void Helm::connectionBack() {
     if (e.testing) vesselData.cancelTest();
     e.calibrating = e.preferring = false;
     if (!e.back())
-        open(Panel::settings);
+        leave(Panel::settings);
     else if (e.page <= Tab::details) {
         e.draft = sensors;
         if (e.index >= sensors.inputs.size() + 2) e.index = 0;

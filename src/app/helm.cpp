@@ -6,6 +6,7 @@
 #include "ui/emergency.hpp"
 #include "ui/connections/labels.hpp"
 
+#include <uwd/layout/scroll_view.hpp>
 #include <uwd/software_renderer.hpp>
 
 #include <cstdio>
@@ -32,7 +33,8 @@ Layout arrange(Rect screen, Page page, size_t count) {
     a.modeButton = a.compact ? Rect{w - 175, 0, 90, 48} : Rect{w - 238 * s, 0, 116 * s, 48 * s};
     const float mobWidth = a.compact ? 84 : 110 * s;
     a.mobButton = {w - mobWidth, 0, mobWidth, 48 * s};
-    a.body = {0, 48 * s, w, h - 88 * s};
+    // The status strip is a full touch target. Radar has its own controls there.
+    a.body = {0, 48 * s, w, h - (page == Page::radar ? 88 : 96) * s};
     if (page == Page::home || page == Page::radar) return a;
     a.chart = a.body;
     if (page == Page::chart) return a;
@@ -104,6 +106,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
     }
     options.portrayal.palette = static_cast<chart::Palette>(model.mode);
     engine = chart::Engine::create(options).value();
+    watchCharts();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_VULKAN) attach();
 #endif
@@ -119,7 +122,10 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
                                         .airDraftMeters = hull.airDraftMeters}).value();
         dimensionsInFeet = profile->data.at("units").value("dimensions", "m") == "ft";
     }
-    if (vulkan) tools = std::make_unique<Tools>(*engine, profile);
+    if (vulkan) {
+        tools = std::make_unique<Tools>(*engine, profile);
+        tools->readLibrary(*engine);
+    }
     canSetup = tools && profile;
 #endif
     recording = launch.record;
@@ -144,6 +150,7 @@ Helm::Helm(SDL_Window* window, std::filesystem::path preference, const Launch& l
         readings = vesselData.subscribe();
         refreshGps();
     }
+    refreshCharts();
     rebuild();
 }
 
@@ -171,6 +178,8 @@ void Helm::select(Mode mode) {
 
 void Helm::show(Page page) {
     if (page == Page::radar && !scope) return;
+    caller.reset();
+    packsCaller.reset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (std::exchange(choosingAnchor, false)) anchorChanged = true;
     if (tools && page != Page::chart && model.page == Page::chart) {
@@ -192,6 +201,8 @@ void Helm::show(Page page) {
 }
 
 void Helm::open(Panel panel) {
+    // The keypad belongs to the limits. Any other panel starts afresh.
+    if (panel != Panel::limitKeypad && model.panel != Panel::limitKeypad) caller.reset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (panel == Panel::guidance && tools) tools->guidanceError.clear();
     if (panel == Panel::anchor) {
@@ -288,7 +299,7 @@ bool Helm::shortcut(SDL_Keycode key) {
         } else if (model.panel == Panel::clearMob)
             open(Panel::mob);
         else if (model.panel != Panel::none)
-            open(Panel::none);
+            leave();
         else if (model.page != Page::home)
             show(Page::home);
         else
@@ -456,7 +467,9 @@ void Helm::refreshRadar() {
 }
 
 bool Helm::render() {
-    if (liveSession && !model.replay && model.panel == Panel::pilot && !hidden) {
+    if (liveSession && !model.replay && !hidden && model.panel == Panel::status) {
+        if (steering.update()) ui.invalidate();
+    } else if (liveSession && !model.replay && model.panel == Panel::pilot && !hidden) {
         const bool changed = steering.update();
         const bool heading = pilotHeading();
         if (!heading) steering.confirming = false;
@@ -490,12 +503,22 @@ bool Helm::render() {
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) { pollObjects(); pollForecast(); updateTools(); }
 #endif
+    // Status changes repaint the widgets in place. They must never rebuild them.
+    if (const auto now = gpsd::Clock::now(); aging(now) && now >= nextAge) {
+        const bool seconds = model.panel == Panel::status || now - *lastFix < std::chrono::minutes(1);
+        nextAge = now + std::chrono::seconds(seconds ? 1 : 15);
+        ui.invalidate();
+    }
+    if (refreshCharts()) ui.invalidate();
+    for (const auto& update : checkUpdates) update();
     const bool changed = ui.update(ReadingClock::now());
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (vulkan) {
         auto& render = engine->rendering();
         engine->processEvents();
         render.update().value();
+        engine->processEvents();
+        if (refreshCharts()) ui.invalidate(); // For the next frame.
         if (!changed && !render.needsFrame()) return false;
         auto result = render.renderFrame();
         if (drawError) std::rethrow_exception(drawError);
@@ -538,6 +561,8 @@ int Helm::timeout() const {
         limit(editor.now + std::chrono::milliseconds(500));
     if (model.page == Page::radar) limit(scope->nextTick);
     if (needsClock()) limit(clockRefresh);
+    if (aging(gpsd::Clock::now())) limit(nextAge);
+    else if (liveSession && !model.replay && lastFix) limit(*lastFix + fixQuiet);
     if (!model.replay && model.gps && model.gps->status == gpsd::Status::valid) limit(model.gps->expires);
     if (vulkan) {
 #ifndef CHART_API_CHART_CAMERA_ONLY
@@ -554,6 +579,8 @@ void Helm::rebuild() {
         steering.cancelGuide();
     }
     instrumentUpdates.clear();
+    checkUpdates.clear();
+    if (auto* list = std::exchange(statusList, nullptr)) statusOffset = list->offset();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (tools) {
         tools->updateGuidance = {};
@@ -597,10 +624,17 @@ void Helm::rebuild() {
         (editor.page==ConnectionEditor::Page::sources || editor.preferring));
     editor.list = nullptr;
     ui.set_insets({});
-    ui.set_language(model.panel==Panel::connections?boat::language():Language::en);
+    const bool translated = model.panel == Panel::connections || model.panel == Panel::status;
+    ui.set_language(translated ? boat::language() : Language::en);
     if (model.panel == Panel::instruments) {
         area.body.height = ui.bounds().height - area.body.y;
         addInstrumentEditor();
+        addHeader();
+        return;
+    }
+    if (model.panel == Panel::status) {
+        area.body.height = ui.bounds().height - area.body.y;
+        addStatusPage();
         addHeader();
         return;
     }

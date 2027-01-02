@@ -339,7 +339,9 @@ storage. The service opens it exclusively. REC indicates recording and
 REC ERR indicates that writing could not start or continue. A connection
 reload starts another file, appending .2, .3 and so on to the name.
 Locations and equipment names are sensitive. Keep recordings private.
-Recording is off by default.
+Recording is off by default. To start or stop it at sea, tap the status strip
+and use **Recording**. The sensors stay connected. These files are named
+`voyages/voyage-YYYYMMDD-HHMMSS.jsonl` beside the display preferences.
 
 Use `--replay voyage.jsonl` to review a voyage with all vessel inputs,
 radar, autopilot and persistent emergency marks isolated. The REPLAY

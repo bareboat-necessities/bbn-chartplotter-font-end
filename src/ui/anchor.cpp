@@ -82,7 +82,15 @@ void Helm::locateGuard() {
     ui.invalidate();
 }
 
+std::optional<Rect> Helm::anchorBounds() const {
+    if (!tools || model.page != Page::chart || !(choosingAnchor || (watch.guard() && !chartBusy()))) return {};
+    const auto r = area.chart;
+    return Rect{std::max(114.f, middle(r).x - 80), r.bottom() - 55, 160, 48};
+}
+
 void Helm::addAnchorChart() {
+    const auto bounds = anchorBounds();
+    if (!bounds) return;
     const auto r = area.chart;
     if (choosingAnchor) {
         auto& cross = ui.add<Illustration>([](Painter& p, Rect b, const Theme& t) {
@@ -114,7 +122,7 @@ void Helm::addAnchorChart() {
             anchorSelection = ::chart::ChartCoordinates(view(), size, size).geoAtScreen({size.x / 2, size.y / 2});
         }
         open(Panel::anchor);
-    }).set_bounds({std::max(114.f, middle(r).x - 80), r.bottom() - 55, 160, 48});
+    }).set_bounds(*bounds);
 }
 
 void Helm::addAnchor() {

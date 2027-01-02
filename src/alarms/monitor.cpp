@@ -71,6 +71,7 @@ void Helm::monitorScanners() {
         const auto id = source.substr(source.rfind('/') + 1);
         const bool selected = configured.contains(source);
         auto update = scanner.stream ? scanner.stream->take() : radar::AlarmUpdates{};
+        scanner.status = update.status;
         // Drain in order, even on disconnect. A clear and a recurrence can
         // both arrive between helm ticks. Never diff an incomplete snapshot.
         for (const auto& n : update.changes) {

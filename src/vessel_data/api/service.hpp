@@ -79,6 +79,7 @@ struct Playback {
     std::chrono::microseconds position{};
     double speed = 1;
     bool paused{}, ended{}, error{}, recording{};
+    bool pending{}; // A request to record or to stop has no answer yet.
 };
 // Quantities Mini would select if this connection had the highest priority.
 struct Candidate {
@@ -180,6 +181,10 @@ class Service {
     std::shared_ptr<const Snapshot> snapshot() const;
     Subscription subscribe() const;
     Playback playback() const;
+    // Record a live session to a new file from now on, or stop with an empty path.
+    // The connections stay open. Poll playback() for the outcome. Until it is there
+    // another request is refused, so it cannot close a file that is just opening.
+    bool record(std::filesystem::path);
     void pause(bool);
     bool speed(double);
     void seek(std::chrono::microseconds);

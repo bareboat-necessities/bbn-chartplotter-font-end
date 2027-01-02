@@ -114,6 +114,6 @@ void Helm::addForecast() {
         open(Panel::none);
     }, active);
     button("Overlay", 311, 1, 3, [this] { (void)engine->layers().toggle(chart::Layer::weather); }, active);
-    button("Close", 311, 2, 3, [this] { open(Panel::none); });
+    button("Close", 311, 2, 3, [this] { leave(); });
 }
 }

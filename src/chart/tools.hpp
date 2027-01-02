@@ -46,6 +46,13 @@ struct Helm::Tools {
     std::optional<::chart::MarkStore> store;
     ::chart::MarkStore::Status storage = ::chart::MarkStore::Status::saved;
     ::chart::navigation::Snapshot vessel;
+    // Read in the background. Without an answer the count is unknown, not zero.
+    struct Library {
+        std::optional<chart::PackTask> reading;
+        std::optional<size_t> installed;
+    } library;
+    void readLibrary(chart::Engine&);
+    bool pollLibrary(); // Returns whether the answer changed.
 
     Tools(chart::Engine&, const chart::setup::Profile*);
     ~Tools();

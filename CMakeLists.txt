@@ -58,8 +58,8 @@ if(HELM_INSTALLED_SDK)
 endif()
 FetchContent_Declare(chart_api
     ${chart_source_only}
-    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/602ba24e2eb23e29880c4ddfe948808f6e2fc046
-    URL_HASH SHA256=1070b9ab8eb66123176571157b9419b2e547d76871693b9f952919c688f7026e)
+    URL https://codeload.github.com/bareboat-necessities/bbn-chartplotter/tar.gz/b32b0f84e1a4bfcdd0df729e2c9b6d337109c38b
+    URL_HASH SHA256=0cf383507394c75f856e11005c0ba5d0566641a0e198b24dadfb7c7452573b2a)
 
 set(UWD_BUILD_VULKAN ${HELM_FULL_CHART})
 set(UWD_BUILD_SDL2 ON)
@@ -76,9 +76,9 @@ FetchContent_MakeAvailable(chart_api uwd)
 
 add_library(helm STATIC src/pilot/control.cpp src/ui/pilot.cpp src/alarms/limits.cpp src/ui/limits.cpp src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
      src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
-    src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp
+    src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp src/ui/status.cpp src/ui/checks.cpp
     src/traffic/contact.cpp src/traffic/encounter.cpp src/radar/contact.cpp src/ui/traffic.cpp
-    src/chart/chart.cpp src/chart/composition.cpp src/chart/input.cpp
+    src/chart/chart.cpp src/chart/status.cpp src/chart/composition.cpp src/chart/input.cpp
     src/radar/display.cpp src/radar/panel.cpp src/radar/scope.cpp)
 target_compile_definitions(helm PUBLIC SDL_MAIN_HANDLED NOMINMAX)
 include(cmake/json.cmake)
@@ -102,6 +102,9 @@ if(BUILD_TESTING)
     add_executable(vessel-chart-tests tests/vessel_data/chart.cpp)
     target_link_libraries(vessel-chart-tests PRIVATE helm SignalKMini::nmea0183)
     add_test(NAME vessel-chart COMMAND vessel-chart-tests)
+    add_executable(chart-status-tests tests/chart_status.cpp)
+    target_link_libraries(chart-status-tests PRIVATE helm)
+    add_test(NAME chart-status COMMAND chart-status-tests)
 endif()
 include(cmake/radar.cmake)
 target_link_libraries(helm PUBLIC CHART_API::ChartEngine uwd::sdl2 nlohmann_json::nlohmann_json)
@@ -159,13 +162,24 @@ if(BUILD_TESTING)
         target_link_libraries(helm-tests PRIVATE CHART_API::ChartTestFixtures)
         if(TARGET ChartTestFixtures)
             # Build the offline dataset with the chart's own GDAL include paths.
-            target_sources(ChartTestFixtures PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/chart_objects.cpp")
+            target_sources(ChartTestFixtures PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/chart_objects.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/chart_cell.cpp")
             target_compile_definitions(helm-tests PRIVATE HELM_OBJECT_FIXTURE)
         endif()
         target_compile_definitions(helm-tests PRIVATE HELM_GUIDANCE_FIXTURES)
     endif()
+    add_executable(status-tests tests/status.cpp)
+    target_include_directories(status-tests PRIVATE src)
+    target_link_libraries(status-tests PRIVATE helm)
+    add_test(NAME status COMMAND status-tests)
+    set_tests_properties(status PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy;LC_ALL=C")
+    if(HELM_FULL_CHART AND TARGET ChartTestFixtures)
+        target_link_libraries(status-tests PRIVATE CHART_API::ChartTestFixtures)
+        target_compile_definitions(status-tests PRIVATE HELM_CHART_CELL)
+    endif()
     if(MSVC)
         target_compile_options(helm-tests PRIVATE /utf-8)
+        target_compile_options(status-tests PRIVATE /utf-8)
     endif()
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
@@ -178,6 +192,10 @@ if(BUILD_TESTING)
     if(HELM_FULL_CHART AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         find_program(XVFB_RUN xvfb-run)
         if(XVFB_RUN)
+            if(TARGET ChartTestFixtures)
+                add_test(NAME status-display COMMAND "${XVFB_RUN}" -a -s "-screen 0 800x480x24" $<TARGET_FILE:status-tests> --display)
+                set_tests_properties(status-display PROPERTIES TIMEOUT 60 ENVIRONMENT "LC_ALL=C")
+            endif()
             add_test(NAME anchor-setup COMMAND "${XVFB_RUN}" -a -s "-screen 0 800x480x24" $<TARGET_FILE:helm-tests> --anchor-setup)
             set_tests_properties(anchor-setup PROPERTIES TIMEOUT 60)
             if(TARGET scanner-tests)

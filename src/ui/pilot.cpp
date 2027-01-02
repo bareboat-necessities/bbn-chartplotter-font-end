@@ -76,7 +76,7 @@ void Helm::addPilot() {
         button("Cancel guide", 210, 0, 2, [this] { steering.cancelGuide(); });
         button(steering.guideStep() == pilot::Controller::steps ? "Finish" : "Verified · Next", 210, 1, 2,
                [this] { steering.advanceGuide(); }, steering.canGuide());
-        button("Close", 282, 0, 1, [this] { open(Panel::none); });
+        button("Close", 282, 0, 1, [this] { leave(); });
         return;
     }
     if (steering.confirming) {
@@ -91,6 +91,6 @@ void Helm::addPilot() {
     if (columns == 3)
         button("Calibrate…", 282, 1, 3, [this] { steering.advanceGuide(); }, steering.canGuide());
     button("Standby", 282, 0, columns, [command] { command(Action::standby); }, available(Action::standby));
-    button("Close", 282, columns - 1, columns, [this] { open(Panel::none); });
+    button("Close", 282, columns - 1, columns, [this] { leave(); });
 }
 }

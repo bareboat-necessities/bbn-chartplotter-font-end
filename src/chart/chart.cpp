@@ -196,11 +196,12 @@ void Helm::addChart() {
           });
     surface.set_bounds(r);
     surface.set_touch_enabled(false);
+    addChartNotice();
 
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools && model.page != Page::radar && !choosingAnchor) addGuidanceButton();
+    if (tools) addGuidanceButton();
     if (tools && model.page == Page::chart) {
-        if (choosingAnchor || (watch.guard() && !chartBusy())) addAnchorChart();
+        addAnchorChart();
         if (chartBusy() && !choosingAnchor) return;
         if (!choosingAnchor) ui.add<HelmButton>(
               "Weather", [](Painter& p, Rect b, const Theme& t) {

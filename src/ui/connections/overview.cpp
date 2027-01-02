@@ -154,6 +154,19 @@ Reading boat::summary(Device d, const Preferences& prefs, const State& state, Cl
     return result;
 }
 
+void Helm::openDevice(Device d) {
+    auto& e = editor;
+    const auto r = summary(d, sensors, model, e.now, aisCount(trafficLayer.contacts));
+    e.device = d;
+    e.index = r.receiver.value_or(0);
+    e.proposal = sensors.preferred[d];
+    e.preferring = e.calibrating = e.removing = false;
+    if (d == Device::ais)
+        e.visit(r.receiver ? Tab::check : Tab::add, int(d));
+    else
+        e.visit(Tab::sources, int(d));
+}
+
 void Helm::addOverview() {
     auto& e = editor;
     e.now = Clock::now();
@@ -192,14 +205,7 @@ void Helm::addOverview() {
     if (home || devices || stats) title = label(title, ui.language());
     ui.add<HelmButton>(
           "Back",
-          [title](Painter& p, Rect b, const Theme& t) {
-              auto y = middle(b).y;
-              p.line({15, y}, {35, y}, 2, t.text);
-              p.line({15, y}, {23, y - 8}, 2, t.text);
-              p.line({15, y}, {23, y + 8}, 2, t.text);
-              p.text(title, {45, y}, 21, t.text, Align::left, true, b.width - 49);
-          },
-          [this] { connectionBack(); })
+          backTitle(title), [this] { connectionBack(); })
         .set_bounds({0, frame.y + 4, right, 50});
     Rect body{10, frame.y + 62, frame.width - 20, frame.height - 70};
     auto column = [this](Rect box) -> ScrollView& {
@@ -257,18 +263,10 @@ void Helm::addOverview() {
                         p.line({b.right() - 20, y - 6}, {b.right() - 14, y}, 2, t.muted);
                         p.line({b.right() - 20, y + 6}, {b.right() - 14, y}, 2, t.muted);
                     },
-                    [this, &e, d, show] {
+                    [this, d] {
                         if (model.replay) return open(Panel::playback);
                         if (d == Device::autopilot) return open(Panel::pilot);
-                        auto r = show();
-                        e.device = d;
-                        e.index = r.receiver.value_or(0);
-                        e.proposal = sensors.preferred[d];
-                        e.preferring = e.calibrating = e.removing = false;
-                        if (d == Device::ais)
-                            e.visit(r.receiver ? Tab::check : Tab::add, int(d));
-                        else
-                            e.visit(Tab::sources, int(d));
+                        openDevice(d);
                     });
                 list.set_size(row, height);
                 if (e.focus == int(d)) focus = &row;

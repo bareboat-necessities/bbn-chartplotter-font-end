@@ -4,6 +4,7 @@
 
 #include "chart/tools.hpp"
 #include <chart_api/chart/sources.hpp>
+#include <algorithm>
 #include <iostream>
 
 namespace helm {
@@ -40,7 +41,31 @@ Helm::Tools::Tools(chart::Engine& engine, const chart::setup::Profile* profile)
                     profile->data.at("units").value("dimensions", "m") == "ft");
 }
 
-Helm::Tools::~Tools() { save(); }
+Helm::Tools::~Tools() {
+    if (library.reading) library.reading->operation.cancel();
+    save();
+}
+
+void Helm::Tools::readLibrary(chart::Engine& engine) {
+    if (library.reading) library.reading->operation.cancel();
+    library.reading.reset();
+    if (auto task = engine.storage().installedPacks()) library.reading = std::move(task).value();
+}
+
+bool Helm::Tools::pollLibrary() {
+    using enum chart::OperationState;
+    if (!library.reading) return false;
+    const auto state = library.reading->operation.state();
+    if (state == queued || state == running || state == paused) return false;
+    const auto before = library.installed;
+    library.installed.reset();
+    if (const auto report = library.reading->result())
+        library.installed = std::ranges::count_if(report.value()->packs, [](const chart::PackInfo& pack) {
+            return !pack.installedRevision.empty() && (pack.type == "vector" || pack.type == "virtual");
+        });
+    library.reading.reset();
+    return before != library.installed;
+}
 
 // Only the live GPS session may read or replace a real emergency mark.
 void Helm::Tools::restore() {
@@ -85,7 +110,7 @@ std::optional<std::chrono::milliseconds> Helm::Tools::wait() const {
         if (!delay || ms < *delay) delay = ms;
     };
     if (storage != ::chart::MarkStore::Status::saved) limit(100ms);
-    if (packs.waiting()) limit(200ms);
+    if (packs.waiting() || library.reading) limit(200ms);
     if (planner.pending())
         limit(50ms);
     else if (planner.reviewing())
@@ -296,10 +321,20 @@ void Helm::updateTools() {
     if (!t.mob.active()) t.framing = false;
     refreshMarkStorage();
     if (t.packs.tick()) engine->rendering().requestFrame();
+    if (t.pollLibrary()) ui.invalidate();
     if (t.planner.finish(*engine)) engine->rendering().requestFrame();
     if (auto target = std::exchange(t.planner.locate, {})) {
         follow = false;
         (void)engine->actions().centerOn(*target);
+    }
+    if (packsCaller && !t.packs.open()) {
+        const auto back = *std::exchange(packsCaller, {});
+        t.readLibrary(*engine);
+        if (model.panel == Panel::none) {
+            show(back.page);
+            open(back.panel);
+            rebuild();
+        }
     }
     if (t.busy != chartBusy() || model.mobActive != t.mob.active()) {
         t.busy = chartBusy();

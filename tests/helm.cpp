@@ -1,4 +1,4 @@
-#include "app/helm.hpp"
+#include "fixture.hpp"
 #include "app/launch.hpp"
 #ifdef HELM_GUIDANCE_FIXTURES
 #include "ui/route/guidance.hpp"
@@ -51,113 +51,7 @@ struct SetupFixture {
 namespace {
 using namespace helm;
 
-#define CHECK(condition)                                                                                     \
-    do {                                                                                                     \
-        if (!(condition))                                                                                    \
-            throw std::runtime_error("line " + std::to_string(__LINE__) + " failed: " #condition);           \
-    } while (false)
-
-struct Fixture {
-    SDL_Window* window;
-    Helm app{window, "test-mode"};
-
-    void key(SDL_Keycode code, bool repeat = false) {
-        SDL_Event event{};
-        event.type = SDL_KEYDOWN;
-        event.key.keysym.sym = code;
-        event.key.repeat = repeat;
-        CHECK(app.handle(event));
-    }
-
-    void mouse(Uint32 type, int x, int y, Uint32 ageMs = 0, Uint8 button = SDL_BUTTON_LEFT) {
-        SDL_Event event{};
-        event.type = type;
-        event.common.timestamp = SDL_GetTicks() - ageMs;
-        if (type == SDL_MOUSEMOTION) {
-            event.motion.state = SDL_BUTTON(button);
-            event.motion.x = x;
-            event.motion.y = y;
-        } else {
-            event.button.button = button;
-            event.button.x = x;
-            event.button.y = y;
-        }
-        CHECK(app.handle(event));
-    }
-
-    void click(int x, int y) {
-        mouse(SDL_MOUSEBUTTONDOWN, x, y);
-        mouse(SDL_MOUSEBUTTONUP, x, y);
-    }
-
-    void touch(Uint32 type, float x, float y, SDL_FingerID id = 1, Uint32 ageMs = 0) {
-        SDL_Event event{};
-        event.type = type;
-        event.tfinger.timestamp = SDL_GetTicks() - ageMs;
-        event.tfinger.windowID = SDL_GetWindowID(window);
-        event.tfinger.fingerId = id;
-        event.tfinger.touchId = 2;
-        event.tfinger.x = x;
-        event.tfinger.y = y;
-        CHECK(app.handle(event));
-    }
-
-    const uwd::Widget* find(std::string_view label, const uwd::Container* root = nullptr) {
-        if (!root) {
-            app.render();
-            root = &app.controls();
-        }
-        for (const auto& child : root->children()) {
-            if (child->readout() == label) return child.get();
-            if (auto group = dynamic_cast<const uwd::Container*>(child.get()))
-                if (auto match = find(label, group)) return match;
-        }
-        return nullptr;
-    }
-    void tap(std::string_view label) {
-        auto button = find(label);
-        if (!button) throw std::runtime_error("Missing " + std::string(label));
-        auto b = button->bounds();
-        CHECK(b.height >= 48 && b.width >= 48);
-        int w,h;
-        SDL_GetWindowSize(window, &w, &h);
-        const float x = (b.x + b.width/2)/w, y = (b.y + b.height/2)/h;
-        CHECK(x>0 && x<1 && y>0 && y<1);
-        touch(SDL_FINGERDOWN, x,y);
-        touch(SDL_FINGERUP, x,y);
-    }
-
-    void resize(int width, int height) {
-        SDL_SetWindowSize(window, width, height);
-        SDL_Event event{};
-        event.type = SDL_WINDOWEVENT;
-        event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
-        CHECK(app.handle(event));
-        auto minute = [] { return std::chrono::floor<std::chrono::minutes>(std::chrono::system_clock::now()); };
-        const auto before = minute();
-        CHECK(app.render());
-        const auto* surface = SDL_GetWindowSurface(window);
-        CHECK(surface && surface->w == width && surface->h == height);
-        CHECK(app.layout().body.width == width);
-        // A slow first frame can straddle the header's UTC minute refresh.
-        // Still require an idle renderer immediately after that refresh.
-        if (app.render()) {
-            CHECK(before != minute());
-            CHECK(!app.render());
-        }
-    }
-};
-
 #ifndef CHART_API_CHART_CAMERA_ONLY
-void eventually(Fixture& f, auto check) {
-    auto end = gpsd::Clock::now() + std::chrono::seconds(6);
-    while (!check()) {
-        CHECK(gpsd::Clock::now() < end);
-        SDL_Delay(15);
-        f.app.render();
-    }
-}
-
 #ifdef HELM_GUIDANCE_FIXTURES
 // Use the same offline chart and routing service as the route console tests.
 void guidance(SDL_Window* window, const std::filesystem::path& cache) {
@@ -205,6 +99,7 @@ void guidance(SDL_Window* window, const std::filesystem::path& cache) {
     CHECK(live()->target == "Channel East" && live()->destination == "North Pier");
     CHECK(live()->side == api::TrackSide::starboard && live()->waypointEta && live()->destinationEta);
     CHECK(::chart::app::routeClock(sys_days{2026y/May/2}, sys_days{2026y/May/3} + 2h + 5min) == "02:05 +1d");
+    CHECK(f.find("Guidance") && f.covered().empty());
     f.tap("Guidance");
     CHECK(f.app.state().panel == Panel::guidance);
     auto parity = [&] {
@@ -307,6 +202,25 @@ void guidance(SDL_Window* window, const std::filesystem::path& cache) {
     f.tap("Stop");
     f.tap("Confirm stop");
     CHECK(!live() && !f.find("Guidance") && f.find("Routes"));
+
+    // Above the route console the chart notice makes room for the button.
+    routing.saveRoute("viewer", route).value();
+    auto chord = [&](SDL_Keycode code) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.sym = code;
+        event.key.keysym.mod = KMOD_LCTRL | KMOD_LALT;
+        f.app.handle(event);
+    };
+    chord(SDLK_l);
+    eventually(f, [&] {
+        fix({-.00008, .001});
+        chord(SDLK_g);
+        return live() && f.find("Guidance");
+    });
+    const auto* below = f.notice();
+    CHECK(below->bounds().y > f.find("Guidance")->bounds().bottom() && f.covered().empty());
+    CHECK(below->bounds().bottom() < 240);
 }
 #endif
 
@@ -1804,7 +1718,7 @@ void chartGestures(Fixture& f) {
     rightDrag(765, 80); // Reset button.
     CHECK(app.view() == initial);
     rightDrag(200, 200);
-    CHECK(app.view().rotation == 18 && app.view().tilt == 11.25);
+    CHECK(app.view().rotation == 18 && std::abs(app.view().tilt - 90.0 * 49 / r.height) < .001);
     CHECK(app.view().center == initial.center);
     f.click(765, 80);
     CHECK(app.view() == initial);

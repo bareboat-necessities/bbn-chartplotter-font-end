@@ -43,4 +43,7 @@ class HelmButton final : public uwd::Control {
 };
 
 uwd::Theme palette(Mode mode);
+std::string positionText(chart::GeoPosition position);
+// The title of a full page, as the button that leaves it.
+Artwork backTitle(std::string title);
 } // namespace helm

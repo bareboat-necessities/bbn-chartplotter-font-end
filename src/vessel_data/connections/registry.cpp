@@ -235,7 +235,7 @@ void runConnections(std::stop_token stop, Model& model, const Options& options, 
         while (!stop.stop_requested()) {
             if (local.empty() && options.signalk.empty()) {
                 std::unique_lock lock(box.mutex);
-                box.testRequested.wait(lock, stop, [&] { return probe.pending(); });
+                box.testRequested.wait(lock, stop, [&] { return probe.pending() || box.journal; });
                 if (stop.stop_requested()) break;
             }
             tick();
