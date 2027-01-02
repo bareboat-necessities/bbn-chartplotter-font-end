@@ -27,6 +27,11 @@ if(BUILD_TESTING)
                 target_link_libraries(scanner-tests PRIVATE helm)
                 add_test(NAME scanner-alarms COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/scanner.py" $<TARGET_FILE:scanner-tests>)
                 set_tests_properties(scanner-alarms PROPERTIES TIMEOUT 30 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+                if(HELM_FULL_CHART)
+                    add_test(NAME background-targets COMMAND "${Python3_EXECUTABLE}"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/tests/scanner.py" $<TARGET_FILE:scanner-tests> targets)
+                    set_tests_properties(background-targets PROPERTIES TIMEOUT 50 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+                endif()
                 foreach(mode readonly no-compass reconnect range replay commands failure http-error no-reply unsupported disabled
                              targets slow-refresh revoke)
                     add_test(NAME radar-${mode} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.py"

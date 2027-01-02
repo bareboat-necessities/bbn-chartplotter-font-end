@@ -17,7 +17,7 @@ std::string Identity::label() const {
 }
 std::string Identity::source() const {
     if (mmsi) return label();
-    return std::format("{}/{}/{}/{}/{}", provider, scanner, channel, generation, track);
+    return std::format("{}/{}/{}/{}/{}/{}", provider, scanner, channel, generation, track, acquisition);
 }
 std::string_view label(State s) {
     switch (s) {

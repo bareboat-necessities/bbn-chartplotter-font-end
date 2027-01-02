@@ -36,9 +36,11 @@ plus the selection. The list retains every contact.
   Provider CPA and TCPA retain their own values in metres and seconds, with provider UTC
   when present. Details label the converted nautical miles and minutes separately.
   Only explicit ground speed and true ground course qualify for local prediction.
-* Radar monitoring requires a live channel on the Radar page. Overlay and split views
-  can show AIS and radar together. Leaving Radar, opening Source, hiding the window or
-  losing the stream stops monitoring that channel. Alarms shows the unavailable source.
+* The live helm monitors the selected and overlay radar channels on every page,
+  including during source selection, display sleep and while minimized. Only the
+  active Radar view needs spokes. Predictions require timestamped geographic
+  tracks with aligned true heading, GNSS and antenna offsets. Missing registration,
+  a lost feed or unsupported tracking shows as unavailable in Alarms.
   Scanner simulation and replay are excluded from live traffic. Voyage replay disables
   radar and uses recorded AIS and ownship time. Acquire and cancel remain in the scanner's
   Targets controls with the existing authorization checks and confirmation.

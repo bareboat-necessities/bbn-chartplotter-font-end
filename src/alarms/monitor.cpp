@@ -59,6 +59,9 @@ void Helm::monitorScanners() {
         auto source = primary.root + "/" + id;
         configured.insert(source);
         auto& scanner = scanners[source];
+        if (!scanner.targets)
+            scanner.targets = std::make_unique<radar::TargetStream>(radar::Selection{primary.root, id},
+                                                                    model.equipment.compass);
         if (!scanner.stream)
             scanner.stream = std::make_unique<radar::AlarmStream>(radar::Selection{primary.root, id});
     }
@@ -109,9 +112,22 @@ void Helm::monitorScanners() {
                                  Status::unavailable});
         else
             alarmService.resolve(monitoring);
+        Key coverage{Condition::monitoring, source + "/targets"};
         if (!selected) {
+            alarmService.resolve(coverage);
+            if (scanner.targets) nextTraffic = {};
+            scanner.targets.reset();
             scanner.stream.reset();
             if (scanner.active.empty() && !scanner.overflow) scanners.erase(current);
+        } else if (auto now = radar::Clock::now(); now >= scanner.nextPoll) {
+            scanner.nextPoll = now + std::chrono::milliseconds(500);
+            nextTraffic = {};
+            auto status = scanner.targets->poll();
+            if (status == radar::Monitoring::lost)
+                alarmService.report({coverage, Severity::notice, id + " · target monitoring unavailable",
+                                     Status::unavailable});
+            else
+                alarmService.resolve(coverage);
         }
     }
 }

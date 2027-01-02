@@ -16,7 +16,7 @@ namespace helm::traffic {
 struct Identity {
     int32_t mmsi{};
     std::string provider, scanner, channel, track;
-    uint64_t generation{};
+    uint64_t generation{}, acquisition{};
     auto operator<=>(const Identity&) const = default;
     bool radar() const { return !mmsi; }
     std::string label() const;

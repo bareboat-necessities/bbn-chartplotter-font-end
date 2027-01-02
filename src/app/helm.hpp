@@ -215,6 +215,8 @@ class Helm {
     double shallowMetres{};
     struct Scanner {
         std::unique_ptr<radar::AlarmStream> stream;
+        std::unique_ptr<radar::TargetStream> targets;
+        radar::RadarTime nextPoll{};
         std::map<std::string, int64_t> stamps;
         std::set<std::string> active;
         bool overflow{};

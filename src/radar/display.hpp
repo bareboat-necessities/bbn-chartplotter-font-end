@@ -14,6 +14,20 @@ enum class ViewMode { scope, overlay, split };
 enum class Sheet { main, tune, source, measure, targets, zone, confirm };
 enum class Orientation { head, north, course };
 
+// Fixed, metadata-only consumer. No authority, command or spoke interface.
+class TargetStream {
+    Client client;
+    Selection channel;
+    traffic::Reports reports;
+public:
+    TargetStream(Selection selected, bool compass) : client(compass), channel(std::move(selected)) {
+        client.display(channel, Client::settings);
+    }
+    const traffic::Reports& tracks() const { return reports; }
+    Monitoring poll();
+};
+Monitoring monitorTargets(const State&, const Selection&, traffic::Reports&, RadarTime, int64_t wall);
+
 struct Display {
     explicit Display(bool useCompass = true) : client(useCompass) {}
 
@@ -25,6 +39,7 @@ struct Display {
     State data;
     std::vector<Observation> rows;
     traffic::Reports tracks;
+    bool monitored{};
     void updateTracks();
     ViewMode view = ViewMode::scope;
     Sheet sheet = Sheet::main;
