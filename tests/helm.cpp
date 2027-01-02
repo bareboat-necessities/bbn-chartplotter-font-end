@@ -733,6 +733,28 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
                 if (child->readout() == "Routes") return true;
             return false;
         };
+        f.tap("Objects");
+        CHECK(f.app.state().panel == Panel::objects);
+        f.tap("Search"); // No name or type
+        f.tap("Any type");
+        CHECK(f.find("Marinas"));
+        f.app.snapshot(cache / "objects-800.png");
+        f.tap("Search");
+        f.key(SDLK_ESCAPE);
+        CHECK(f.app.state().panel == Panel::none);
+        f.key(SDLK_F3);
+        CHECK(f.find("Any type")); // Closed request cannot populate a new panel
+        SDL_SetWindowSize(window, 360, 640);
+        SDL_Event resize{};
+        resize.type = SDL_WINDOWEVENT;
+        resize.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+        CHECK(f.app.handle(resize));
+        f.app.render();
+        f.app.snapshot(cache / "objects-360.png");
+        f.tap("Close");
+        SDL_SetWindowSize(window, 800, 480);
+        CHECK(f.app.handle(resize));
+        f.app.render();
         CHECK(routes());
         const auto chart = f.app.layout().chart;
         const ::chart::Point viewport{chart.width, chart.height};
@@ -757,6 +779,8 @@ void chartTools(SDL_Window* window, const std::filesystem::path& cache) {
         f.click(50, 80); // Routes
         f.app.render();
         CHECK(!routes());
+        f.key(SDLK_F3);
+        CHECK(f.app.state().panel != Panel::objects);
         f.click(200, 130);
         f.click(380, 130);
         f.key(SDLK_RETURN);

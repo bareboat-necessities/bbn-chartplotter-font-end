@@ -335,6 +335,9 @@ void Helm::addPanel() {
     shade.set_bounds(r);
     if (panel == Panel::traffic) return addTraffic();
 #ifndef CHART_API_CHART_CAMERA_ONLY
+    if (panel == Panel::objects) return addObjects();
+#endif
+#ifndef CHART_API_CHART_CAMERA_ONLY
     if (panel == Panel::guidance || panel == Panel::nextLeg || panel == Panel::stopRoute)
         return addGuidance();
     if ((panel == Panel::anchor || panel == Panel::disarm) && liveSession && tools)

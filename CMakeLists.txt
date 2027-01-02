@@ -101,7 +101,7 @@ if(HELM_FULL_CHART)
     endif()
     target_sources(helm PRIVATE src/anchor/watch.cpp src/ui/anchor.cpp src/ui/man_overboard.cpp src/ui/marks.cpp src/ui/mark_store.cpp src/ui/boat_setup.cpp
         src/ui/route/actions.cpp src/ui/route/planner.cpp src/ui/route/console.cpp src/ui/route/touch.cpp src/ui/guidance.cpp
-        src/chart/tools.cpp)
+        src/chart/tools.cpp src/ui/objects.cpp)
     target_link_libraries(helm PUBLIC CHART_API::ChartTools)
 endif()
 if(MSVC)

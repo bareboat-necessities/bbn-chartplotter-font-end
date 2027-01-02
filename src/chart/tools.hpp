@@ -4,6 +4,7 @@
 
 #pragma once
 #include "app/helm.hpp"
+#include <chart_api/chart/queries.hpp>
 #include "ui/man_overboard.hpp"
 #include "ui/mark_store.hpp"
 #include "ui/route/planner.hpp"
@@ -13,6 +14,21 @@
 namespace helm {
 // All chart tools use coordinates local to the active chart viewport.
 struct Helm::Tools {
+    struct Objects {
+        std::string name, message;
+        size_t category{}, index{}, offset{};
+        std::optional<chart::QueryTask<chart::FoundObjects>> pending;
+        std::shared_ptr<const chart::FoundObjects> results;
+        chart::PickResult pick;
+        std::vector<std::string> lines;
+        std::optional<chart::GeoPosition> location;
+        size_t size() const { return results ? results->objects.size() : pick.features.size(); }
+        void cancel() {
+            if (pending) pending->operation.cancel();
+            pending.reset();
+        }
+        ~Objects() { cancel(); }
+    } objects;
     ::chart::ManOverboard mob;
     ::chart::route::Tap placement;
     std::optional<::chart::widgets::PointerOwner> helmPress;
