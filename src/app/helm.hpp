@@ -273,6 +273,7 @@ class Helm {
     Notice gpsNotice() const;
     void addStatusStrip();
     void addChartNotice();
+    std::optional<uwd::Rect> anchorBounds() const, guidanceBounds() const; // Of their buttons, if shown.
 
     // The Status page. See ui/checks.cpp.
     uwd::ScrollView* statusList{};

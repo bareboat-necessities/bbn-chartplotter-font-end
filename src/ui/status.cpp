@@ -369,15 +369,21 @@ void Helm::addStatusStrip() {
 void Helm::addChartNotice() {
     const auto r = area.chart;
     const float s = area.scale, h = 52 * s;
+    // Leave the zoom buttons and, without a renderer, the drawn scale bar free.
+    float width = r.width - 48 * s - 27, top = r.y + 9, bottom = r.bottom() - (vulkan ? 9 : 62);
     bool fromTop{};
 #ifndef CHART_API_CHART_CAMERA_ONLY
     // The consoles for MOB, routes and measuring take the lower edge, and the
     // chart manager takes the page.
     fromTop = tools && chartBusy();
     if (fromTop && tools->packs.open()) return;
+    if (fromTop && guidanceBounds()) top = guidanceBounds()->bottom() + 6;
+    if (const auto anchor = anchorBounds(); anchor && !fromTop) {
+        // Beside the anchor button if there is room for the longest warning, or above it.
+        if (const float beside = anchor->x - r.x - 18; beside >= 260 * s) width = std::min(width, beside);
+        else bottom = anchor->y - 6;
+    }
 #endif
-    // Leave the zoom buttons and, without a renderer, the drawn scale bar free.
-    const float width = r.width - 48 * s - 27, bottom = r.bottom() - (vulkan ? 9 : 62);
     ui.add<ChartNotice>([this] {
           std::vector<Notice> lines;
           auto problem = worst(chartNotice(), scaleNotice());
@@ -390,6 +396,6 @@ void Helm::addChartNotice() {
           if (depth.level == ok) depth.level = info;
           lines.push_back(std::move(depth));
           return lines;
-      }, s, fromTop).set_bounds({r.x + 9, fromTop ? r.y + 9 : bottom - h, width, h});
+      }, s, fromTop).set_bounds({r.x + 9, fromTop ? top : bottom - h, width, h});
 }
 } // namespace helm

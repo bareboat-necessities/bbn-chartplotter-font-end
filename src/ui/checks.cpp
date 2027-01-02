@@ -156,7 +156,9 @@ Check Helm::forecastCheck() const {
         } else if (!weather.diagnostic.empty()) {
             s = {failure, tr("Failed"), {}, weather.diagnostic};
         }
-        if (const auto busy = chartTaskOpen(); !busy.empty()) {
+        auto busy = chartTaskOpen();
+        if (tools->packs.open()) busy = tr("Close the chart manager first");
+        if (!busy.empty()) {
             check.enabled = false;
             s.detail = busy;
         }
@@ -182,25 +184,37 @@ Check Helm::recordingCheck() const {
         return check;
     }
     check.action = status.recording ? tr("Stop") : tr("Start");
+    check.enabled = !status.pending;
     return check;
 }
 
 Check Helm::storageCheck() const {
-    std::filesystem::path place = preference.parent_path();
+    // Each of these can be on a drive of its own. The fullest one counts.
+    std::vector<std::pair<std::string, std::filesystem::path>> places{{tr("Recordings"), preference.parent_path()}};
 #ifndef CHART_API_CHART_CAMERA_ONLY
-    if (tools) place = tools->cache;
+    if (tools) {
+        places.emplace_back(tr("Routes and chart cache"), tools->cache);
+        if (const auto packs = engine->options().snapshot().storage.packDirectory; !packs.empty())
+            places.emplace_back(tr("Chart packs"), packs);
+    }
 #endif
-    if (place.empty()) place = ".";
     Check check;
     auto& s = check.state;
-    std::error_code error;
-    const auto space = std::filesystem::space(place, error);
-    if (error) s = {Level::unknown, tr("Unknown"), {}, tr("Cannot read the free space")};
-    else {
-        const auto room = double(space.available);
-        s = {room < roomCritical ? failure : room < roomLow ? warning : ok, tr("{} free", sizeText(room)), {},
-             tr("Charts, routes and recordings")};
+    std::optional<double> least, most;
+    for (const auto& [name, place] : places) {
+        std::error_code error;
+        const auto room = double(std::filesystem::space(place.empty() ? "." : place, error).available);
+        if (error) {
+            s = {Level::unknown, tr("Unknown"), {}, name + ": " + tr("Cannot read the free space")};
+            least.reset();
+            break;
+        }
+        most = std::max(room, most.value_or(room));
+        if (least && room >= *least) continue;
+        least = room;
+        s = {room < roomCritical ? failure : room < roomLow ? warning : ok, tr("{} free", sizeText(room)), {}, name};
     }
+    if (least == most) s.detail = tr("Charts, routes and recordings");
     if (model.mobWarning != MobWarning::none)
         s = {failure, model.mobWarning == MobWarning::unsaved ? tr("MOB mark not saved") : tr("Old MOB may return"),
              {}, s.title};
@@ -226,6 +240,7 @@ void Helm::toggleRecording() {
     // The recorder answers a moment later. A double tap must not ask twice.
     const auto tapped = gpsd::Clock::now();
     if (tapped - std::exchange(recordingAsked, tapped) < std::chrono::milliseconds(700)) return;
+    if (vesselData.playback().pending) return;
     recordingProblem.clear();
     if (vesselData.playback().recording) {
         recording.clear();

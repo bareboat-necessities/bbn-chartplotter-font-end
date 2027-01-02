@@ -119,8 +119,12 @@ int main(int argc, char** argv) try {
         // A recording starts and stops in a running session, which keeps its links and values.
         auto until = [&](auto ready) {
             const auto end = Clock::now() + 3s;
-            while (!ready(service.playback()) && Clock::now() < end) std::this_thread::sleep_for(10ms);
-            CHECK(ready(service.playback()));
+            const auto answered = [&] {
+                const auto state = service.playback();
+                return !state.pending && ready(state);
+            };
+            while (!answered() && Clock::now() < end) std::this_thread::sleep_for(10ms);
+            CHECK(answered());
             CHECK(service.snapshot()->value(Q::Position) == 49);
         };
         const auto file = std::filesystem::temp_directory_path() /

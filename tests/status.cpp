@@ -296,6 +296,66 @@ void display(SDL_Window* window) {
         f.key(SDLK_ESCAPE);
         CHECK(!above());
 
+        // The chart manager keeps the chart. The forecast row says so, rather than do nothing.
+        const auto manager = [&] {
+            SDL_Event event{};
+            event.type = SDL_KEYDOWN;
+            event.key.keysym.sym = SDLK_k;
+            event.key.keysym.mod = KMOD_LCTRL;
+            CHECK(f.app.handle(event));
+        };
+        manager();
+        f.tap(f.text(strip));
+        CHECK(has(row(f, "Forecast: "), "Close the chart manager first"));
+        fixRow(f, "Forecast: ");
+        CHECK(f.app.state().panel == Panel::status);
+        f.key(SDLK_ESCAPE);
+        manager();
+        f.tap(f.text(strip));
+        CHECK(!has(row(f, "Forecast: "), "Close the chart manager first"));
+        f.key(SDLK_ESCAPE);
+
+        // No button covers it, also with an anchor watch and in portrait.
+        auto& actions = TestAccess::engine(f.app).actions();
+        const auto camera = actions.view();
+        const auto shape = [&](int w, int h) {
+            SDL_SetWindowSize(window, w, h);
+            SDL_Event event{};
+            event.type = SDL_WINDOWEVENT;
+            event.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+            CHECK(f.app.handle(event));
+            f.app.render();
+        };
+        f.app.startGps("off");
+        const auto here = [&] {
+            auto report = fix();
+            report.receiver = {11, "fixture"};
+            report.fix.horizontalAccuracyMeters = 2.5;
+            f.app.receive(report);
+        };
+        here();
+        f.key(SDLK_F9);
+        f.tap("Arm at GNSS");
+        for (auto [w, h] : {std::pair{360, 640}, {800, 480}}) {
+            shape(w, h);
+            CHECK(f.find("Inspect anchor"));
+            CHECK(f.covered().empty());
+            CHECK(f.notice()->bounds().y > 200);
+            f.key(SDLK_F9);
+            f.tap("Disarm…");
+            f.tap("Disarm now");
+            f.key(SDLK_F9);
+            f.tap("Pick on chart");
+            CHECK(f.find("Use crosshair") && f.covered().empty());
+            f.tap("Use crosshair");
+            here();
+            f.tap("Arm at chart point");
+        }
+        f.key(SDLK_F9);
+        f.tap("Disarm…");
+        f.tap("Disarm now");
+        actions.restore(camera, actions.viewport());
+
         // The unit changes on the chart and in the strip, without a restart.
         until(f, "Depths in metres", 30s);
         auto& options = TestAccess::engine(f.app).options();

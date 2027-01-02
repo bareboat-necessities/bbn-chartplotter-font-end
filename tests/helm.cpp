@@ -99,6 +99,7 @@ void guidance(SDL_Window* window, const std::filesystem::path& cache) {
     CHECK(live()->target == "Channel East" && live()->destination == "North Pier");
     CHECK(live()->side == api::TrackSide::starboard && live()->waypointEta && live()->destinationEta);
     CHECK(::chart::app::routeClock(sys_days{2026y/May/2}, sys_days{2026y/May/3} + 2h + 5min) == "02:05 +1d");
+    CHECK(f.find("Guidance") && f.covered().empty());
     f.tap("Guidance");
     CHECK(f.app.state().panel == Panel::guidance);
     auto parity = [&] {
@@ -201,6 +202,25 @@ void guidance(SDL_Window* window, const std::filesystem::path& cache) {
     f.tap("Stop");
     f.tap("Confirm stop");
     CHECK(!live() && !f.find("Guidance") && f.find("Routes"));
+
+    // Above the route console the chart notice makes room for the button.
+    routing.saveRoute("viewer", route).value();
+    auto chord = [&](SDL_Keycode code) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.sym = code;
+        event.key.keysym.mod = KMOD_LCTRL | KMOD_LALT;
+        f.app.handle(event);
+    };
+    chord(SDLK_l);
+    eventually(f, [&] {
+        fix({-.00008, .001});
+        chord(SDLK_g);
+        return live() && f.find("Guidance");
+    });
+    const auto* below = f.notice();
+    CHECK(below->bounds().y > f.find("Guidance")->bounds().bottom() && f.covered().empty());
+    CHECK(below->bounds().bottom() < 240);
 }
 #endif
 

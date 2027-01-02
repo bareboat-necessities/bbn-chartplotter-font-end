@@ -6,6 +6,7 @@
 #pragma once
 
 #include "app/helm.hpp"
+#include "ui/status.hpp"
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -95,6 +96,26 @@ struct Fixture {
     std::string text(std::string_view label) {
         const auto* widget = starting(label);
         return widget ? std::string(widget->readout()) : "";
+    }
+    // What the chart says itself: the worst problem and the depth unit.
+    const uwd::Widget* notice() {
+        app.render();
+        for (const auto& child : app.controls().children())
+            if (dynamic_cast<const ChartNotice*>(child.get())) return child.get();
+        return nullptr;
+    }
+    // The button that covers part of it, if any.
+    std::string covered() {
+        const auto* widget = notice();
+        CHECK(widget);
+        const auto a = widget->bounds();
+        for (const auto& child : app.controls().children()) {
+            const auto b = child->bounds();
+            if (child.get() != widget && dynamic_cast<const uwd::Control*>(child.get()) && a.x < b.right() &&
+                b.x < a.right() && a.y < b.bottom() && b.y < a.bottom())
+                return std::string(child->readout());
+        }
+        return {};
     }
     // Move one finger in window pixels.
     void finger(Uint32 type, uwd::Point at, SDL_FingerID id = 1) {

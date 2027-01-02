@@ -360,6 +360,11 @@ inline std::string label(std::string_view english, uwd::Language lang) {
         {"Issued {}", "Ausgabedatum {}", "Publiée le {}", "Publicada el {}"},
         {"{} free", "{} frei", "{} libres", "{} libres"},
         {"{} old", "{} alt", "{} d’âge", "{} de antigüedad"},
+        {"Close the chart manager first", "Erst die Kartenverwaltung schließen",
+         "Fermez d’abord le gestionnaire de cartes", "Cierre antes el gestor de cartas"},
+        {"Recordings", "Aufnahmen", "Enregistrements", "Grabaciones"},
+        {"Routes and chart cache", "Routen und Kartencache", "Routes et cache des cartes", "Rutas y caché de cartas"},
+        {"Chart packs", "Kartenpakete", "Lots de cartes", "Paquetes de cartas"},
         {"{} to load", "{} zu laden", "{} à charger", "{} por cargar"}};
     for (auto row : translations)
         if (english == row.en)

@@ -43,13 +43,19 @@ void Helm::refreshGuidance() {
     }
 }
 
+std::optional<Rect> Helm::guidanceBounds() const {
+    if (!tools || model.page == Page::radar || choosingAnchor || !tools->guidanceButton || !tools->route ||
+        tools->mob.active()) return {};
+    return Rect{area.chart.x + 9, area.chart.y + 9, 90, 48};
+}
+
 void Helm::addGuidanceButton() {
-    if (!tools->guidanceButton || !tools->route || tools->mob.active()) return;
-    const auto r = area.chart;
+    const auto bounds = guidanceBounds();
+    if (!bounds) return;
     ui.add<HelmButton>("Guidance", [](Painter& p, Rect b, const Theme& t) {
         p.box(b.inset(2), 9, t.panel, t.blue, 1);
         p.text("Guidance", middle(b), 15, t.blue, Align::center, true, b.width - 6);
-    }, [this] { open(Panel::guidance); }).set_bounds({r.x + 9, r.y + 9, 90, 48});
+    }, [this] { open(Panel::guidance); }).set_bounds(*bounds);
 }
 
 void Helm::addGuidance() {

@@ -79,7 +79,12 @@ void Service::start(Options options, std::function<void()> wake) {
                         request = std::exchange(box->journal, {});
                     }
                     if (request) {
-                        if (begin(*request, time) && wake) wake();
+                        begin(*request, time);
+                        {
+                            std::lock_guard lock(box->mutex);
+                            box->state.pending = false;
+                        }
+                        if (wake) wake();
                         return;
                     }
                     if (generation != box->generation && record(time)) signal = true;
@@ -112,8 +117,9 @@ bool Service::test(const Input& input) {
 bool Service::record(std::filesystem::path path) {
     if (!mailbox) return false;
     std::lock_guard lock(mailbox->mutex);
-    if (!mailbox->current || mailbox->current->mode != Mode::live) return false;
+    if (!mailbox->current || mailbox->current->mode != Mode::live || mailbox->state.pending) return false;
     mailbox->journal = std::move(path);
+    mailbox->state.pending = true;
     mailbox->testRequested.notify_one();
     return true;
 }
