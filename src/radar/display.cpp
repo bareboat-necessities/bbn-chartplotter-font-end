@@ -99,6 +99,7 @@ void Display::clear(Engine &engine) {
     heading.reset();
     rows.clear();
     tracks.clear();
+    monitored = false;
     data = {};
     latest = {};
     relative = north = false;
@@ -249,7 +250,7 @@ void Display::consume(Engine &engine, int mode, Update update, RadarTime now) {
         for (auto &obs : rows) obs = {};
     }
     if (north != wasNorth) rebuild = true;
-    if (tracksChanged || wasRegistered != bool(north && origin)) updateTracks();
+    if (!monitored && (tracksChanged || wasRegistered != bool(north && origin))) updateTracks();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     auto &service = engine.radar();
     bool show = (view == ViewMode::overlay || (view == ViewMode::split && !splitChannel.empty() && !secondary)) &&

@@ -46,7 +46,7 @@ static void adapt(const State& data, const Selection& selection, traffic::Report
         if (auto stamp = data.targetTimes.find(trackId); stamp != data.targetTimes.end()) {
             r->observedUs = stamp->second.observedUs;
             r->providerUtcMs = stamp->second.utcMs;
-            if (wall) r->id.generation = stamp->second.incarnation;
+            if (wall) r->id.acquisition = stamp->second.incarnation;
         }
         if (item.contains("position")) {
             auto& p = item.at("position");
@@ -59,7 +59,8 @@ static void adapt(const State& data, const Selection& selection, traffic::Report
                 Observation pose;
                 pose.spoke.unixMillis = r->providerUtcMs;
                 normalize(pose, data, RadarTime{}, *wall);
-                valid = pose.spoke.antenna && pose.spoke.bearing;
+                valid = !data.nav.fixInvalid && pose.spoke.antenna && pose.spoke.bearing &&
+                        *r->providerUtcMs >= data.nav.fixRecoveredMs;
             }
             if (valid && p.contains("longitude") && p.contains("latitude"))
                 r->position = traffic::GeoPoint{p.at("longitude"), p.at("latitude")};
@@ -100,12 +101,15 @@ Monitoring monitorTargets(const State& data, const Selection& selection, traffic
         reports.clear();
         return Monitoring::excluded;
     }
-    if (!data.online || !data.targetsSupported || data.nav.fixInvalid ||
+    if (!data.online || !data.targetsSupported ||
         power == "Off" || power == "Standby" || power == "Fault" || power == "Warming") {
         reports.clear();
         return Monitoring::lost;
     }
     adapt(data, selection, reports, false, wall);
+    // Keep the same track on a navigation outage. The encounter service
+    // retains danger as unavailable until a fresh fix resolves the risk.
+    if (data.nav.fixInvalid) return Monitoring::lost;
     const auto tick = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
     for (const auto& r : reports) {
         if (r->state == traffic::State::unregistered || r->state == traffic::State::lost ||

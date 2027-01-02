@@ -39,6 +39,7 @@ struct Display {
     State data;
     std::vector<Observation> rows;
     traffic::Reports tracks;
+    bool monitored{};
     void updateTracks();
     ViewMode view = ViewMode::scope;
     Sheet sheet = Sheet::main;

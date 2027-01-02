@@ -167,8 +167,16 @@ void Helm::monitorTraffic() {
         const auto& tracks = it->second.targets->tracks();
         if (display && display->sheet != radar::Sheet::source && display->data.online &&
             !display->simulated() && !display->data.source.replay && display->selection.id == id &&
-            model.page == Page::radar && !hidden && model.panel != Panel::sleeping)
-            display->tracks = tracks;
+            model.page == Page::radar && !hidden && model.panel != Panel::sleeping) {
+            display->monitored = true;
+            // The display ticks faster than the two-Hz target consumer.
+            // Copy only when a new immutable snapshot has arrived.
+            if (display->tracks.size() != tracks.size() ||
+                (!tracks.empty() && display->tracks.front() != tracks.front())) {
+                display->tracks = tracks;
+                if (display->sheet == radar::Sheet::targets) display->rebuild = true;
+            }
+        }
         return tracks;
     };
     const auto& first = scope ? channel(scope->selection.id, &*scope) : empty;

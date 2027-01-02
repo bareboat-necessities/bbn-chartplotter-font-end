@@ -38,26 +38,79 @@ int main(int argc, char** argv) {
         throw std::runtime_error("Scanner timeout");
     };
     if (argc == 3) {
+        auto tap = [&](std::string_view label) {
+            app.render();
+            for (const auto& w : app.controls().children()) {
+                if (w->readout() != label) continue;
+                auto b = w->bounds();
+                SDL_Event touch{};
+                touch.tfinger.x = (b.x + b.width/2) / 800;
+                touch.tfinger.y = (b.y + b.height/2) / 480;
+                touch.tfinger.touchId = 2;
+                touch.tfinger.fingerId = 1;
+                touch.tfinger.windowID = SDL_GetWindowID(window.get());
+                touch.type = SDL_FINGERDOWN;
+                CHECK(app.handle(touch));
+                touch.type = SDL_FINGERUP;
+                CHECK(app.handle(touch));
+                return;
+            }
+            throw std::runtime_error(std::string(label));
+        };
         auto transition = [&](bool near) {
             std::cout << (near ? "near" : "far") << std::endl;
             wait([&] {
-                unsigned count = 0;
-                for (const auto& e : app.events().list())
-                    if (e.event.key.condition == Condition::proximity && e.event.status == Status::active)
-                        ++count;
-                CHECK(count <= 2);
-                return count == (near ? 2 : 0);
+                unsigned close = 0, approaching = 0;
+                for (const auto& e : app.events().list()) {
+                    if (e.event.key.condition == Condition::proximity) ++close;
+                    if (e.event.key.condition == Condition::encounter) ++approaching;
+                }
+                CHECK(close <= 2 && approaching <= 2);
+                return close == (near ? 2 : 0) && approaching == close;
             });
         };
         for (auto page : {SDLK_1, SDLK_2, SDLK_3, SDLK_HOME}) {
             key(page);
             transition(true);
+            CHECK(app.topAlarm()->audible());
+            key(SDLK_F8);
+            tap("Acknowledge");
+            tap("Close");
+            unsigned acknowledged = 0;
+            for (auto& entry : app.events().list())
+                if (entry.event.key.condition == Condition::proximity && entry.acknowledged) ++acknowledged;
+            CHECK(acknowledged == 1);
             transition(false);
         }
+        tap("Power Off");
+        tap("Simulate off");
+        CHECK(app.state().panel == Panel::sleeping);
+        transition(true);
+        transition(false);
+        tap("Wake display");
         SDL_Event e{};
         e.type = SDL_WINDOWEVENT;
         e.window.event = SDL_WINDOWEVENT_HIDDEN;
         CHECK(app.handle(e));
+        transition(true);
+        transition(false);
+        // Open Source before restoring the window so even an instantaneous
+        // connection to the server must not request any spokes.
+        key(SDLK_4);
+        tap("Source");
+        e.window.event = SDL_WINDOWEVENT_SHOWN;
+        CHECK(app.handle(e));
+        transition(true);
+        transition(false);
+        std::cout << "drop" << std::endl;
+        wait([&] {
+            unsigned unavailable = 0;
+            for (const auto& item : app.events().list())
+                if (item.event.key.condition == Condition::monitoring &&
+                    item.event.key.source.ends_with("/targets") && item.event.status == Status::unavailable)
+                    ++unavailable;
+            return unavailable == 2;
+        });
         transition(true);
         transition(false);
         return 0;

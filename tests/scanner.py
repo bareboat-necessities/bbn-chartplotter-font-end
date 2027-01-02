@@ -11,7 +11,7 @@ async def main():
     hidden, lost, clear = asyncio.Event(), asyncio.Event(), asyncio.Event()
     base = "/signalk/v2/api/vessels/self/radars"
     targets = len(sys.argv) == 3
-    near = False
+    near = drop = False
     sessions = 0
     writes = []
     def request(conn, req):
@@ -45,10 +45,14 @@ async def main():
             if len(paths) == 1:
                 return await ws.wait_closed()
             while ws.close_code is None:
+                if drop:
+                    await ws.close()
+                    return
                 stamp = datetime.now(timezone.utc).isoformat()
                 fix = dict(latitude=42, longitude=-71)
                 point = dict(latitude=42.0005 if near else 42.05, longitude=-71)
-                target = dict(status="tracking", position=point, speedOverGround=0)
+                target = dict(status="tracking", position=point, speedOverGround=2,
+                              courseOverGroundTrue=3.141592653589793)
                 values = [dict(path="navigation.position", value=fix),
                           dict(path="navigation.headingTrue", value=0),
                           dict(path=f"radars.{channel}.targets.7", value=target)]
@@ -144,7 +148,9 @@ async def main():
                         proc = await asyncio.create_subprocess_exec(sys.argv[1], root, endpoint, cwd=work,
                                                                     stdout=asyncio.subprocess.PIPE)
                         async for line in proc.stdout:
-                            near = line.strip() == b"near"
+                            if line.strip() in (b"near", b"far"):
+                                near = line.strip() == b"near"
+                            drop = line.strip() == b"drop"
                         assert await proc.wait() == 0 and not writes
                         return
                 proc = await asyncio.create_subprocess_exec(sys.argv[1], root, cwd=work, stdout=asyncio.subprocess.PIPE)
