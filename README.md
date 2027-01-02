@@ -287,7 +287,34 @@ images at both 800×480 and 360×640, and simulates drift while on Home.
 
 ### Other controls
 
-**Autopilot** stays in standby while you adjust a demo heading.
+**Autopilot** in demo mode adjusts only the demo heading. In a live session
+the helm uses the [Signal K v2 autopilot API](https://github.com/SignalK/signalk-server/blob/master/docs/develop/rest-api/autopilot_api.md).
+Set `BBN_PILOT_SERVER` to an HTTPS origin (or a local emulator at
+`http://127.0.0.1:port`) and `BBN_PILOT_IDS` to a comma-separated list of
+explicit provider device IDs. A provider must bridge the installed device,
+whether SeaTalk1, NMEA 0183, NMEA 2000 or Pypilot. Check that the provider
+reports offline devices promptly and authorizes each request. The helm has
+no direct bus driver. Never expose unauthenticated pilot control on a network.
+
+Optionally append the protocol to each ID, for example
+`BBN_PILOT_IDS=wheel:SeaTalk1,backup:NMEA0183,drive:NMEA2000,tiller:Pypilot`.
+While Pypilot reports disengaged, **Calibrate…** guides you through the
+[Pypilot calibration sequence](https://github.com/pypilot/pypilot_doc/blob/master/pypilot/docs/index.en.md#calibration-instructions).
+Follow the device manual and confirm each step locally. The guide sends no
+commands and cancels on lost status or engagement. SeaTalk and NMEA device
+commissioning depends on the specific hardware and must be done on the pilot.
+
+Tap **Select pilot** and cycle the ID while disengaged. Verify the displayed
+ID, compass mode, target and steering state at the physical pilot. **Engage…**
+opens a separate confirmation for up to eight seconds. A fresh position and
+heading are required. Use **−1°** or **+1°** to adjust a steering pilot.
+**Standby** requests disengagement. Check the reported state after every
+command. **Close** leaves the physical pilot unchanged. Keep a watch and be
+ready to take manual control. On lost communication or an unconfirmed
+command, use the physical controls immediately. Reconnection only reads
+status. The helm never retries an unconfirmed command.
+
+
 **Power Off** lets you cancel or simulate shutdown. Tap **Wake display**
 to return. The operating system stays on.
 

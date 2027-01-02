@@ -6,6 +6,7 @@
 
 #include <chart_api/chart/engine.hpp>
 #include "app/launch.hpp"
+#include "pilot/control.hpp"
 #include "alarms/audio.hpp"
 #include "alarms/service.hpp"
 #include <map>
@@ -145,6 +146,10 @@ class Helm {
     void connectionBack();
     bool configError{}, liveSession{};
     void addConnections();
+    pilot::Controller steering;
+    bool pilotChanged{}, hadHeading{};
+    bool pilotHeading() const;
+    void addPilot();
     void connect(const vessel::Preferences&);
     vessel::Subscription readings;
     dashboard::Layout instrumentLayout;

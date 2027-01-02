@@ -149,7 +149,7 @@ from live equipment.
 | Wind transducer | Apparent and true wind speed, angle and direction where available. |
 | Heading / AHRS / INS | Magnetic heading, true heading, rate of turn, roll and pitch. |
 | AIS receiver | Combined traffic and input diagnostics. All enabled AIS feeds contribute. |
-| Autopilot | Opens the standby demo. There is no steering output. |
+| Autopilot | Opens [Signal K pilot controls](../README.md#other-controls) in live sessions. Demo adjustments stay local. |
 
 **GNSS → Antenna position** lists saved receivers independently of the source
 preference. Serial, TCP and pinned GPSD inputs with a known host and device

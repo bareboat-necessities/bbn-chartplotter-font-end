@@ -335,6 +335,7 @@ void Helm::addPanel() {
         [](Painter& p, Rect b, const Theme&) { p.box(b, 0, rgb(0x030c19).with_opacity(.66f)); });
     shade.set_bounds(r);
     if (panel == Panel::traffic) return addTraffic();
+    if (panel == Panel::pilot && liveSession && !model.replay) return addPilot();
 #ifndef CHART_API_CHART_CAMERA_ONLY
     if (panel == Panel::forecast) return addForecast();
     if (panel == Panel::objects) return addObjects();

@@ -137,7 +137,7 @@ Reading boat::reading(Field item, const Preferences& p, const Snapshot* s, Clock
 }
 Reading boat::summary(Device d, const Preferences& prefs, const State& state, Clock::time_point now,
                       size_t targets) {
-    if (d == Device::autopilot) return {"Autopilot", "Demo only", "No steering output", ""};
+    if (d == Device::autopilot) return {"Autopilot", "Signal K v2", "Select pilot", ""};
     Reading result;
     bool mixed = false;
     for (auto item : fields) {

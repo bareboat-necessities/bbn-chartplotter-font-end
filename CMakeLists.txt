@@ -74,7 +74,7 @@ if(HELM_INSTALLED_SDK)
 endif()
 FetchContent_MakeAvailable(chart_api uwd)
 
-add_library(helm STATIC src/alarms/limits.cpp src/ui/limits.cpp src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
+add_library(helm STATIC src/pilot/control.cpp src/ui/pilot.cpp src/alarms/limits.cpp src/ui/limits.cpp src/alarms/service.cpp src/alarms/audio.cpp src/alarms/monitor.cpp src/ui/alarms.cpp
      src/app/helm.cpp src/app/launch.cpp src/app/navigation.cpp src/ui/screens.cpp src/ui/instruments.cpp
     src/ui/instruments/layout.cpp src/ui/instruments/editor.cpp
     src/traffic/contact.cpp src/traffic/encounter.cpp src/radar/contact.cpp src/ui/traffic.cpp
@@ -85,8 +85,14 @@ include(cmake/json.cmake)
 include(cmake/network.cmake)
 add_subdirectory(src/vessel_data)
 target_sources(helm PRIVATE src/chart/vessel.cpp src/chart/traffic.cpp src/ui/connections/editor.cpp src/ui/connections/antenna.cpp src/ui/connections/overview.cpp src/ui/connections/sources.cpp)
-target_link_libraries(helm PUBLIC VesselDataService)
+target_link_libraries(helm PUBLIC VesselDataService PRIVATE CURL::libcurl)
 if(BUILD_TESTING)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_executable(pilot-tests tests/pilot.cpp)
+        target_link_libraries(pilot-tests PRIVATE helm)
+        add_test(NAME pilot-emulator COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/pilot.py" $<TARGET_FILE:pilot-tests>)
+    endif()
     add_executable(alarm-tests tests/alarms.cpp)
     target_link_libraries(alarm-tests PRIVATE helm)
     add_test(NAME alarm-service COMMAND alarm-tests)

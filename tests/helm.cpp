@@ -667,6 +667,23 @@ void helmSafety(SDL_Window* window, const std::filesystem::path& cache) {
     storage.navigationDatabase = cache / "routes.sqlite";
     Fixture f{window, {window, cache / "mode", storage}};
     f.app.startGps("off");
+    f.tap("Autopilot");
+    CHECK(f.find("Select pilot") && !f.find("+5"));
+    for (auto [w,h] : {std::pair{800,480}, std::pair{360,640}}) {
+        SDL_SetWindowSize(window, w, h);
+        SDL_Event resize{};
+        resize.type = SDL_WINDOWEVENT;
+        resize.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+        CHECK(f.app.handle(resize));
+        f.app.render();
+        f.app.snapshot(cache / ("pilot-" + std::to_string(w) + ".png"));
+    }
+    SDL_SetWindowSize(window, 800, 480);
+    SDL_Event reset{};
+    reset.type = SDL_WINDOWEVENT;
+    reset.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+    CHECK(f.app.handle(reset));
+    f.tap("Close");
     auto key = [&](SDL_Keycode code, Uint16 mods) {
         SDL_Event event{};
         event.type = SDL_KEYDOWN;
