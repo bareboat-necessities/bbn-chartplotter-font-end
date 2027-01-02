@@ -5,6 +5,7 @@
 #include "network/utc.hpp"
 #include "client.hpp"
 #include <algorithm>
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -280,6 +281,10 @@ void delta(State &state, const Json &msg, const std::string &id, std::int64_t wa
                     }
                     put(state.targets, key, false);
                     auto& seen = state.targetTimes[key];
+                    // A delete and reuse may land in one worker batch. Give the
+                    // next acquisition a fresh lifetime even in that case.
+                    static std::atomic_uint64_t incarnation{};
+                    if (!seen.incarnation) seen.incarnation = ++incarnation;
                     const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
                         Clock::now().time_since_epoch()).count();
                     auto age = stamp > 0 && !state.source.replay ? std::max<int64_t>(0, wall - stamp) : 0;

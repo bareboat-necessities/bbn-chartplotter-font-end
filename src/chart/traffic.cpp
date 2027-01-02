@@ -157,26 +157,24 @@ void Helm::monitorTraffic() {
     using namespace std::chrono;
     const auto now = vessel::Clock::now();
     auto& contacts = trafficLayer.contacts;
+    // Use the same report identities for picking and prediction, even
+    // after reopening a display with a different spoke generation.
     const traffic::Reports empty;
-    auto radarTracks = [&](const radar::Display& channel) -> const traffic::Reports& {
-        if (model.replay || hidden || model.page != Page::radar || model.panel == Panel::sleeping ||
-            channel.sheet == radar::Sheet::source || !channel.data.online || channel.simulated() ||
-            channel.data.source.replay) return empty;
-        return channel.tracks;
+    auto channel = [&](const std::string& id, radar::Display* display) -> const traffic::Reports& {
+        if (!scope || !liveSession || model.replay || id.empty()) return empty;
+        auto it = scanners.find(scope->selection.root + "/" + id);
+        if (it == scanners.end() || !it->second.targets) return empty;
+        const auto& tracks = it->second.targets->tracks();
+        if (display && display->sheet != radar::Sheet::source && display->data.online &&
+            !display->simulated() && !display->data.source.replay && display->selection.id == id &&
+            model.page == Page::radar && !hidden && model.panel != Panel::sleeping)
+            display->tracks = tracks;
+        return tracks;
     };
-    const auto& first = scope ? radarTracks(*scope) : empty;
-    const auto& second = scope && scope->secondary ? radarTracks(*scope->secondary) : empty;
-    if (now < nextTraffic) {
-        // The adapter publishes an entire immutable channel snapshot at
-        // once. Withdraw lost registration immediately between age sweeps.
-        auto current = [&](const traffic::Reports& source) {
-            if (source.empty()) return true;
-            auto found = contacts.tracks.find(source.front()->id);
-            return found != contacts.tracks.end() && found->second.report == source.front();
-        };
-        auto n = std::distance(contacts.tracks.begin(), contacts.tracks.lower_bound({1}));
-        if (size_t(n) == first.size() + second.size() && current(first) && current(second)) return;
-    }
+    const auto& first = scope ? channel(scope->selection.id, &*scope) : empty;
+    const auto& second = scope && scope->selection.id != scope->splitChannel
+        ? channel(scope->splitChannel, scope->secondary.get()) : empty;
+    if (now < nextTraffic) return;
     nextTraffic = now + milliseconds(500);
     contacts.replaceRadar(first, second);
     traffic::Motion boat;

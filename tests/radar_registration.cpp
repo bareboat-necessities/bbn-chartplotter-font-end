@@ -78,6 +78,34 @@ int main(int argc, char **argv) {
     update("radars.A.targets.7", target);
     heading();
     position("000");
+    // No display or spokes. Keep the scanner clock under test control.
+    {
+        auto feed = state;
+        feed.targetsSupported = true;
+        helm::traffic::Reports reports;
+        auto poll = [&](int ms = 0) {
+            return monitorTargets(feed, scope.selection, reports, Clock::now(), wall + ms);
+        };
+        CHECK(poll() == Monitoring::live && reports.size() == 1);
+        const auto first = reports.front();
+        CHECK(first->position && first->providerCpaM == 150);
+        CHECK(poll(2000) == Monitoring::lost && !reports.front()->position);
+        CHECK(poll() == Monitoring::live && reports.front()->id == first->id);
+        feed.source.replay = true;
+        CHECK(poll() == Monitoring::excluded && reports.empty());
+        feed.source.replay = false;
+        feed.online = false;
+        CHECK(poll() == Monitoring::lost && reports.empty());
+        feed.online = true;
+        feed.targetsSupported = false;
+        CHECK(poll() == Monitoring::lost && reports.empty());
+        feed.targetsSupported = true;
+        auto item = [](Json value) { return Json{{"path", "radars.A.targets.7"}, {"value", value}}; };
+        Json batch = {{"timestamp", "1970-01-01T00:01:40.001Z"},
+                      {"values", Json::array({item(nullptr), item(target)})}};
+        delta(feed, {{"updates", Json::array({batch})}}, "A", wall + 1);
+        CHECK(poll(1) == Monitoring::live && reports.front()->id != first->id);
+    }
     present({spoke(0)}, now);
     CHECK(scope.north && scope.origin && scope.rows[0].spoke.bearing == 512);
     CHECK(std::abs(scope.origin->longitude - .0000898315284) < 1e-9);

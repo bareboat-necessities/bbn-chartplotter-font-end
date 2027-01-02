@@ -10,6 +10,8 @@ from websockets.asyncio.server import serve
 async def main():
     hidden, lost, clear = asyncio.Event(), asyncio.Event(), asyncio.Event()
     base = "/signalk/v2/api/vessels/self/radars"
+    targets = len(sys.argv) == 3
+    near = False
     sessions = 0
     writes = []
     def request(conn, req):
@@ -22,7 +24,7 @@ async def main():
             data = dict(spokesPerRevolution=64, maxSpokeLength=64, supportedRanges=[1000],
                         controls={}, legend=dict(pixels=[dict(color="#00000000"), dict(color="#00ff00ff")]))
         elif req.path.endswith("/controls"):
-            data = {}
+            data = dict(antennaForward=dict(value=0), antennaStarboard=dict(value=0))
         elif req.path.endswith("/targets"):
             data = []
         else:
@@ -34,9 +36,25 @@ async def main():
     async def socket(ws):
         nonlocal sessions
         if ws.request.path.endswith("/spokes"):
+            if targets:
+                writes.append("background spokes")
             return await ws.wait_closed()
         paths = [p["path"] for p in json.loads(await ws.recv())["subscribe"]]
         channel = "B" if "notifications.radar.B.*" in paths else "A"
+        if targets:
+            if len(paths) == 1:
+                return await ws.wait_closed()
+            while ws.close_code is None:
+                stamp = datetime.now(timezone.utc).isoformat()
+                fix = dict(latitude=42, longitude=-71)
+                point = dict(latitude=42.0005 if near else 42.05, longitude=-71)
+                target = dict(status="tracking", position=point, speedOverGround=0)
+                values = [dict(path="navigation.position", value=fix),
+                          dict(path="navigation.headingTrue", value=0),
+                          dict(path=f"radars.{channel}.targets.7", value=target)]
+                await ws.send(json.dumps(dict(updates=[dict(timestamp=stamp, values=values)])))
+                await asyncio.sleep(.1)
+            return
         async def send(name, state, sec):
             stamp = (start + timedelta(seconds=sec)).isoformat()
             value = dict(state=state, message=name) if state else None
@@ -109,7 +127,26 @@ async def main():
             assert writes == [b"PUT"]
             writes.clear()
             root = f"http://127.0.0.1:{port}"
+            async def gps(reader, writer):
+                await reader.readline()
+                try:
+                    while True:
+                        writer.write(b'{"class":"TPV","mode":3,"lat":42,"lon":-71,"speed":0}\n')
+                        await writer.drain()
+                        await asyncio.sleep(.1)
+                except ConnectionError:
+                    writer.close()
+
             with tempfile.TemporaryDirectory() as work:
+                if targets:
+                    async with await asyncio.start_server(gps, "127.0.0.1", 0) as gpsd:
+                        endpoint = f"127.0.0.1:{gpsd.sockets[0].getsockname()[1]}"
+                        proc = await asyncio.create_subprocess_exec(sys.argv[1], root, endpoint, cwd=work,
+                                                                    stdout=asyncio.subprocess.PIPE)
+                        async for line in proc.stdout:
+                            near = line.strip() == b"near"
+                        assert await proc.wait() == 0 and not writes
+                        return
                 proc = await asyncio.create_subprocess_exec(sys.argv[1], root, cwd=work, stdout=asyncio.subprocess.PIPE)
                 async for line in proc.stdout:
                     if line.strip() == b"hidden":

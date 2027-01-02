@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
     chart_api::chart::initializeRuntime();
 #endif
     SDL_SetMainReady();
-    CHECK(argc == 2 && !SDL_Init(SDL_INIT_VIDEO));
+    CHECK((argc == 2 || argc == 3) && !SDL_Init(SDL_INIT_VIDEO));
     struct Cleanup { ~Cleanup() { SDL_Quit(); } } cleanup;
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("Scanner", 0, 0, 800, 480, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     const std::string root = argv[1];
     std::ofstream("scanner-mode.radar") << root << "\nA\n0.65 1 1 B\n";
     Helm app(window.get(), "scanner-mode");
-    app.startGps("off");
+    app.startGps(argc == 3 ? argv[2] : "off");
     auto key = [&](SDL_Keycode code) {
         SDL_Event e{};
         e.type = SDL_KEYDOWN;
@@ -37,6 +37,31 @@ int main(int argc, char** argv) {
         } while (SDL_GetTicks64() < end);
         throw std::runtime_error("Scanner timeout");
     };
+    if (argc == 3) {
+        auto transition = [&](bool near) {
+            std::cout << (near ? "near" : "far") << std::endl;
+            wait([&] {
+                unsigned count = 0;
+                for (const auto& e : app.events().list())
+                    if (e.event.key.condition == Condition::proximity && e.event.status == Status::active)
+                        ++count;
+                CHECK(count <= 2);
+                return count == (near ? 2 : 0);
+            });
+        };
+        for (auto page : {SDLK_1, SDLK_2, SDLK_3, SDLK_HOME}) {
+            key(page);
+            transition(true);
+            transition(false);
+        }
+        SDL_Event e{};
+        e.type = SDL_WINDOWEVENT;
+        e.window.event = SDL_WINDOWEVENT_HIDDEN;
+        CHECK(app.handle(e));
+        transition(true);
+        transition(false);
+        return 0;
+    }
     radar::AlarmStream replay({root, "R"}), simulation({root, "E"});
     wait([&] { return replay.take().status == radar::Monitoring::excluded &&
                        simulation.take().status == radar::Monitoring::excluded; });

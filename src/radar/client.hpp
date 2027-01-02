@@ -61,6 +61,7 @@ struct State {
          alarms = Json::object();
     struct TargetTime {
         uint64_t observedUs{};
+        uint64_t incarnation{};
         std::optional<int64_t> utcMs;
         bool operator==(const TargetTime&) const = default;
     };
