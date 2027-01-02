@@ -1,0 +1,117 @@
+--- a/wizard.cpp
++++ b/wizard.cpp
+@@ -9,6 +9,7 @@
+ #include "../viewer_interaction.hpp"
+ #ifdef CHART_API_STANDALONE_SETUP
+ #include <chart_api/chart/adapters/sdl.hpp>
++#include "wizard_host.hpp"
+ #endif
+ #include <chart_api/chart/language.hpp>
+ #include <format>
+@@ -169,6 +170,7 @@
+     };
+
+     ViewerPacks *viewer{};
++    widgets::Click showStatus;
+     Json lastSaved;
+     fs::path file;
+     api::JobRequest original;
+@@ -324,6 +326,12 @@
+         }
+     }
+     void leave() {
++        // The running host already has an open chart. Startup performs
++        // storage verification and repair before applying a changed profile.
++        if (showStatus && profile.complete()) {
++            quit = true;
++            return;
++        }
+         if (profile.complete()) {
+             profile = Profile::read(file);
+             refresh();
+@@ -2038,7 +2046,7 @@
+             break;
+         case settingsPage:
+             refresh();
+-            if (ready(config))
++            if ((showStatus && profile.complete()) || ready(config))
+                 finish();
+             else {
+                 single = false;
+@@ -2218,9 +2226,23 @@
+         return jobs.task && SDL_GetTicks() - lastFrame >= 200 &&
+                (moving || jobs.progressChanged() || (step == installPage && sheets.empty() && quiet != jobs.quiet()));
+     }
+-    OverlayBatch frame(Point size) {
++    OverlayBatch frame(Point size, const std::string &status = {}) {
+         lastFrame = SDL_GetTicks();
+-        draw(size);
++        if (status.empty())
++            draw(size);
++        else {
++            draw({size.x, size.y - 44});
++            Bounds bar{0, h, w, size.y};
++            paint.box(bar, {0, color(132, 29, 26), 0}, 1);
++            label(bar, status, 16, color(255, 255, 255), true);
++            press(bar, [this] {
++                checkpoint();
++                showStatus();
++                quit = true;
++            });
++            // Touch positions are normalized against the whole window.
++            h = size.y;
++        }
+         if (focus >= 0 && focus < int(controls.size()))
+             paint.box(controls[focus].area, {ink, 0, 3}, 9, 10);
+         if (pressed && !drag && pressed->area.valid() && widgets::contains(pressed->area, pressed->at))
+@@ -2232,6 +2254,11 @@
+ #ifdef CHART_API_STANDALONE_SETUP
+ bool wizard(Profile &profile, const fs::path &file, const api::JobRequest &job, Overrides flags, int step, PageFactory factory) {
+     Sdl sdl;
++    return hostedWizard(profile, file, job, flags, step, std::move(factory), {});
++}
++
++bool hostedWizard(Profile &profile, const fs::path &file, const api::JobRequest &job, Overrides flags,
++                  int step, PageFactory factory, WizardHost host) {
+     SDL_Rect usable{0, 0, 1000, 660};
+     SDL_GetDisplayUsableBounds(0, &usable);
+     int w = std::min(1000, usable.w), h = std::min(660, usable.h);
+@@ -2268,10 +2295,25 @@
+     const bool trace = std::getenv("CHART_API_STATUS_TRACE") != nullptr;
+     int lastStep = -1;
+     bool dirty = true;
++    ui.showStatus = std::move(host.showStatus);
++    std::string status;
++    Uint64 nextPoll = 0;
+     while (!ui.quit) {
++        if (host.poll && SDL_GetTicks64() >= nextPoll) {
++            nextPoll = SDL_GetTicks64() + 100;
++            auto updated = host.poll();
++            if (updated != status) {
++                if (status.empty() != updated.empty()) {
++                    ui.pressed.reset();
++                    ui.drag = false;
++                }
++                status = std::move(updated);
++                dirty = true;
++            }
++        }
+         dirty |= ui.tick();
+         if (dirty) {
+-            auto rejected = engine->rendering().presentation()->applyUiBatch(ui.frame(windowSize(window.get()))).rejected;
++            auto rejected = engine->rendering().presentation()->applyUiBatch(ui.frame(windowSize(window.get()), status)).rejected;
+             if (!rejected.empty())
+                 throw std::runtime_error("Unable to display setup controls");
+             engine->processEvents();
+@@ -2289,6 +2331,11 @@
+         }
+         SDL_Event event{};
+         if (SDL_WaitEventTimeout(&event, dirty ? 16 : 200)) {
++            if (event.type == SDL_WINDOWEVENT) {
++                if (event.window.windowID != SDL_GetWindowID(window.get())) continue;
++                if (event.window.event == SDL_WINDOWEVENT_CLOSE) event.type = SDL_QUIT;
++            }
++            if (host.interrupt && host.interrupt(event)) event.type = SDL_QUIT;
+             if (event.type == SDL_MOUSEMOTION && !ui.pressed)
+                 continue;
+             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
